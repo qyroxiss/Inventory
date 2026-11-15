@@ -44,7 +44,7 @@ beforeAll(async () => {
     db,
     secret,
     ownerEmails,
-    accountAuth: createAccountAuth(db, { secret, baseURL: BASE, ownerEmails }),
+    accountAuth: createAccountAuth(db, { secret, baseURL: BASE, ownerEmails, rateLimit: false }),
   });
 });
 

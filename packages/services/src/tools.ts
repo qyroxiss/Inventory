@@ -22,6 +22,7 @@ import {
   userMessages as um,
 } from '@qi/core';
 import { and, asc, desc, eq, gte, lte, ne, schema, sql, type Db } from '@qi/db';
+import { lockBook } from './lock.ts';
 import { UserError, assertNoFieldErrors } from './errors.ts';
 import { nextPurchaseBillNo } from './purchases.ts';
 import { nextSaleBillNo } from './sales.ts';
@@ -265,6 +266,7 @@ export async function updateSeries(
   const prefix = input.prefix.trim().toUpperCase();
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, a.bookId);
     const where = and(eq(voucherSeries.bookId, a.bookId), eq(voucherSeries.vchrType, type));
     await tx.update(voucherSeries).set({ prefix, width: input.width }).where(where);
     if (input.startAt !== undefined) {

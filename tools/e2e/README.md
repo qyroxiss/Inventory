@@ -1,0 +1,39 @@
+# End-to-end walk-through
+
+A real browser goes through the whole app on a **fresh** database:
+1. The owner signs up.
+2. A company is created, which also creates its current year.
+3. Book login as admin/admin, then the forced password change.
+4. Ledgers, a stock item and a sale type are created.
+5. A purchase and a credit sale with 10 % off before tax are saved.
+6. The Trial Balance must agree, and Outstanding must show the sale.
+
+The steps are in `steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
+
+## Run it
+
+You need Docker, and Playwright's Chromium under `%LOCALAPPDATA%\ms-playwright`. Otherwise, set `CHROME_PATH` to a Chrome executable.
+
+```sh
+# 1. A throwaway Postgres
+docker run -d --name qi-pg-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=qi_e2e -p 55432:5432 postgres:16-alpine
+
+# 2. The API against it (from apps/api)
+DATABASE_URL=postgres://postgres:test@localhost:55432/qi_e2e OWNER_EMAILS=e2e@example.com \
+  PORT=3002 TRUSTED_ORIGINS=http://localhost:5174 APP_SECRET=<any 32+ chars> npx tsx src/server.ts
+
+# 3. The web app (from apps/web)
+API_PORT=3002 npx vite --port 5174 --strictPort
+
+# 4. The walk-through (from tools/e2e)
+npm install
+node flow.mjs
+```
+
+To run it again, start from an empty database:
+
+```sh
+docker exec qi-pg-test psql -U postgres -c "drop database qi_e2e with (force);" -c "create database qi_e2e;"
+```
+
+Then restart the API, so it applies the migrations.

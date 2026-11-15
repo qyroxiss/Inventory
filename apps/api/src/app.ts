@@ -27,7 +27,7 @@ import {
   partyStateCode,
   seriesMessages,
 } from '@qi/core';
-import { and, eq, schema, type Db } from '@qi/db';
+import { and, eq, schema, sql, type Db } from '@qi/db';
 import {
   UserError,
   accessFor,
@@ -166,6 +166,7 @@ import {
   listYears,
   type BookSession,
 } from '@qi/services';
+import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import { type ZodType, z } from 'zod';
@@ -173,6 +174,9 @@ import { ruleFor } from './access.ts';
 
 export type AppOptions = {
   db: Db;
+  /** The site's own addresses. When given, a change (POST, PUT, DELETE) to /api/* from any other
+   *  Origin is refused, so another site can't make a signed-in browser post here. */
+  trustedOrigins?: string[];
   /** Signs the book-session cookie. */
   secret: string;
   /** Cloud: the better-auth instance. Omit for desktop, where the account is always 'local'. */
@@ -213,6 +217,10 @@ const json = <T extends ZodType>(schema: T) =>
   zValidator('json', schema, (result, c) => {
     if (!result.success) return c.json({ message: 'Invalid request' }, 400);
   });
+
+const tooBig = (c: Context) => c.json({ message: 'The file or form is too large to send.' }, 413);
+const bodyLimitSmall = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: tooBig });
+const importLimit = bodyLimit({ maxSize: 50 * 1024 * 1024, onError: tooBig });
 
 export function createApp(opts: AppOptions) {
   const { db, secret, accountAuth } = opts;
@@ -257,11 +265,29 @@ export function createApp(opts: AppOptions) {
       if (err instanceof UserError) {
         return c.json({ message: err.message, fieldErrors: err.fieldErrors }, 422);
       }
+      // A unique key taken by someone else at the same moment (Postgres 23505): say so, rather
+      // than a bare "something went wrong" (2026-11-15).
+      const e = err as { code?: string; cause?: { code?: string } };
+      if ((e.code ?? e.cause?.code) === '23505')
+        return c.json(
+          { message: 'Someone saved the same record at the same moment. Please save again.' },
+          409,
+        );
       console.error(err);
       return c.json({ message: 'Something went wrong. Please try again.' }, 500);
     })
 
     .get('/healthz', (c) => c.json({ ok: true }))
+    // For an uptime monitor (2026-11-15): reachable under /api on Vercel, and it asks the
+    // database too, so a dead database shows as down (503), not as up.
+    .get('/api/health', async (c) => {
+      try {
+        await db.execute(sql`select 1`);
+        return c.json({ ok: true, database: 'ok' });
+      } catch {
+        return c.json({ ok: false, database: 'unavailable' }, 503);
+      }
+    })
 
     // ── Layer 1: account ────────────────────────────────────────────────────────
     .on(['GET', 'POST'], '/api/auth/*', (c) =>
@@ -277,8 +303,26 @@ export function createApp(opts: AppOptions) {
       return c.json({ ownerSignUp: !made });
     })
 
+    // Request size: imports carry a whole company, everything else is small (security review,
+    // 2026-11-15). Then: a change must come from the site's own pages.
     .use('/api/*', async (c, next) => {
-      if (c.req.path.startsWith('/api/auth/') || c.req.path === '/api/setup') return next();
+      const big = c.req.path.startsWith('/api/import/');
+      return (big ? importLimit : bodyLimitSmall)(c, next);
+    })
+    .use('/api/*', async (c, next) => {
+      const write = !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
+      const origin = c.req.header('origin');
+      if (write && origin && opts.trustedOrigins && !opts.trustedOrigins.includes(origin))
+        return c.json({ message: 'This request is not allowed from another site.' }, 403);
+      return next();
+    })
+    .use('/api/*', async (c, next) => {
+      if (
+        c.req.path.startsWith('/api/auth/') ||
+        c.req.path === '/api/setup' ||
+        c.req.path === '/api/health'
+      )
+        return next();
       if (!accountAuth) {
         c.set('accountId', 'local');
         c.set('accountEmail', '');
@@ -298,9 +342,15 @@ export function createApp(opts: AppOptions) {
 
     // ── A forced password change comes first: nothing else until it's done. ─────────
     .use('/api/*', async (c, next) => {
-      const open = ['/api/book/login', '/api/book/me', '/api/book/change-password', '/api/book/logout'];
+      const open = [
+        '/api/book/login',
+        '/api/book/me',
+        '/api/book/change-password',
+        '/api/book/logout',
+      ];
       if (open.includes(c.req.path) || !c.req.path.startsWith('/api/')) return next();
-      if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/owner/')) return next();
+      if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/owner/'))
+        return next();
       const book = await readBook(c);
       if (book?.mustChangePassword) return c.json({ message: loginMessages.changeRequired }, 403);
       return next();
@@ -331,7 +381,8 @@ export function createApp(opts: AppOptions) {
       if (!book) return next(); // the route itself answers "Not logged in to a book."
       const access = await accessFor(db, book.bookId, book.userName);
       const ok = (test: (p: string) => boolean) => rule.pages.some(test);
-      if (!ok((p) => canView(access, p))) return c.json({ message: permissionMessages.noAccess }, 403);
+      if (!ok((p) => canView(access, p)))
+        return c.json({ message: permissionMessages.noAccess }, 403);
       if (rule.need === 'full' && !ok((p) => canEdit(access, p)))
         return c.json({ message: permissionMessages.viewOnly }, 403);
       return next();
@@ -386,17 +437,13 @@ export function createApp(opts: AppOptions) {
         return c.json({ ok: true });
       },
     )
-    .post(
-      '/api/owner/accounts/:id/block',
-      json(z.object({ blocked: z.boolean() })),
-      async (c) => {
-        const id = c.req.param('id');
-        const { blocked } = c.req.valid('json');
-        await setAccountBlocked(db, owners, id, blocked);
-        if (blocked) await endAccountSessions(accountAuth!, id);
-        return c.json({ ok: true });
-      },
-    )
+    .post('/api/owner/accounts/:id/block', json(z.object({ blocked: z.boolean() })), async (c) => {
+      const id = c.req.param('id');
+      const { blocked } = c.req.valid('json');
+      await setAccountBlocked(db, owners, id, blocked);
+      if (blocked) await endAccountSessions(accountAuth!, id);
+      return c.json({ ok: true });
+    })
     .post(
       '/api/owner/accounts/:id/valid-till',
       json(z.object({ validTill: isoDate.nullable() })),
@@ -804,11 +851,15 @@ export function createApp(opts: AppOptions) {
 
     // ── Purchase Return / Sales Return (added 2026-11-09) ───────────────────────
     // `kind` is PRT or SRT; numbers travel in the query or body, never the path.
-    .get('/api/returns', zValidator('query', z.object({ kind: contract.returnKind })), async (c) => {
-      const book = await readBook(c);
-      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
-      return c.json(await listReturns(db, book.bookId, c.req.valid('query').kind));
-    })
+    .get(
+      '/api/returns',
+      zValidator('query', z.object({ kind: contract.returnKind })),
+      async (c) => {
+        const book = await readBook(c);
+        if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+        return c.json(await listReturns(db, book.bookId, c.req.valid('query').kind));
+      },
+    )
     .get(
       '/api/returns/setup',
       zValidator('query', z.object({ kind: contract.returnKind })),

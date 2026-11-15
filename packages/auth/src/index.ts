@@ -19,6 +19,8 @@ export type AccountAuthOptions = {
   trustedOrigins?: string[];
   /** The software owner's emails (lower case). Only these may sign themselves up. */
   ownerEmails?: string[];
+  /** The sign-in rate limit; on unless turned off (tests that sign in many times quickly). */
+  rateLimit?: boolean;
 };
 
 /** Why an account may not sign in now, or null when it may. */
@@ -26,7 +28,9 @@ export async function accountBlockedMessage(db: Db, by: { email?: string; id?: s
   const [u] = await db
     .select({ blocked: schema.user.blocked, validTill: schema.user.validTill })
     .from(schema.user)
-    .where(by.id ? eq(schema.user.id, by.id) : eq(schema.user.email, (by.email ?? '').toLowerCase()));
+    .where(
+      by.id ? eq(schema.user.id, by.id) : eq(schema.user.email, (by.email ?? '').toLowerCase()),
+    );
   if (!u) return null;
   const status = accountStatus(u, indiaToday());
   if (status === 'blocked') return ownerMessages.blocked;
@@ -48,9 +52,23 @@ export function createAccountAuth(db: Db, opts: AccountAuthOptions) {
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
+        rateLimit: schema.rateLimit,
       },
     }),
     emailAndPassword: { enabled: true },
+    // Always on (better-auth only turns it on when NODE_ENV is production), and counted in the
+    // database so every instance shares it: 100 requests a minute per address, sign-in and
+    // sign-up 3 per 10 seconds (security review, 2026-11-15).
+    rateLimit: {
+      enabled: opts.rateLimit ?? true,
+      storage: 'database',
+      window: 60,
+      max: 100,
+      customRules: {
+        '/sign-in/email': { window: 10, max: 3 },
+        '/sign-up/email': { window: 10, max: 3 },
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? '')

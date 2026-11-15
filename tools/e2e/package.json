@@ -1,0 +1,12 @@
+{
+  "name": "qi-e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end browser walk-through of the whole app (see README.md).",
+  "scripts": {
+    "e2e": "node flow.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.58.0"
+  }
+}

@@ -37,6 +37,9 @@ export type BookSession = {
   financialYearLabel: string;
 };
 
+let dummy: Promise<string> | undefined;
+const dummyHash = () => (dummy ??= hashPassword('not-a-real-password'));
+
 // Wrong passwords per book and user name (2026-11-14; MDA allowed unlimited tries: Q-04).
 // Kept in memory: a restart clears them, which only ever lets someone in sooner.
 const failures = new Map<string, { count: number; lockedUntil: number }>();
@@ -68,9 +71,15 @@ export async function bookLogin(
   const f = failures.get(key);
   if (f && f.lockedUntil > Date.now())
     throw new UserError(loginMessages.locked(Math.ceil((f.lockedUntil - Date.now()) / 60_000)));
-  if (!row || !(await verifyPassword(input.password, row.password))) {
+  // An unknown user name is checked against a dummy hash, so the time taken doesn't tell
+  // which names exist (security review, 2026-11-15).
+  const passwordOk = row
+    ? await verifyPassword(input.password, row.password)
+    : (await verifyPassword(input.password, await dummyHash()), false);
+  if (!row || !passwordOk) {
     const count = (f && f.lockedUntil <= Date.now() && f.lockedUntil > 0 ? 0 : (f?.count ?? 0)) + 1;
     const locked = count >= LOGIN_MAX_TRIES;
+    if (failures.size > 10_000) failures.clear(); // never grows without bound
     failures.set(key, {
       count: locked ? 0 : count,
       lockedUntil: locked ? Date.now() + LOGIN_LOCK_MINUTES * 60_000 : 0,
@@ -141,7 +150,7 @@ export async function changeBookPassword(
 export async function liveBookUser(
   db: Db,
   accountId: string,
-  session: Pick<BookSession, 'bookId' | 'yearId' | 'userCode'>,
+  session: Pick<BookSession, 'bookId' | 'yearId' | 'userCode'> & { companyId?: string },
 ): Promise<{ role: string; userName: string; mustChangePassword: boolean } | null> {
   const { companies, financialYears } = schema;
   const [row] = await db
@@ -157,7 +166,12 @@ export async function liveBookUser(
     )
     .innerJoin(
       companies,
-      and(eq(companies.id, financialYears.companyId), eq(companies.accountId, accountId)),
+      and(
+        eq(companies.id, financialYears.companyId),
+        eq(companies.accountId, accountId),
+        // The company named in the cookie must be this year's (security review, 2026-11-15).
+        ...(session.companyId !== undefined ? [eq(companies.id, session.companyId)] : []),
+      ),
     )
     .where(
       and(

@@ -53,6 +53,9 @@ export async function verifyPassword(
   const parts = stored.split('$');
   if (parts.length !== 4) return false;
   const iterations = Number.parseInt(parts[1]!, 10) || ITERATIONS;
+  // A hash from a restored backup could name billions of rounds and tie the server up; ours
+  // use ITERATIONS, so anything far above it is refused (security review, 2026-11-15).
+  if (iterations < 1 || iterations > ITERATIONS * 10) return false;
   let salt: Bytes;
   let expected: Uint8Array;
   try {

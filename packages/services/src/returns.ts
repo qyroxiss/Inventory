@@ -30,6 +30,7 @@ import {
   type ReturnTotals,
 } from '@qi/core';
 import { and, asc, desc, eq, ne, schema, sql, type Db } from '@qi/db';
+import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import { purchaseBill } from './purchases.ts';
 import { saleBill } from './sales.ts';
@@ -533,6 +534,7 @@ export async function saveReturn(
   let net = 0;
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     const built = await build(tx, ctx, kind, input);
     if (await findReturn(tx, ctx.bookId, kind, returnNo)) throw new UserError(rm.noUsed(returnNo));
     const [clash] = await tx
@@ -586,6 +588,7 @@ export async function updateReturn(
   let net = 0;
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     const built = await build(tx, ctx, kind, input, old.returnNo);
     await tx.delete(returnLines).where(eq(returnLines.returnId, old.id));
     if (old.voucherId) {
@@ -624,6 +627,7 @@ export async function cancelReturn(
   const now = new Date();
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx
       .update(returns)
       .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: now })

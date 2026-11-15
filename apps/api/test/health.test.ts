@@ -13,3 +13,9 @@ test('GET /healthz', async () => {
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ ok: true });
 });
+
+test('GET /api/health checks the database, without signing in', async () => {
+  const res = await app.request('/api/health');
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ ok: true, database: 'ok' });
+});
