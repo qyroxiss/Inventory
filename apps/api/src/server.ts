@@ -12,6 +12,12 @@ import { createApp } from './app.ts';
 
 const port = Number(process.env.PORT ?? 3000);
 const baseURL = process.env.PUBLIC_URL ?? `http://localhost:${port}`;
+// A real database needs a real secret: with the public development one anyone could sign a
+// book cookie (security review, 2026-11-15). Local PGlite may still use it.
+if (process.env.DATABASE_URL && (process.env.APP_SECRET ?? '').length < 32)
+  throw new Error(
+    'APP_SECRET must be set to 32 or more random characters when DATABASE_URL is set.',
+  );
 const secret = process.env.APP_SECRET ?? 'dev-only-secret-change-me-dev-only-secret';
 if (!process.env.APP_SECRET)
   console.warn('APP_SECRET not set - using an insecure development secret.');
@@ -45,16 +51,18 @@ const ownerEmails = parseOwnerEmails(process.env.OWNER_EMAILS);
 if (!localAccount && !ownerEmails.length)
   console.warn('OWNER_EMAILS not set - nobody can open the Owner Panel or create accounts.');
 
+const trustedOrigins = (process.env.TRUSTED_ORIGINS ?? 'http://localhost:5173').split(',');
 const app = createApp({
   db,
   secret,
   ownerEmails,
+  trustedOrigins,
   accountAuth: localAccount
     ? undefined
     : createAccountAuth(db, {
         secret,
         baseURL,
-        trustedOrigins: (process.env.TRUSTED_ORIGINS ?? 'http://localhost:5173').split(','),
+        trustedOrigins,
         ownerEmails,
       }),
   secureCookies: baseURL.startsWith('https://'),

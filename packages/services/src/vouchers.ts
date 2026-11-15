@@ -27,6 +27,7 @@ import {
   type PostingLine,
 } from '@qi/core';
 import { alias, and, asc, desc, eq, inArray, schema, sql, type Db } from '@qi/db';
+import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 
 const {
@@ -244,6 +245,7 @@ export async function saveVoucher(
 
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     const number = input.vchrNo?.trim()
       ? input.vchrNo.trim()
       : await nextVoucherNo(tx, ctx.bookId, input.vchrType);
@@ -311,6 +313,7 @@ export async function updateVoucher(
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx.delete(voucherLines).where(eq(voucherLines.voucherId, id));
     await tx.delete(billRefs).where(eq(billRefs.voucherId, id));
     await tx
@@ -341,6 +344,7 @@ export async function cancelVoucher(db: Db, ctx: PostingContext, id: string): Pr
   if (hdr.status === CANCELLED) return;
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx
       .update(vouchers)
       .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: new Date() })

@@ -20,7 +20,8 @@ function build() {
   const url = process.env.DATABASE_URL;
   const secret = process.env.APP_SECRET;
   if (!url) throw new Error('DATABASE_URL is not set.');
-  if (!secret) throw new Error('APP_SECRET is not set.');
+  if (!secret || secret.length < 32)
+    throw new Error('APP_SECRET must be set to 32 or more random characters.');
 
   const vercelHosts = [
     https(process.env.VERCEL_PROJECT_PRODUCTION_URL),
@@ -37,6 +38,7 @@ function build() {
       db,
       secret,
       ownerEmails,
+      trustedOrigins,
       accountAuth: createAccountAuth(db, { secret, baseURL, trustedOrigins, ownerEmails }),
       secureCookies: baseURL.startsWith('https://'),
     }),

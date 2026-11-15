@@ -36,6 +36,7 @@ import {
 import { and, asc, desc, eq, inArray, schema, sql, type Db } from '@qi/db';
 import { assertNoReturns, assertReturnsFit } from './bill-returns.ts';
 import { groupFamilyCodes } from './groups.ts';
+import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import {
   assertLedgersExist,
@@ -479,6 +480,7 @@ export async function savePurchase(
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     if (await findPurchase(tx, ctx.bookId, billNo)) throw new UserError(pm.billUsed(billNo));
     const voucherId = await postPurchase(tx, ctx, { ...input, billNo }, lines, t);
     const [p] = await tx
@@ -522,6 +524,7 @@ export async function updatePurchase(
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx.delete(purchaseLines).where(eq(purchaseLines.purchaseId, old.id));
     let keepNo: string | undefined;
     if (old.voucherId) {
@@ -568,6 +571,7 @@ export async function cancelPurchase(db: Db, ctx: PostingContext, billNo: string
   const now = new Date();
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx
       .update(purchases)
       .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: now })

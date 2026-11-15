@@ -15,6 +15,7 @@ import {
   type StjSide,
 } from '@qi/core';
 import { and, asc, desc, eq, schema, sql, type Db } from '@qi/db';
+import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import { assertStockAvailable } from './stock.ts';
 import { commitVoucherNo, nextVoucherNo, type PostingContext } from './vouchers.ts';
@@ -109,6 +110,7 @@ export async function saveStockJournal(
   const t = stjTotals(lines);
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     const no = input.vchrNo?.trim() || (await nextVoucherNo(tx, ctx.bookId, TYPE));
     const [clash] = await tx
       .select({ id: vouchers.id })
@@ -164,6 +166,7 @@ export async function updateStockJournal(
   const t = stjTotals(lines);
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx.delete(stockJournalLines).where(eq(stockJournalLines.voucherId, id));
     await tx.delete(stockTrn).where(eq(stockTrn.voucherId, id));
     await assertStockAvailable(tx, ctx.bookId, sourceOf(lines));
@@ -189,6 +192,7 @@ export async function cancelStockJournal(db: Db, ctx: PostingContext, id: string
   if (hdr.status === CANCELLED) return;
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx
       .update(vouchers)
       .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: new Date() })

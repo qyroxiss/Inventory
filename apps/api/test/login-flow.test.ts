@@ -40,7 +40,7 @@ describe('cloud: account layer in front of MDA login', () => {
 
   beforeAll(() => {
     const secret = 'test-secret-test-secret-test-secret';
-    const app = createApp({ db, secret, accountAuth: createAccountAuth(db, { secret, baseURL: BASE, ownerEmails: ['owner@example.com'] }) });
+    const app = createApp({ db, secret, accountAuth: createAccountAuth(db, { secret, baseURL: BASE, ownerEmails: ['owner@example.com'], rateLimit: false }) });
     call = client(app);
   });
 
@@ -93,7 +93,7 @@ describe('cloud: account layer in front of MDA login', () => {
       createApp({
         db,
         secret: 'test-secret-test-secret-test-secret',
-        accountAuth: createAccountAuth(db, { secret: 'test-secret-test-secret-test-secret', baseURL: BASE, ownerEmails: ['b@example.com'] }),
+        accountAuth: createAccountAuth(db, { secret: 'test-secret-test-secret-test-secret', baseURL: BASE, ownerEmails: ['b@example.com'], rateLimit: false }),
       }),
     );
     await other('POST', '/api/auth/sign-up/email', { name: 'B', email: 'b@example.com', password: 'account-pass-2' });

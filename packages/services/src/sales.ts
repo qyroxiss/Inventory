@@ -42,6 +42,7 @@ import {
 import { and, asc, desc, eq, inArray, schema, sql, type Db } from '@qi/db';
 import { assertNoReturns, assertReturnsFit } from './bill-returns.ts';
 import { groupFamilyCodes } from './groups.ts';
+import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import { listSaleTypes } from './sale-types.ts';
 import { assertStockAvailable } from './stock.ts';
@@ -527,6 +528,7 @@ export async function saveSale(
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     if (await findSale(tx, ctx.bookId, billNo)) throw new UserError(sm.billUsed(billNo));
     await assertStockAvailable(tx, ctx.bookId, lines, input.billDate);
     const voucherId = await postSale(tx, ctx, { ...input, billNo }, tot.taxed, tot);
@@ -569,6 +571,7 @@ export async function updateSale(
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx.delete(saleLines).where(eq(saleLines.saleId, old.id));
     let keepNo: string | undefined;
     if (old.voucherId) {
@@ -614,6 +617,7 @@ export async function cancelSale(db: Db, ctx: PostingContext, billNo: string): P
   const now = new Date();
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    await lockBook(tx, ctx.bookId);
     await tx
       .update(sales)
       .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: now })

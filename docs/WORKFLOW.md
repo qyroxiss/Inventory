@@ -97,7 +97,7 @@ Port in this order. Each step must match the golden output exactly before the ne
 
 **Gate 2**
 - [ ] Every DB-level Dart test has a passing TS equivalent
-- [ ] The concurrency test passes on real Postgres (Docker in CI), not just PGlite
+- [x] The concurrency test passes on real Postgres (locally in Docker, 2026-11-15; not yet in CI). See docs/LAUNCH.md
 - [ ] A seeded book matches the Dart seed row for row (checked with a script against a fresh MDA `.db`)
 
 ---
@@ -116,7 +116,7 @@ Port in this order. Each step must match the golden output exactly before the ne
 4. **Typed client.** Export `AppType`, so `apps/web` gets `hc<AppType>()`.
 
 **Gate 3**
-- [ ] Sign up → company → year → book login (admin/admin → forced change) → post a sale, all through the API (scripted E2E)
+- [x] Sign up → company → year → book login (admin/admin → forced change) → post a sale, scripted in a real browser (`tools/e2e`, 2026-11-15)
 - [ ] A user from an imported MDA `.db` can log in with their old password
 - [ ] Cross-account isolation tests green
 
@@ -202,7 +202,7 @@ MDA has **no logic** for these yet, so each one needs a short spec written first
 **Launch:** deploy per the playbook: an `inventory_app` container, a Caddy site, a DB on the shared Postgres, backups taken **and restored**, UptimeRobot. Then run UAT with 1–2 real MDA customers on imported data.
 
 **Gate 6**
-- [ ] Each report checked against a hand-computed sample book
+- [x] Each report checked against a hand-computed sample book (`sample-book.test.ts`, 2026-11-15)
 - [ ] At least one real MDA customer's data imported; trial balance matches the old app
 - [ ] Playbook Phase 0 gate satisfied for this app (backup restored, monitor firing)
 - [ ] Live on `inventory.qyroxis.com`

@@ -88,6 +88,15 @@ export const verification = pgTable('auth_verification', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** better-auth's request counts for its rate limit (2026-11-15): kept in the database, so all
+ *  server instances (Vercel runs several) share one count per address and path. */
+export const rateLimit = pgTable('auth_rate_limit', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique(),
+  count: integer('count').notNull(),
+  lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
+});
+
 // ── Registry (MDA_Registry.db) ──────────────────────────────────────────────────
 
 export const companies = pgTable(

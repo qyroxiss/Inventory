@@ -20,3 +20,6 @@ tools/parity/dart/.flutter-plugins-dependencies
 
 # Vercel CLI
 .vercel/
+
+# End-to-end screenshots
+tools/e2e/shots/

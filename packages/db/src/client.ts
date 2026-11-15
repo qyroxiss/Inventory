@@ -25,6 +25,10 @@ export type DbOptions = { url?: string; dataDir?: string };
 export async function openDatabase(
   opts: DbOptions = {},
 ): Promise<{ db: Db; close: () => Promise<void> }> {
+  // The test suites open an in-memory database; QI_TEST_PG_URL runs them on a real Postgres
+  // instead (launch checklist, 2026-11-15). Run those suites one file at a time: they share it.
+  if (!opts.url && !opts.dataDir && process.env.QI_TEST_PG_URL)
+    opts = { url: process.env.QI_TEST_PG_URL };
   if (opts.url) {
     const pool = new pg.Pool({ connectionString: opts.url });
     const db = drizzlePg(pool, { schema });
