@@ -11,12 +11,22 @@ import {
   stjTotals,
   stockJournalMessages as jm,
   stockJournalProblem,
+  serialsOf,
+  serialsText,
   type StjLine,
   type StjSide,
 } from '@qi/core';
 import { and, asc, desc, eq, schema, sql, type Db } from '@qi/db';
 import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
+import {
+  assertSerialsSound,
+  checkLineSerials,
+  dropVoucherSerials,
+  itemFlags,
+  serialBillingOn,
+  writeSerials,
+} from './serials.ts';
 import { assertStockAvailable } from './stock.ts';
 import { commitVoucherNo, nextVoucherNo, type PostingContext } from './vouchers.ts';
 
@@ -32,7 +42,8 @@ export type StockJournalInput = {
   /** yyyy-MM-dd */
   date: string;
   narration?: string;
-  lines: Omit<StjLine, 'amount'>[];
+  /** A serial-numbered line names its pieces (2026-12-02). */
+  lines: (Omit<StjLine, 'amount'> & { serials?: string[] })[];
 };
 
 function build(ctx: PostingContext, input: StockJournalInput): StjLine[] {
@@ -54,7 +65,26 @@ async function writeBody(
   vchrNo: string,
   date: string,
   lines: StjLine[],
+  input: StockJournalInput,
 ) {
+  // Serial numbers: out of the source godown, into the destination; one taken out and brought
+  // back in here is a move between godowns, any other coming in is new to the book.
+  const flags = await itemFlags(
+    db,
+    ctx.bookId,
+    lines.map((l) => l.itemCode),
+  );
+  // Each side on its own: a piece moved between godowns is on both.
+  const withSerials = lines.map((l, i) => ({ ...l, serials: input.lines[i]?.serials }));
+  const sideSerials = (side: string) =>
+    checkLineSerials(
+      withSerials.map((l) => (l.side === side ? l : { ...l, itemCode: '' })),
+      flags,
+    );
+  const outs = sideSerials('out');
+  const ins = sideSerials('in');
+  const serials = lines.map((l, i) => (l.side === 'out' ? outs[i]! : ins[i]!));
+  const outSerials = new Set(lines.flatMap((l, i) => (l.side === 'out' ? serials[i]! : [])));
   await db.insert(stockJournalLines).values(
     lines.map((l, i) => ({
       voucherId,
@@ -67,6 +97,7 @@ async function writeBody(
       qty: qty3(l.qty),
       rate: money(l.rate),
       amount: money(l.amount),
+      serials: serialsText(serials[i] ?? []),
     })),
   );
   await db.insert(stockTrn).values(
@@ -83,6 +114,26 @@ async function writeBody(
       rate: money(l.rate),
       value: money(l.amount),
     })),
+  );
+  // Out first, so a piece moved between godowns is out before it comes back in.
+  const order = [...lines.keys()].sort(
+    (a, b) => Number(lines[a]!.side === 'in') - Number(lines[b]!.side === 'in'),
+  );
+  await writeSerials(
+    db,
+    { bookId: ctx.bookId, voucherId, kind: TYPE, refNo: vchrNo, date },
+    order.flatMap((i) => {
+      const l = lines[i]!;
+      return (serials[i] ?? []).map((serial) => ({
+        lineNo: i + 1,
+        partCode: l.itemCode,
+        itemName: l.itemName,
+        godown: l.godown,
+        serial,
+        dir: l.side === 'out' ? (-1 as const) : (1 as const),
+        isNew: l.side === 'in' && !outSerials.has(serial),
+      }));
+    }),
   );
 }
 
@@ -137,7 +188,7 @@ export async function saveStockJournal(
       })
       .returning({ id: vouchers.id });
     await commitVoucherNo(tx, ctx.bookId, TYPE, no);
-    await writeBody(tx, ctx, v!.id, no, input.date, lines);
+    await writeBody(tx, ctx, v!.id, no, input.date, lines, input);
     await log(tx, ctx, 'CREATE', no, `${lines.length} line(s)`);
     return { vchrNo: no };
   });
@@ -169,6 +220,9 @@ export async function updateStockJournal(
     await lockBook(tx, ctx.bookId);
     await tx.delete(stockJournalLines).where(eq(stockJournalLines.voucherId, id));
     await tx.delete(stockTrn).where(eq(stockTrn.voucherId, id));
+    // With the setting off the journal's serial rows stay as they were.
+    const serialsOn = await serialBillingOn(tx, ctx.bookId);
+    const oldSerials = serialsOn ? await dropVoucherSerials(tx, id) : [];
     await assertStockAvailable(tx, ctx.bookId, sourceOf(lines));
     await tx
       .update(vouchers)
@@ -180,7 +234,8 @@ export async function updateStockJournal(
         modifiedAt: new Date(),
       })
       .where(eq(vouchers.id, id));
-    await writeBody(tx, ctx, id, hdr.vchrNo, input.date, lines);
+    await writeBody(tx, ctx, id, hdr.vchrNo, input.date, lines, input);
+    await assertSerialsSound(tx, ctx.bookId, oldSerials);
     await log(tx, ctx, 'UPDATE', hdr.vchrNo, `${lines.length} line(s)`);
   });
   return { vchrNo: hdr.vchrNo };
@@ -198,6 +253,7 @@ export async function cancelStockJournal(db: Db, ctx: PostingContext, id: string
       .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: new Date() })
       .where(eq(vouchers.id, id));
     await tx.delete(stockTrn).where(eq(stockTrn.voucherId, id));
+    await assertSerialsSound(tx, ctx.bookId, await dropVoucherSerials(tx, id));
     await log(tx, ctx, 'CANCEL', hdr.vchrNo, 'Cancelled by user');
   });
 }
@@ -234,7 +290,11 @@ export async function listStockJournals(db: Db, bookId: string): Promise<StockJo
   }));
 }
 
-export async function stockJournalLinesOf(db: Db, bookId: string, id: string): Promise<StjLine[]> {
+export async function stockJournalLinesOf(
+  db: Db,
+  bookId: string,
+  id: string,
+): Promise<(StjLine & { serials: string[] })[]> {
   if (!(await find(db, bookId, id))) return [];
   const rows = await db
     .select()
@@ -250,5 +310,6 @@ export async function stockJournalLinesOf(db: Db, bookId: string, id: string): P
     qty: Number(r.qty),
     rate: Number(r.rate),
     amount: Number(r.amount),
+    serials: serialsOf(r.serials),
   }));
 }

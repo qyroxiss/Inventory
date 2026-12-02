@@ -342,3 +342,11 @@ export {
   type Access,
   type PageAccess,
 } from './permissions.ts';
+export {
+  cleanSerial,
+  cleanSerials,
+  serialLineProblem,
+  serialMessages,
+  serialsOf,
+  serialsText,
+} from './serials.ts';

@@ -174,8 +174,8 @@ describe('Stock Item', () => {
       regType: 'Exempt',
     });
     expect(await listStockItems(db, bookId)).toEqual([
-      { code: 'A1', name: 'CHIPPS', printName: '', subGrpCode: '', subGrpName: '', unit: 'Pcs', regType: 'Exempt', gstRate: '', hsn: '', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true },
-      { code: 'U001', name: 'UNCLE CHIPPS', printName: 'UNCLE CHIPPS', subGrpCode: 'SSG0001', subGrpName: 'Chips', unit: 'Pcs', regType: 'Taxable', gstRate: '18%', hsn: '2005', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true },
+      { code: 'A1', name: 'CHIPPS', printName: '', subGrpCode: '', subGrpName: '', unit: 'Pcs', regType: 'Exempt', gstRate: '', hsn: '', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true, serialNo: false, isService: false },
+      { code: 'U001', name: 'UNCLE CHIPPS', printName: 'UNCLE CHIPPS', subGrpCode: 'SSG0001', subGrpName: 'Chips', unit: 'Pcs', regType: 'Taxable', gstRate: '18%', hsn: '2005', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true, serialNo: false, isService: false },
     ]); // prettier-ignore
   });
 

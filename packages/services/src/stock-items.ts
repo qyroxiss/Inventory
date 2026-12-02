@@ -14,6 +14,9 @@
 
 import {
   STOCK_SUB_GROUP_TYPE,
+  cleanSerials,
+  serialLineProblem,
+  serialMessages,
   qtyValue,
   rateValue,
   round2,
@@ -22,8 +25,9 @@ import {
 } from '@qi/core';
 import { and, asc, eq, ne, schema, sql, type Db } from '@qi/db';
 import { UserError, assertNoFieldErrors } from './errors.ts';
+import { serialBillingOn, serialsInStock, setOpeningSerials } from './serials.ts';
 
-const { miscList, stockItems } = schema;
+const { financialYears, miscList, stockItems } = schema;
 
 export type StockItem = {
   code: string;
@@ -42,6 +46,10 @@ export type StockItem = {
   opRate: number;
   mrp: number;
   isActive: boolean;
+  /** One serial number per piece (2026-12-02). */
+  serialNo: boolean;
+  /** A service: billed, never in stock. */
+  isService: boolean;
 };
 export type StockItemInput = {
   code: string;
@@ -59,6 +67,10 @@ export type StockItemInput = {
   mrp?: string;
   /** Left out, an update keeps the stored status; a new item is active. */
   isActive?: boolean;
+  serialNo?: boolean;
+  isService?: boolean;
+  /** The opening stock's serial numbers, one per piece; left out, they're kept as they are. */
+  opSerials?: string[];
 };
 
 const t = (v: string | undefined) => (v ?? '').trim();
@@ -95,6 +107,8 @@ export async function listStockItems(db: Db, bookId: string): Promise<StockItem[
     opRate: Number(i.opQty) > 0 ? round2(Number(i.opValue) / Number(i.opQty)) : 0,
     mrp: Number(i.mrp),
     isActive: i.isActive,
+    serialNo: i.serialNo,
+    isService: i.isService,
   }));
 }
 
@@ -123,6 +137,8 @@ const fields = (input: StockItemInput) => ({
   ...(input.saleRate === undefined ? {} : { saleRate: rateValue(input.saleRate)!.toFixed(2) }),
   ...(input.mrp === undefined ? {} : { mrp: rateValue(input.mrp)!.toFixed(2) }),
   ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
+  ...(input.serialNo === undefined ? {} : { serialNo: input.serialNo && !input.isService }),
+  ...(input.isService === undefined ? {} : { isService: input.isService }),
   // Opening Stock × Opening Rate is kept as the item's opening value (MDA's OpValue), which the
   // Stock Summary and Profit & Loss read.
   ...(input.opQty === undefined && input.opRate === undefined
@@ -151,8 +167,43 @@ export async function createStockItem(
     throw new UserError(msg.duplicateName, { name: msg.duplicateName });
   }
 
-  await db.insert(stockItems).values({ bookId, partCode: code, ...v });
+  await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    await tx.insert(stockItems).values({ bookId, partCode: code, ...v });
+    await syncOpeningSerials(tx, bookId, code, input);
+  });
   return { code, name: v.partName };
+}
+
+/** Opening stock serial numbers (2026-12-02): while Billing by Serial No. is on, a serial-
+ *  numbered item's opening stock has exactly one per piece; an item that isn't has none. */
+async function syncOpeningSerials(db: Db, bookId: string, code: string, input: StockItemInput) {
+  if (!(await serialBillingOn(db, bookId))) return;
+  const [item] = await db
+    .select()
+    .from(stockItems)
+    .where(and(eq(stockItems.bookId, bookId), eq(stockItems.partCode, code)));
+  if (!item) return;
+  const [fy] = await db
+    .select({ from: financialYears.fromDate })
+    .from(financialYears)
+    .where(eq(financialYears.bookId, bookId));
+  const from = fy?.from ?? new Date().toISOString().slice(0, 10);
+  if (item.serialNo && !item.isService) {
+    if (input.opSerials === undefined) return;
+    const serials = cleanSerials(input.opSerials);
+    const problem = serialLineProblem(
+      { itemName: item.partName, qty: Number(item.opQty), serials },
+      new Set(),
+    );
+    if (problem) throw new UserError(problem, { opQty: problem });
+    await setOpeningSerials(db, bookId, code, item.partName, from, serials);
+    return;
+  }
+  // Not serial-numbered (any more): no opening serial numbers, and none may be left in stock.
+  await setOpeningSerials(db, bookId, code, item.partName, from, []);
+  const left = await serialsInStock(db, bookId, { partCode: code });
+  if (left.length) throw new UserError(serialMessages.stillInStock(item.partName, left.length));
 }
 
 export async function updateStockItem(
@@ -167,10 +218,14 @@ export async function updateStockItem(
   if (await nameTaken(db, bookId, v.partName, code)) {
     throw new UserError(msg.duplicateName, { name: msg.duplicateName });
   }
-  await db
-    .update(stockItems)
-    .set(v)
-    .where(and(eq(stockItems.bookId, bookId), eq(stockItems.partCode, code)));
+  await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    await tx
+      .update(stockItems)
+      .set(v)
+      .where(and(eq(stockItems.bookId, bookId), eq(stockItems.partCode, code)));
+    await syncOpeningSerials(tx, bookId, code, input);
+  });
   return { code, name: v.partName };
 }
 
@@ -230,6 +285,16 @@ export async function removeStockItem(db: Db, bookId: string, code: string): Pro
   if (!item) return;
   const used = await itemUses(db, bookId, code);
   if (used > 0) throw new UserError(msg.inUse(item.name, used));
+  // Its opening serial numbers go with it (anything else would have counted as a use).
+  await db
+    .delete(schema.serialTrn)
+    .where(
+      and(
+        eq(schema.serialTrn.bookId, bookId),
+        eq(schema.serialTrn.kind, 'OP'),
+        eq(schema.serialTrn.partCode, code),
+      ),
+    );
   await db
     .delete(stockItems)
     .where(and(eq(stockItems.bookId, bookId), eq(stockItems.partCode, code)));

@@ -1,9 +1,16 @@
 // Company registry. Port of the save path in MDA-Inventory lib/company_creation_page.dart:220-263
 // and the list in lib/company_setup_page.dart:43-44; update and delete from the same page.
 
-import { companyCode, companyFieldErrors, companyMessages, companyStatutory } from '@qi/core';
+import {
+  companyCode,
+  companyFieldErrors,
+  companyMessages,
+  companyStatutory,
+  serialMessages,
+} from '@qi/core';
 import { and, asc, eq, schema, type Db } from '@qi/db';
 import { UserError, assertNoFieldErrors } from './errors.ts';
+import { unsoldSerialCount } from './serials.ts';
 
 const { companies } = schema;
 
@@ -83,6 +90,8 @@ export async function setCompanyDecimals(
  *  Sales) and Print Layout (paper size and orientation for every print). */
 export type Preferences = {
   itemEntry: 'name' | 'code';
+  /** Billing by Serial No. (2026-12-02); left out, it stays as it is. */
+  serialBilling?: boolean;
   paperSize: 'A4' | 'A5' | 'Letter' | 'Legal';
   paperOrientation: 'portrait' | 'landscape';
 };
@@ -94,6 +103,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
       itemEntry: companies.itemEntry,
       paperSize: companies.paperSize,
       paperOrientation: companies.paperOrientation,
+      serialBilling: companies.serialBilling,
     })
     .from(companies)
     .where(eq(companies.id, companyId));
@@ -101,6 +111,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
     itemEntry: row?.itemEntry === 'code' ? 'code' : 'name',
     paperSize: PAPERS.find((p) => p === row?.paperSize) ?? 'A4',
     paperOrientation: row?.paperOrientation === 'landscape' ? 'landscape' : 'portrait',
+    serialBilling: row?.serialBilling ?? true,
   };
 }
 
@@ -109,9 +120,20 @@ export async function setCompanyPreferences(
   companyId: string,
   p: Preferences,
 ): Promise<Preferences> {
+  // Turning Billing by Serial No. off needs the unsold serial numbers deleted first; sold ones
+  // stay on their bills.
+  if (p.serialBilling === false) {
+    const unsold = await unsoldSerialCount(db, companyId);
+    if (unsold > 0) throw new UserError(serialMessages.turnOffFirst(unsold));
+  }
   await db
     .update(companies)
-    .set({ itemEntry: p.itemEntry, paperSize: p.paperSize, paperOrientation: p.paperOrientation })
+    .set({
+      itemEntry: p.itemEntry,
+      paperSize: p.paperSize,
+      paperOrientation: p.paperOrientation,
+      ...(p.serialBilling === undefined ? {} : { serialBilling: p.serialBilling }),
+    })
     .where(eq(companies.id, companyId));
   return companyPreferences(db, companyId);
 }

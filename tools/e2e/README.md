@@ -7,8 +7,14 @@ A real browser goes through the whole app on a **fresh** database:
 4. Ledgers, a stock item and a sale type are created.
 5. A purchase and a credit sale with 10 % off before tax are saved.
 6. The Trial Balance must agree, and Outstanding must show the sale.
+7. Tyre dealer features (`tyre-steps.mjs`):
+   - A tyre with Serial No. and its opening serial numbers, and a Service item.
+   - A purchase whose description lines are the serial numbers.
+   - A sale that ticks one serial number.
+   - A tyre claim that gives a tyre from stock and receives the company's tyre.
+   - Claim Register, Serial No. Status, and the Company Settings tab.
 
-The steps are in `steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
+The steps are in `steps.mjs` and `tyre-steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
 
 ## Run it
 

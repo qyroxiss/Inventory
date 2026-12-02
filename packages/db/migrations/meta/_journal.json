@@ -120,6 +120,13 @@
       "when": 1794757757712,
       "tag": "0016_soft_killmonger",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796228003763,
+      "tag": "0017_far_rafael_vega",
+      "breakpoints": true
     }
   ]
 }

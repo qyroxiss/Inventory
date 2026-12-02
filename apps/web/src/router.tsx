@@ -72,6 +72,8 @@ import {
 import { StockGroupScreen } from './screens/masters/StockGroupScreen.tsx';
 import { StockItemScreen } from './screens/masters/StockItemScreen.tsx';
 import { StockSubGroupScreen } from './screens/masters/StockSubGroupScreen.tsx';
+import { TyreClaimScreen } from './screens/transactions/TyreClaimScreen.tsx';
+import { ClaimRegisterScreen, SerialStatusScreen } from './screens/reports/TyreReports.tsx';
 
 export const queryClient = new QueryClient();
 
@@ -268,6 +270,13 @@ const stockJournalRoute = createRoute({
   component: StockJournalScreen,
 });
 
+// Tyre dealers (2026-12-02).
+const tyreClaimRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'tyre-claim',
+  component: TyreClaimScreen,
+});
+
 // Reports: each menu item's own address.
 const reportRoute = (path: string, component: () => React.JSX.Element) =>
   createRoute({ getParentRoute: () => appRoute, path, component });
@@ -282,6 +291,8 @@ const reportRoutes = [
   reportRoute('ledger-statement', LedgerStatementScreen),
   reportRoute('purchase-register', PurchaseRegisterScreen),
   reportRoute('outstanding', OutstandingScreen),
+  reportRoute('claim-register', ClaimRegisterScreen),
+  reportRoute('serial-no-status', SerialStatusScreen),
   reportRoute('gstr-1', Gstr1Screen),
   reportRoute('gstr-3b', Gstr3bScreen),
   reportRoute('gst-audit', GstAuditScreen),
@@ -331,6 +342,7 @@ export const router = createRouter({
       purchaseReturnRoute,
       salesReturnRoute,
       stockJournalRoute,
+      tyreClaimRoute,
       ...reportRoutes,
       screenRoute,
     ]),

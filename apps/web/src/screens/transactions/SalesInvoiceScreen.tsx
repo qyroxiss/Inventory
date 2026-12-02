@@ -34,8 +34,9 @@ import {
   saleLine,
   saleMessages as sm,
   saleTotals,
+  serialMessages,
   stateCodeOfName,
-  type SaleLine,
+  type SaleLine as CoreLine,
 } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -43,6 +44,7 @@ import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
+import { SerialPickDialog, type SerialChoice } from '../../components/Serials.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
@@ -69,6 +71,8 @@ import {
 import { useCanEdit } from '../../access.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.sales.setup.$get>>>;
+/** A line with the serial numbers sold on it (2026-12-02). */
+type SaleLine = CoreLine & { serials?: string[] };
 type Customer = Setup['customers'][number];
 type Item = Setup['items'][number];
 type SaleType = Setup['saleTypes'][number];
@@ -134,6 +138,8 @@ type Entry = {
   /** Which discount box was typed in; the other one is worked out from it. */
   discBy: 'pct' | 'amt';
   line: number | null;
+  /** A serial-numbered item's pieces, ticked from those in stock; the quantity follows. */
+  serials: string[];
 };
 const blankEntry = (): Entry => ({
   item: null,
@@ -143,6 +149,7 @@ const blankEntry = (): Entry => ({
   discAmt: fa(0),
   discBy: 'pct',
   line: null,
+  serials: [],
 });
 const num = (s: string) => Number(s) || 0;
 /** Every state by name, for a walk-in customer's State. */
@@ -182,6 +189,8 @@ export function SalesInvoiceScreen() {
   /** The bill last saved here, offered first by Sale Print. */
   const [lastSaved, setLastSaved] = useState('');
   const started = useRef(false);
+  // Serial No. pick list (2026-12-02): the item's serial numbers in stock.
+  const [picking, setPicking] = useState<SerialChoice[] | null>(null);
 
   const firstType = () => data?.saleTypes[0] ?? null;
   const blankHeader = (billNo: string): Header => ({
@@ -240,6 +249,30 @@ export function SalesInvoiceScreen() {
   const shownPct =
     entry.discBy === 'pct' ? entry.discPct : gross > 0 ? f2((disA / gross) * 100) : '0.00';
   const shownAmt = entry.discBy === 'amt' ? entry.discAmt : fa(Math.round(gross * disP) / 100);
+  const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
+  /** Opens the pick list: the item's serial numbers in stock in the bill's godown, less those
+   *  already on the bill's other lines. */
+  const pickSerials = async (it: Item | null = entry.item) => {
+    if (!it) return;
+    try {
+      const rows = await unwrap(
+        api.api.serials['in-stock'].$get({
+          query: { item: it.code, ...(h.location.trim() ? { godown: h.location.trim() } : {}) },
+        }),
+      );
+      const taken = new Set(lines.flatMap((l, i) => (i === entry.line ? [] : (l.serials ?? []))));
+      setPicking(
+        rows
+          .filter((r) => !taken.has(r.serial))
+          .map((r) => ({
+            serial: r.serial,
+            note: [r.godown, r.inKind === 'OP' ? 'Opening' : r.inRef].filter(Boolean).join(' · '),
+          })),
+      );
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
   const entryLine = entry.item
     ? saleLine({
         itemCode: entry.item.code,
@@ -270,14 +303,15 @@ export function SalesInvoiceScreen() {
     const inter = isInterState(data.companyStateCode, stateCodeOfName(state));
     set({ state, interState: inter });
     setLines((ls) =>
-      ls.map((l) =>
-        saleLine({
+      ls.map((l) => ({
+        ...saleLine({
           ...l,
           disA: l.disP > 0 ? 0 : l.disA,
           gstRate: gstRateOf(l.itemCode),
           interState: inter,
         }),
-      ),
+        serials: l.serials,
+      })),
     );
   };
 
@@ -301,8 +335,11 @@ export function SalesInvoiceScreen() {
       ...x,
       item: it,
       rate: it.saleRate > 0 && num(x.rate) === 0 ? fa(it.saleRate) : x.rate,
+      serials: x.item?.code === it.code ? x.serials : [],
     }));
-    focusNav(NAV.qty);
+    // A serial-numbered item opens its pick list at once.
+    if (data.serialBilling && it.serialNo && !it.isService) void pickSerials(it);
+    else focusNav(NAV.qty);
   };
 
   const addLine = () => {
@@ -314,7 +351,11 @@ export function SalesInvoiceScreen() {
       toast(sm.qtyZero, 'error');
       return focusNav(NAV.qty);
     }
-    const line = saleLine({
+    if (serialMode && entry.serials.length !== num(entry.qty)) {
+      toast(serialMessages.count(entry.item.name, num(entry.qty), entry.serials.length), 'error');
+      return void pickSerials();
+    }
+    const line: SaleLine = saleLine({
       itemCode: entry.item.code,
       itemName: entry.item.name,
       hsnNo: entry.item.hsnNo,
@@ -327,6 +368,7 @@ export function SalesInvoiceScreen() {
       gstRate: entry.item.gstRate,
       interState: h.interState,
     });
+    if (serialMode) line.serials = entry.serials;
     setLines((ls) =>
       entry.line !== null ? ls.map((l, i) => (i === entry.line ? line : l)) : [...ls, line],
     );
@@ -344,6 +386,8 @@ export function SalesInvoiceScreen() {
       gstRate: l.sgstP + l.cgstP + l.igstP,
       saleRate: 0,
       isActive: false,
+      serialNo: (l.serials?.length ?? 0) > 0,
+      isService: false,
     };
     setEntry({
       item: it,
@@ -353,6 +397,7 @@ export function SalesInvoiceScreen() {
       discAmt: fa(l.disA),
       discBy: l.disP > 0 ? 'pct' : 'amt',
       line: i,
+      serials: l.serials ?? [],
     });
     focusNav(NAV.qty);
   };
@@ -417,6 +462,7 @@ export function SalesInvoiceScreen() {
         disP: l.disP,
         disA: l.disA,
         gstRate: l.sgstP + l.cgstP + l.igstP,
+        ...(l.serials?.length ? { serials: l.serials } : {}),
       })),
     };
     try {
@@ -765,23 +811,42 @@ export function SalesInvoiceScreen() {
                 {byCode ? itemBox('code', true) : itemBox('name', true)}
                 {byCode ? itemBox('name', false) : itemBox('code', false)}
                 {/* A new stock item (Masters › Stock Item), picked here once saved. */}
-                <NewItemButton
-                  onCreated={(code) =>
-                    void setup.refetch().then((r) => {
-                      const it = r.data?.items.find((x) => x.code === code);
-                      if (it) onItem(it);
-                    })
-                  }
-                />
+                <div className="flex gap-1.5">
+                  <NewItemButton
+                    onCreated={(code) =>
+                      void setup.refetch().then((r) => {
+                        const it = r.data?.items.find((x) => x.code === code);
+                        if (it) onItem(it);
+                      })
+                    }
+                  />
+                  {serialMode && (
+                    <button
+                      type="button"
+                      onClick={() => void pickSerials()}
+                      className="flex h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold"
+                    >
+                      Serial No.
+                      <span className="bg-primary px-1.5 text-xs text-primary-foreground">
+                        {entry.serials.length}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
               <Cell id="si-qty" label="Required Qty" required>
-                <NumBox
-                  id="si-qty"
-                  format={fq}
-                  nav={NAV.qty}
-                  value={entry.qty}
-                  onChange={(qty) => setE({ qty })}
-                />
+                {serialMode ? (
+                  // The quantity is the serial numbers ticked.
+                  <ReadOnly text={fq(entry.serials.length)} right />
+                ) : (
+                  <NumBox
+                    id="si-qty"
+                    format={fq}
+                    nav={NAV.qty}
+                    value={entry.qty}
+                    onChange={(qty) => setE({ qty })}
+                  />
+                )}
               </Cell>
               <Cell id="si-rate" label="Rate">
                 <NumBox
@@ -961,6 +1026,18 @@ export function SalesInvoiceScreen() {
         </div>
       </TransactionPage>
 
+      <SerialPickDialog
+        open={!!picking}
+        itemName={entry.item?.name ?? ''}
+        choices={picking ?? []}
+        selected={entry.serials}
+        onClose={() => setPicking(null)}
+        onDone={(serials) => {
+          setE({ serials, qty: fq(serials.length) });
+          setPicking(null);
+          focusNav(NAV.rate);
+        }}
+      />
       <PrintInvoice
         kind="sale"
         open={printOpen}
@@ -1037,7 +1114,8 @@ const CODE: GridCol<SaleLine> = { label: 'Itm.Code', w: '74px', cell: (l) => l.i
 const NAME: GridCol<SaleLine> = {
   label: 'Itm.Name',
   w: 'minmax(130px,1fr)',
-  cell: (l) => l.itemName,
+  // Serial numbers follow the name.
+  cell: (l) => [l.itemName, (l.serials ?? []).join(', ')].filter(Boolean).join('  ·  '),
 };
 const AMOUNTS: GridCol<SaleLine>[] = [
   { label: 'Qty.', w: '80px', num: true, cell: (l) => fq(l.qty) },

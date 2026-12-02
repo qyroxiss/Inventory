@@ -15,6 +15,7 @@ import {
   returnLine,
   returnMessages as rm,
   returnTotals,
+  serialMessages,
   type BillLineForReturn,
   type ReturnKind,
 } from '@qi/core';
@@ -22,6 +23,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
+import { SerialPickDialog } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
@@ -84,6 +86,9 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
   const [printOpen, setPrintOpen] = useState(false);
   const [lastSaved, setLastSaved] = useState('');
   const started = useRef(false);
+  /** Serial numbers ticked per serial-numbered bill line (2026-12-02); its quantity follows. */
+  const [sers, setSers] = useState<Record<number, string[]>>({});
+  const [picking, setPicking] = useState<number | null>(null);
 
   // First load: a fresh return with the cursor on the bill.
   useEffect(() => {
@@ -123,6 +128,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     if (!b) return toast(rm.billNotFound, 'error');
     setBill(b);
     setQtys({});
+    setSers({});
     setBillError(false);
     focusNav(NAV.narration);
   };
@@ -134,6 +140,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     setDate(defaultVoucherDate(me.data.fyFrom, me.data.fyTo));
     setBill(null);
     setQtys({});
+    setSers({});
     setNarration('');
     setEditing(null);
     setBillError(false);
@@ -155,6 +162,16 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
       toast(rm.nothingReturned, 'error');
       return focusNav(NAV.qty);
     }
+    const short = bill.lines.find(
+      (l) => l.serialNo && num(qtys[l.lineNo] ?? '') !== (sers[l.lineNo] ?? []).length,
+    );
+    if (short) {
+      toast(
+        serialMessages.count(short.itemName, num(qtys[short.lineNo] ?? ''), (sers[short.lineNo] ?? []).length),
+        'error',
+      );
+      return setPicking(short.lineNo);
+    }
     if (saving) return;
     setSaving(true);
     const json = {
@@ -165,7 +182,11 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
       narration,
       lines: bill.lines
         .filter((l) => num(qtys[l.lineNo] ?? '') > 0)
-        .map((l) => ({ srcLineNo: l.lineNo, qty: num(qtys[l.lineNo] ?? '') })),
+        .map((l) => ({
+          srcLineNo: l.lineNo,
+          qty: num(qtys[l.lineNo] ?? ''),
+          ...(l.serialNo ? { serials: sers[l.lineNo] ?? [] } : {}),
+        })),
     };
     try {
       const r =
@@ -207,6 +228,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     setDate(doc.returnDate);
     setBill(b);
     setQtys(Object.fromEntries(doc.lines.map((l) => [l.srcLineNo, fq(l.qty)])));
+    setSers(Object.fromEntries(doc.lines.map((l) => [l.srcLineNo, l.serials ?? []])));
     setNarration(doc.narration);
     setEditing(cancelled ? null : doc.returnNo);
     setShownCancelled(cancelled);
@@ -231,7 +253,19 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
 
   const returnAll = () => {
     if (!bill) return;
-    setQtys(Object.fromEntries(bill.lines.map((l) => [l.lineNo, l.left > 0 ? fq(l.left) : ''])));
+    // A serial-numbered line takes back every piece it can, up to what's left.
+    const all = Object.fromEntries(
+      bill.lines.filter((l) => l.serialNo).map((l) => [l.lineNo, l.serials.slice(0, Math.floor(l.left))]),
+    );
+    setSers(all);
+    setQtys(
+      Object.fromEntries(
+        bill.lines.map((l) => [
+          l.lineNo,
+          l.serialNo ? (all[l.lineNo]!.length ? fq(all[l.lineNo]!.length) : '') : l.left > 0 ? fq(l.left) : '',
+        ]),
+      ),
+    );
   };
 
   // Item Name or Item Code first, as the Admin set it.
@@ -362,7 +396,14 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                       <tr key={l.lineNo} className={`border-b border-border ${q > 0 ? 'bg-accent/60' : ''}`}>
                         <td className={cell}>{i + 1}</td>
                         {codeFirst && <td className={`${cell} font-mono text-xs`}>{l.itemCode}</td>}
-                        <td className={cell}>{l.itemName}</td>
+                        <td className={cell}>
+                          {l.itemName}
+                          {(sers[l.lineNo] ?? []).length > 0 && (
+                            <span className="block font-mono text-[11px] text-muted-foreground">
+                              {(sers[l.lineNo] ?? []).join(', ')}
+                            </span>
+                          )}
+                        </td>
                         {!codeFirst && <td className={`${cell} font-mono text-xs`}>{l.itemCode}</td>}
                         <td className={numCell}>{fq(l.qty)}</td>
                         <td className={`${numCell} text-muted-foreground`}>
@@ -370,14 +411,27 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                         </td>
                         <td className={numCell}>{fq(l.left)}</td>
                         <td className="px-1 py-0.5">
-                          <NumBox
-                            id={`rt-qty-${l.lineNo}`}
-                            nav={NAV.qty + i}
-                            format={fq}
-                            value={qtys[l.lineNo] ?? ''}
-                            error={bad}
-                            onChange={(v) => setQtys((x) => ({ ...x, [l.lineNo]: v }))}
-                          />
+                          {l.serialNo ? (
+                            // The pieces are ticked; the quantity is how many.
+                            <button
+                              type="button"
+                              data-nav={NAV.qty + i}
+                              onClick={() => setPicking(l.lineNo)}
+                              className="flex h-[34px] w-full cursor-pointer items-center justify-between border-[1.5px] border-foreground px-2 font-mono text-[15px]"
+                            >
+                              <span className="font-sans text-[12px] font-semibold">S/N</span>
+                              {qtys[l.lineNo] || '0'}
+                            </button>
+                          ) : (
+                            <NumBox
+                              id={`rt-qty-${l.lineNo}`}
+                              nav={NAV.qty + i}
+                              format={fq}
+                              value={qtys[l.lineNo] ?? ''}
+                              error={bad}
+                              onChange={(v) => setQtys((x) => ({ ...x, [l.lineNo]: v }))}
+                            />
+                          )}
                         </td>
                         <td className={numCell}>{fa(l.rate)}</td>
                         <td className={numCell}>{disc > 0 ? f2(disc) : ''}</td>
@@ -465,6 +519,22 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
         rows={list ?? []}
         onPick={(r) => void open(r.returnNo).catch((err: unknown) => toast(errorText(err), 'error'))}
         onClose={() => setList(null)}
+      />
+      <SerialPickDialog
+        open={picking !== null}
+        itemName={bill?.lines.find((l) => l.lineNo === picking)?.itemName ?? ''}
+        choices={(bill?.lines.find((l) => l.lineNo === picking)?.serials ?? []).map((serial) => ({ serial }))}
+        selected={picking !== null ? (sers[picking] ?? []) : []}
+        max={Math.floor(
+          (bill?.lines.find((l) => l.lineNo === picking)?.left ?? 0) + 0.0005,
+        )}
+        onClose={() => setPicking(null)}
+        onDone={(list) => {
+          if (picking === null) return;
+          setSers((x) => ({ ...x, [picking]: list }));
+          setQtys((x) => ({ ...x, [picking]: list.length ? fq(list.length) : '' }));
+          setPicking(null);
+        }}
       />
       <ConfirmDelete
         open={confirm}

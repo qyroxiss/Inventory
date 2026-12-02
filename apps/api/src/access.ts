@@ -40,6 +40,8 @@ const REPORTS: Record<string, string> = {
   '/api/reports/ledger-statement': 'Ledger Statement',
   '/api/reports/ledger-statements': 'Ledger Statement',
   '/api/reports/outstanding': 'Outstanding',
+  '/api/serials/status': 'Serial No. Status',
+  '/api/serials/history': 'Serial No. Status',
   '/api/gst/gstr1': 'GSTR-1',
   '/api/gst/gstr3b': 'GSTR-3B',
   '/api/gst/audit': 'GST Audit',
@@ -126,6 +128,15 @@ export async function ruleFor(call: CallInfo): Promise<Rule | null> {
     if (path === '/api/stock-journals/in-hand') return null; // stock in hand, a lookup
     return rule(['Stock Journal']);
   }
+
+  // Tyre claims (2026-12-02): the register reads them too.
+  if (under(path, '/api/claims')) {
+    if (read && (path === '/api/claims' || path === '/api/claims/file'))
+      return rule(['Tyre Claim', 'Claim Register']);
+    return rule(['Tyre Claim']);
+  }
+  // Serial numbers in stock: a lookup for the bills.
+  if (path === '/api/serials/in-stock' || path === '/api/serials/on-bill') return null;
 
   // Tools.
   if (path === '/api/backup') return rule(['Backup Data']);

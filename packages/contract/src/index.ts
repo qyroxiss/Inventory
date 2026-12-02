@@ -43,7 +43,13 @@ export const returnSave = z.object({
   returnDate: z.string(),
   againstBillNo: z.string(),
   narration: z.string().optional(),
-  lines: z.array(z.object({ srcLineNo: z.number().int(), qty: z.number() })),
+  lines: z.array(
+    z.object({
+      srcLineNo: z.number().int(),
+      qty: z.number(),
+      serials: z.array(z.string()).max(10_000).optional(),
+    }),
+  ),
 });
 
 /** Company Settings › Item Entry and Print Layout (added 2026-11-09). */
@@ -51,6 +57,7 @@ export const preferencesSave = z.object({
   itemEntry: z.enum(['name', 'code']),
   paperSize: z.enum(['A4', 'A5', 'Letter', 'Legal']),
   paperOrientation: z.enum(['portrait', 'landscape']),
+  serialBilling: z.boolean().optional(),
 });
 
 export const yearCreate = z.object({
@@ -134,6 +141,10 @@ export const stockItemSave = z.object({
   opRate: opt,
   mrp: opt,
   isActive: z.boolean().optional(),
+  /** Serial No. and Service (2026-12-02), and the opening stock's serial numbers. */
+  serialNo: z.boolean().optional(),
+  isService: z.boolean().optional(),
+  opSerials: z.array(z.string()).max(10_000).optional(),
 });
 
 /** A voucher as the tabs build it (receiptDraft, journalDraft, …). Rules are checked in @qi/core. */
@@ -198,7 +209,8 @@ export const purchaseSave = z.object({
       disP: z.number(),
       disA: z.number(),
       gstRate: z.number(),
-      desc: z.array(z.string()).max(4).optional(),
+      /** Up to four lines; a serial-numbered item's serial numbers, one per piece. */
+      desc: z.array(z.string()).max(10_000).optional(),
     }),
   ),
 });
@@ -214,6 +226,8 @@ const invoiceLine = z.object({
   disP: z.number(),
   disA: z.number(),
   gstRate: z.number(),
+  /** A serial-numbered item's serial numbers, one per piece (2026-12-02). */
+  serials: z.array(z.string()).max(10_000).optional(),
 });
 
 /** A sale bill as the screen sends it. Each line's tax is worked out again on the server. */
@@ -254,8 +268,55 @@ export const stockJournalSave = z.object({
       godown: z.string().nullable(),
       qty: z.number(),
       rate: z.number(),
+      serials: z.array(z.string()).max(10_000).optional(),
     }),
   ),
+});
+
+/** Tyre Claim (2026-12-02). */
+const dateOrNull = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .nullable()
+  .optional()
+  .or(z.literal('').transform(() => null));
+export const claimSave = z.object({
+  claimNo: z.string(),
+  claimDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  custCode: z.string().nullable().optional(),
+  custName: z.string(),
+  mobile: opt,
+  vehicleNo: opt,
+  supplier: opt,
+  tyreSize: opt,
+  serialNo: opt,
+  billNo: opt,
+  billDate: dateOrNull,
+  billFile: z.string().nullable().optional(),
+  billFileName: z.string().nullable().optional(),
+  adv: opt,
+  outDate: dateOrNull,
+  claimAmount: z.number(),
+  serviceCharge: z.number(),
+  remark: opt,
+  replacement: z
+    .object({
+      itemCode: z.string(),
+      serial: opt,
+      location: opt,
+      serviceItemCode: opt,
+      isCash: z.boolean(),
+      cashAccount: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+export const claimReceipt = z.object({
+  claimNo: z.string(),
+  receivedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  itemCode: z.string(),
+  serial: opt,
+  location: opt,
 });
 
 /** User Management's form. */

@@ -36,6 +36,8 @@ import {
   salePosting,
   saleProblem,
   saleTotals,
+  serialsOf,
+  serialsText,
   type SaleLine,
   type SaleTotals,
 } from '@qi/core';
@@ -45,6 +47,17 @@ import { groupFamilyCodes } from './groups.ts';
 import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import { listSaleTypes } from './sale-types.ts';
+import {
+  assertSerialsSound,
+  checkLineSerials,
+  dropVoucherSerials,
+  itemFlags,
+  putBackSerials,
+  serialBillingOn,
+  serialsOfVoucher,
+  takeVoucherSerials,
+  writeSerials,
+} from './serials.ts';
 import { assertStockAvailable } from './stock.ts';
 import {
   assertLedgersExist,
@@ -125,7 +138,10 @@ export async function saleLookups(db: Db, bookId: string) {
       hsnNo: r.hsnNo,
       gstRate: gstRateNumber(r.gstRate),
       saleRate: Number(r.saleRate),
+      serialNo: r.serialNo,
+      isService: r.isService,
     })),
+    serialBilling: await serialBillingOn(db, bookId),
     saleTypes: await listSaleTypes(db, bookId),
     // A cash sale's account (Cash-in-Hand or Bank, with their sub groups), and the godowns.
     cashAccounts: await cashAccountsOf(db, bookId),
@@ -204,6 +220,8 @@ export type SaleLineInput = {
   disP: number;
   disA: number;
   gstRate: number;
+  /** A serial-numbered item's serial numbers, one per piece (2026-12-02). */
+  serials?: string[];
 };
 
 export type SaleInput = {
@@ -285,7 +303,7 @@ const masterValues = (input: SaleInput, tot: SaleTotals) => ({
   netAmount: money(tot.net),
 });
 
-async function writeLines(db: Db, saleId: string, lines: SaleLine[]) {
+async function writeLines(db: Db, saleId: string, lines: SaleLine[], serials: string[][]) {
   await db.insert(saleLines).values(
     lines.map((l, i) => ({
       saleId,
@@ -307,6 +325,7 @@ async function writeLines(db: Db, saleId: string, lines: SaleLine[]) {
       igstP: money(l.igstP),
       igstA: money(l.igstA),
       lineTotal: money(l.lineTotal),
+      serials: serialsText(serials[i] ?? []),
     })),
   );
 }
@@ -403,6 +422,8 @@ async function postSale(
   /** On update, the bill's existing voucher number (kept since 2026-11-14; MDA took a new one:
    *  Q-07). */
   keepNo?: string,
+  /** Service items: billed, never in stock. */
+  services: Set<string> = new Set(),
 ): Promise<string> {
   const debtor = await resolveDebtor(db, ctx.bookId, input);
   const acct = salePosting(debtor, tot, input.interState);
@@ -467,7 +488,7 @@ async function postSale(
       lineTotal: money(l.lineTotal),
     })),
   );
-  const moving = lines.filter((l) => l.qty !== 0);
+  const moving = lines.filter((l) => l.qty !== 0 && !services.has(l.itemCode));
   if (moving.length)
     await db.insert(stockTrn).values(
       moving.map((l) => ({
@@ -516,6 +537,46 @@ async function findSale(db: Db, bookId: string, billNo: string) {
   return s ?? null;
 }
 
+/** The lines that move stock: services don't. */
+const stocked = (lines: SaleLine[], services: Set<string>) =>
+  lines.filter((l) => !services.has(l.itemCode));
+
+/** The serial numbers sold, out of stock under the bill. */
+async function writeSaleSerials(
+  db: Db,
+  ctx: PostingContext,
+  billNo: string,
+  date: string,
+  voucherId: string,
+  lines: SaleLine[],
+  serials: string[][],
+) {
+  await writeSerials(
+    db,
+    { bookId: ctx.bookId, voucherId, kind: 'SAL', refNo: billNo, date },
+    lines.flatMap((l, i) =>
+      (serials[i] ?? []).map((serial) => ({
+        lineNo: i + 1,
+        partCode: l.itemCode,
+        itemName: l.itemName,
+        godown: l.location,
+        serial,
+        dir: -1 as const,
+      })),
+    ),
+  );
+}
+
+/** Kept serial rows as each line's list, when an edit is saved with the setting off. */
+function keptLineSerials(
+  rows: Awaited<ReturnType<typeof takeVoucherSerials>>,
+  count: number,
+): string[][] {
+  const out: string[][] = Array.from({ length: count }, () => []);
+  for (const r of rows) if (r.lineNo >= 1 && r.lineNo <= count) out[r.lineNo - 1]!.push(r.serialNo);
+  return out;
+}
+
 export async function saveSale(
   db: Db,
   ctx: PostingContext,
@@ -530,8 +591,26 @@ export async function saveSale(
     const tx = raw as unknown as Db;
     await lockBook(tx, ctx.bookId);
     if (await findSale(tx, ctx.bookId, billNo)) throw new UserError(sm.billUsed(billNo));
-    await assertStockAvailable(tx, ctx.bookId, lines, input.billDate);
-    const voucherId = await postSale(tx, ctx, { ...input, billNo }, tot.taxed, tot);
+    const flags = await itemFlags(
+      tx,
+      ctx.bookId,
+      lines.map((l) => l.itemCode),
+    );
+    const serials = checkLineSerials(
+      lines.map((l, i) => ({ ...l, serials: input.lines[i]?.serials })),
+      flags,
+    );
+    await assertStockAvailable(tx, ctx.bookId, stocked(lines, flags.service), input.billDate);
+    const voucherId = await postSale(
+      tx,
+      ctx,
+      { ...input, billNo },
+      tot.taxed,
+      tot,
+      undefined,
+      flags.service,
+    );
+    await writeSaleSerials(tx, ctx, billNo, input.billDate, voucherId, lines, serials);
     const [s] = await tx
       .insert(sales)
       .values({
@@ -543,7 +622,7 @@ export async function saveSale(
         createdBy: ctx.userName,
       })
       .returning({ id: sales.id });
-    await writeLines(tx, s!.id, tot.taxed);
+    await writeLines(tx, s!.id, tot.taxed, serials);
     await log(tx, ctx, 'CREATE', billNo, `Net ${tot.net.toFixed(2)}, ${lines.length} item(s)`);
   });
   return { billNo, net: tot.net };
@@ -573,8 +652,22 @@ export async function updateSale(
     const tx = raw as unknown as Db;
     await lockBook(tx, ctx.bookId);
     await tx.delete(saleLines).where(eq(saleLines.saleId, old.id));
+    const flags = await itemFlags(
+      tx,
+      ctx.bookId,
+      lines.map((l) => l.itemCode),
+    );
+    const serials = checkLineSerials(
+      lines.map((l, i) => ({ ...l, serials: input.lines[i]?.serials })),
+      flags,
+    );
+    const serialsOn = await serialBillingOn(tx, ctx.bookId);
+    let oldSerials: string[] = [];
+    let keptRows: Awaited<ReturnType<typeof takeVoucherSerials>> = [];
     let keepNo: string | undefined;
     if (old.voucherId) {
+      oldSerials = await serialsOfVoucher(tx, old.voucherId);
+      if (!serialsOn) keptRows = await takeVoucherSerials(tx, old.voucherId);
       const [ov] = await tx
         .select({ no: vouchers.vchrNo })
         .from(vouchers)
@@ -584,7 +677,7 @@ export async function updateSale(
       await tx.delete(vouchers).where(eq(vouchers.id, old.voucherId));
     }
     // The old stock movement is gone, so the check sees the position without this bill.
-    await assertStockAvailable(tx, ctx.bookId, lines, input.billDate);
+    await assertStockAvailable(tx, ctx.bookId, stocked(lines, flags.service), input.billDate);
     const voucherId = await postSale(
       tx,
       ctx,
@@ -592,7 +685,13 @@ export async function updateSale(
       tot.taxed,
       tot,
       keepNo,
+      flags.service,
     );
+    // Serial numbers: the bill's own again, or (setting off) the ones it had, kept as they were.
+    if (serialsOn)
+      await writeSaleSerials(tx, ctx, old.billNo, input.billDate, voucherId, lines, serials);
+    else await putBackSerials(tx, keptRows, voucherId);
+    await assertSerialsSound(tx, ctx.bookId, oldSerials);
     await tx
       .update(sales)
       .set({
@@ -602,7 +701,12 @@ export async function updateSale(
         modifiedAt: new Date(),
       })
       .where(eq(sales.id, old.id));
-    await writeLines(tx, old.id, tot.taxed);
+    await writeLines(
+      tx,
+      old.id,
+      tot.taxed,
+      serialsOn ? serials : keptLineSerials(keptRows, lines.length),
+    );
     await log(tx, ctx, 'UPDATE', old.billNo, `Net ${tot.net.toFixed(2)}`);
   });
   return { billNo: old.billNo, net: tot.net };
@@ -628,6 +732,9 @@ export async function cancelSale(db: Db, ctx: PostingContext, billNo: string): P
         .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: now })
         .where(eq(vouchers.id, s.voucherId));
       await tx.delete(stockTrn).where(eq(stockTrn.voucherId, s.voucherId));
+      // The tyres go back into stock: unless sold again since, which can't happen while
+      // they're out, so this only guards against the impossible.
+      await assertSerialsSound(tx, ctx.bookId, await dropVoucherSerials(tx, s.voucherId));
     }
     await log(tx, ctx, 'CANCEL', billNo, 'Cancelled by user');
   });
@@ -694,8 +801,9 @@ export async function saleBill(db: Db, bookId: string, billNo: string) {
     .orderBy(asc(saleLines.lineNo));
   // The lines as entered: the stored values carry the bill discount's share (taken before tax,
   // 2026-11-14), so they're worked out again from quantity, rate, discount and GST rate.
-  const lines: SaleLine[] = rows.map((r) =>
-    saleLine({
+  const lines: (SaleLine & { serials: string[] })[] = rows.map((r) => ({
+    serials: serialsOf(r.serials),
+    ...saleLine({
       itemCode: r.itemCode,
       itemName: r.itemName ?? '',
       hsnNo: r.hsnNo,
@@ -708,7 +816,7 @@ export async function saleBill(db: Db, bookId: string, billNo: string) {
       gstRate: Number(r.sgstP) + Number(r.cgstP) + Number(r.igstP),
       interState: s.isInterState,
     }),
-  );
+  }));
   return {
     billNo: s.billNo,
     billDate: s.billDate,

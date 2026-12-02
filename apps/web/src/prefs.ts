@@ -8,6 +8,8 @@ export type Preferences = {
   itemEntry: 'name' | 'code';
   paperSize: 'A4' | 'A5' | 'Letter' | 'Legal';
   paperOrientation: 'portrait' | 'landscape';
+  /** Billing by Serial No. (2026-12-02); on unless turned off. */
+  serialBilling?: boolean;
 };
 
 let prefs: Preferences = { itemEntry: 'name', paperSize: 'A4', paperOrientation: 'portrait' };

@@ -164,6 +164,21 @@ import {
   listBookIndex,
   listCompanies,
   listYears,
+  cancelClaim,
+  claimDoc,
+  claimFile,
+  claimLookups,
+  deleteUnsoldSerials,
+  listClaims,
+  openingSerials,
+  receiveClaim,
+  saveClaim,
+  serialHistory,
+  serialStatus,
+  serialsInStock,
+  undoReceiveClaim,
+  unsoldSerialCount,
+  updateClaim,
   type BookSession,
 } from '@qi/services';
 import { bodyLimit } from 'hono/body-limit';
@@ -221,6 +236,7 @@ const json = <T extends ZodType>(schema: T) =>
 const tooBig = (c: Context) => c.json({ message: 'The file or form is too large to send.' }, 413);
 const bodyLimitSmall = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: tooBig });
 const importLimit = bodyLimit({ maxSize: 50 * 1024 * 1024, onError: tooBig });
+const claimLimit = bodyLimit({ maxSize: 4 * 1024 * 1024, onError: tooBig });
 
 export function createApp(opts: AppOptions) {
   const { db, secret, accountAuth } = opts;
@@ -307,7 +323,9 @@ export function createApp(opts: AppOptions) {
     // 2026-11-15). Then: a change must come from the site's own pages.
     .use('/api/*', async (c, next) => {
       const big = c.req.path.startsWith('/api/import/');
-      return (big ? importLimit : bodyLimitSmall)(c, next);
+      // A claim carries the old bill's scan (up to 1.5 MB).
+      const claim = c.req.path.startsWith('/api/claims');
+      return (big ? importLimit : claim ? claimLimit : bodyLimitSmall)(c, next);
     })
     .use('/api/*', async (c, next) => {
       const write = !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
@@ -725,6 +743,93 @@ export function createApp(opts: AppOptions) {
       return c.json(
         await updateStockItem(db, book.bookId, c.req.param('code'), c.req.valid('json')),
       );
+    })
+    .get('/api/stock-items/:code/serials', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({ serials: await openingSerials(db, book.bookId, c.req.param('code')) });
+    })
+
+    // ── Serial numbers (2026-12-02) ──
+    .get(
+      '/api/serials/in-stock',
+      zValidator('query', z.object({ item: z.string().optional(), godown: z.string().optional() })),
+      async (c) => {
+        const book = await readBook(c);
+        if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+        const q = c.req.valid('query');
+        return c.json(
+          await serialsInStock(db, book.bookId, { partCode: q.item, godown: q.godown }),
+        );
+      },
+    )
+    .get('/api/serials/status', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await serialStatus(db, book.bookId));
+    })
+    .get(
+      '/api/serials/history',
+      zValidator('query', z.object({ serial: z.string() })),
+      async (c) => {
+        const book = await readBook(c);
+        if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+        const s = c.req.valid('query').serial.replace(/\s+/g, '').toUpperCase();
+        return c.json(await serialHistory(db, book.bookId, s));
+      },
+    )
+
+    // ── Tyre Claim (2026-12-02) ──
+    .get('/api/claims', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await listClaims(db, book.bookId));
+    })
+    .get('/api/claims/setup', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await claimLookups(db, book.bookId));
+    })
+    .get('/api/claims/doc', zValidator('query', z.object({ no: z.string() })), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({ claim: await claimDoc(db, book.bookId, c.req.valid('query').no) });
+    })
+    .get('/api/claims/file', zValidator('query', z.object({ no: z.string() })), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({ file: await claimFile(db, book.bookId, c.req.valid('query').no) });
+    })
+    .post('/api/claims', json(contract.claimSave), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      const ctx = { ...postingContext(book), companyStateCode: book.companyStateCode };
+      return c.json(await saveClaim(db, ctx, c.req.valid('json')), 201);
+    })
+    .put('/api/claims', json(contract.claimSave), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      const ctx = { ...postingContext(book), companyStateCode: book.companyStateCode };
+      return c.json(await updateClaim(db, ctx, c.req.valid('json')));
+    })
+    .post('/api/claims/cancel', json(z.object({ claimNo: z.string() })), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      await cancelClaim(db, postingContext(book), c.req.valid('json').claimNo);
+      return c.json({ ok: true });
+    })
+    .post('/api/claims/receive', json(contract.claimReceipt), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      const { claimNo, ...r } = c.req.valid('json');
+      await receiveClaim(db, postingContext(book), claimNo, r);
+      return c.json({ ok: true });
+    })
+    .post('/api/claims/undo-receive', json(z.object({ claimNo: z.string() })), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      await undoReceiveClaim(db, postingContext(book), c.req.valid('json').claimNo);
+      return c.json({ ok: true });
     })
     .delete('/api/stock-items/:code', async (c) => {
       const book = await readBook(c);
@@ -1274,6 +1379,19 @@ export function createApp(opts: AppOptions) {
         companyStateCode: partyStateCode(company.stateCode, company.gstin, company.state),
       });
       return c.json(company);
+    })
+    // Billing by Serial No.: how many unsold serial numbers stand in the way of turning it off,
+    // and deleting them (Admin).
+    .get('/api/settings/serials', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({ unsold: await unsoldSerialCount(db, book.companyId) });
+    })
+    .post('/api/settings/serials/delete-unsold', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      if (!isAdminRole(book.role)) throw new UserError(seriesMessages.adminOnly);
+      return c.json({ deleted: await deleteUnsoldSerials(db, book.companyId) });
     })
     .get('/api/settings/decimals', async (c) => {
       const book = await readBook(c);

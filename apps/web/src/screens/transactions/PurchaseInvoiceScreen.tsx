@@ -21,6 +21,8 @@ import {
   f2,
   isInterState,
   purcLine,
+  cleanSerial,
+  serialMessages,
   purcTotals,
   purchaseMessages as pm,
   stateCodeOfName,
@@ -32,6 +34,7 @@ import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
+import { SerialEntryDialog } from '../../components/Serials.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
@@ -112,7 +115,8 @@ type Entry = {
   discAmt: string;
   /** Which discount box was typed in; the other one is worked out from it. */
   discBy: 'pct' | 'amt';
-  /** Up to four description lines for this item. */
+  /** Up to four description lines for this item; a serial-numbered item's serial numbers, one
+   *  per piece (2026-12-02). */
   desc: string[];
   /** Index being re-edited, null when adding. */
   line: number | null;
@@ -234,6 +238,10 @@ export function PurchaseInvoiceScreen() {
     entry.discBy === 'pct' ? entry.discPct : gross > 0 ? f2((disA / gross) * 100) : '0.00';
   const shownAmt = entry.discBy === 'amt' ? entry.discAmt : fa(Math.round(gross * disP) / 100);
   const descCount = entry.desc.filter((d) => d.trim()).length;
+  // Serial No. (2026-12-02): a serial-numbered item's description lines are its serial numbers,
+  // as many as the quantity.
+  const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
+  const pieces = Math.max(0, Math.floor(num(entry.qty)));
 
   // The entry row's Tax and Amount, as typed.
   const entryLine = entry.item
@@ -300,6 +308,25 @@ export function PurchaseInvoiceScreen() {
       toast(pm.supplierFirst, 'error');
       return focusNav(NAV.supplier);
     }
+    const serials = entry.desc.map(cleanSerial).filter(Boolean);
+    if (serialMode) {
+      if (!Number.isInteger(num(entry.qty))) {
+        toast(serialMessages.wholeQty(entry.item.name), 'error');
+        return focusNav(NAV.qty);
+      }
+      if (serials.length !== pieces) {
+        toast(serialMessages.count(entry.item.name, pieces, serials.length), 'error');
+        return setDescOpen(true);
+      }
+      const onOther = new Set(
+        lines.flatMap((l, i) => (i === entry.line ? [] : (l.desc ?? []).map(cleanSerial))),
+      );
+      const twice = serials.find((x) => onOther.has(x));
+      if (twice) {
+        toast(serialMessages.repeated(twice), 'error');
+        return setDescOpen(true);
+      }
+    }
     const line = purcLine({
       itemCode: entry.item.code,
       itemName: entry.item.name,
@@ -312,7 +339,11 @@ export function PurchaseInvoiceScreen() {
       disA,
       gstRate: entry.item.gstRate,
       interState: h.interState,
-      desc: descCount ? entry.desc.map((d) => d.trim()) : undefined,
+      desc: serialMode
+        ? serials
+        : descCount
+          ? entry.desc.slice(0, 4).map((d) => d.trim())
+          : undefined,
     });
     setLines((ls) =>
       entry.line !== null ? ls.map((l, i) => (i === entry.line ? line : l)) : [...ls, line],
@@ -333,6 +364,8 @@ export function PurchaseInvoiceScreen() {
       gstRate: l.sgstP + l.cgstP + l.igstP,
       purRate: 0,
       isActive: false,
+      serialNo: false,
+      isService: false,
     };
     setEntry({
       item: it,
@@ -341,7 +374,7 @@ export function PurchaseInvoiceScreen() {
       discPct: f2(l.disP),
       discAmt: fa(l.disA),
       discBy: l.disP > 0 ? 'pct' : 'amt',
-      desc: [0, 1, 2, 3].map((k) => l.desc?.[k] ?? ''),
+      desc: (l.desc?.length ?? 0) > 4 ? [...l.desc!] : [0, 1, 2, 3].map((k) => l.desc?.[k] ?? ''),
       line: i,
     });
     focusNav(NAV.qty);
@@ -754,11 +787,19 @@ export function PurchaseInvoiceScreen() {
                 onClick={() => setDescOpen(true)}
                 className="flex h-[34px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold"
               >
-                Description
-                {descCount > 0 && (
-                  <span className="bg-primary px-1.5 text-xs text-primary-foreground">
-                    {descCount}
+                {serialMode ? 'Serial No.' : 'Description'}
+                {serialMode ? (
+                  <span
+                    className={`px-1.5 text-xs ${descCount === pieces ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white'}`}
+                  >
+                    {descCount}/{pieces}
                   </span>
+                ) : (
+                  descCount > 0 && (
+                    <span className="bg-primary px-1.5 text-xs text-primary-foreground">
+                      {descCount}
+                    </span>
+                  )
                 )}
               </button>
             </div>
@@ -919,8 +960,20 @@ export function PurchaseInvoiceScreen() {
         }
         onClose={() => setList(null)}
       />
+      <SerialEntryDialog
+        open={descOpen && serialMode}
+        itemName={entry.item?.name ?? ''}
+        count={pieces}
+        values={entry.desc.filter((d) => d.trim())}
+        onClose={() => setDescOpen(false)}
+        onSave={(desc) => {
+          setE({ desc });
+          setDescOpen(false);
+          focusNav(NAV.qty);
+        }}
+      />
       <Dialog
-        open={descOpen}
+        open={descOpen && !serialMode}
         onClose={() => setDescOpen(false)}
         title={['Item', 'Description']}
         className="w-[520px]"

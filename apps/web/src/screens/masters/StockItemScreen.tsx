@@ -28,6 +28,7 @@ import {
   type Column,
 } from '../../components/master.tsx';
 import { SearchSelect } from '../../components/SearchSelect.tsx';
+import { SerialEntryDialog } from '../../components/Serials.tsx';
 import { fa } from '../../format.ts';
 
 type Item = OkBody<Awaited<ReturnType<(typeof api.api)['stock-items']['$get']>>>[number];
@@ -48,6 +49,10 @@ type Form = {
   mrp: string;
   /** Inactive items stay in old bills and reports but can't be picked on new ones. */
   isActive: boolean;
+  /** Serial No. and Service (2026-12-02), and the opening stock's serial numbers. */
+  serialNo: boolean;
+  isService: boolean;
+  opSerials: string[];
 };
 type Errors = Partial<
   Record<'code' | 'name' | 'purRate' | 'saleRate' | 'opQty' | 'opRate' | 'mrp', string>
@@ -69,6 +74,9 @@ const EMPTY: Form = {
   opRate: '',
   mrp: '',
   isActive: true,
+  serialNo: false,
+  isService: false,
+  opSerials: [],
 };
 const TITLE = 'Stock Item';
 const asOptions = (list: readonly string[]) => list.map((v) => ({ value: v, label: v }));
@@ -146,6 +154,15 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
   const [updateConfirm, setUpdateConfirm] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
+  const [serialsOpen, setSerialsOpen] = useState(false);
+  // Billing by Serial No. (Company Settings): when off, items take no serial numbers.
+  const prefs = useQuery({
+    queryKey: ['preferences'],
+    queryFn: () => unwrap(api.api.settings.preferences.$get()),
+  });
+  const serialBilling = prefs.data?.serialBilling ?? true;
+  const usesSerials = serialBilling && form.serialNo && !form.isService;
+  const opPieces = Math.max(0, Math.round(qtyValue(form.opQty) ?? 0));
   /** The item just saved, handed back to the calling page when its message is closed. */
   const created = useRef<string | null>(null);
 
@@ -183,6 +200,12 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     if (qtyValue(form.opQty) === null) e.opQty = msg.invalidQty;
     if (rateValue(form.opRate) === null) e.opRate = msg.invalidRate;
     if (rateValue(form.mrp) === null) e.mrp = msg.invalidRate;
+    if (usesSerials && !e.opQty) {
+      const q = qtyValue(form.opQty) ?? 0;
+      if (!Number.isInteger(q)) e.opQty = 'Opening Stock must be a whole number of pieces.';
+      else if (form.opSerials.length !== q)
+        e.opQty = `Enter ${q} serial number${q === 1 ? '' : 's'} (Serial No. button).`;
+    }
     setErrors(e);
     const first = CHECKED.find((k) => e[k]);
     if (first) focusId(FIELD_IDS[first]);
@@ -204,11 +227,17 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     }
   };
 
+  /** The serial numbers go only while the item takes them; otherwise they're left alone. */
+  const payload = () => {
+    const { opSerials, ...rest } = form;
+    return usesSerials ? { ...rest, opSerials } : rest;
+  };
+
   async function save() {
     if (!validate()) return;
     setBusy(true);
     try {
-      const i = await unwrap(api.api['stock-items'].$post({ json: form }));
+      const i = await unwrap(api.api['stock-items'].$post({ json: payload() }));
       await refresh();
       if (embedded) created.current = i.code;
       setMessage({ kind: 'ok', title: [TITLE, 'Saved'], text: msg.saved(i.name) });
@@ -224,7 +253,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     setBusy(true);
     try {
       const i = await unwrap(
-        api.api['stock-items'][':code'].$put({ param: { code: editing.code }, json: form }),
+        api.api['stock-items'][':code'].$put({ param: { code: editing.code }, json: payload() }),
       );
       await refresh();
       setMessage({ kind: 'ok', title: [TITLE, 'Updated'], text: msg.updated(i.name) });
@@ -272,8 +301,15 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
       opRate: rateText(i.opRate),
       mrp: rateText(i.mrp),
       isActive: i.isActive,
+      serialNo: i.serialNo,
+      isService: i.isService,
+      opSerials: [],
     });
     focusId('si-code');
+    if (i.serialNo)
+      void unwrap(api.api['stock-items'][':code'].serials.$get({ param: { code: i.code } })).then(
+        (r) => setForm((f) => (f.code === i.code ? { ...f, opSerials: r.serials } : f)),
+      );
   };
 
   const hsnField = (
@@ -439,6 +475,59 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
               <option value="Inactive">Inactive</option>
             </select>
           </FieldRow>
+          {/* Tyres carry a serial number each; a service (fitting, claim service charge) is
+              billed but never in stock (2026-12-02). */}
+          <FieldRow id="si-serial" label="Serial No.">
+            <div className="flex h-12 items-center gap-3">
+              <label className="flex cursor-pointer items-center gap-2 text-[15px]">
+                <input
+                  id="si-serial"
+                  type="checkbox"
+                  checked={form.serialNo && !form.isService}
+                  disabled={form.isService}
+                  onChange={(e) => set({ serialNo: e.target.checked })}
+                  className="size-4 accent-primary"
+                />
+                Yes
+              </label>
+              {usesSerials && (
+                <button
+                  type="button"
+                  onClick={() => setSerialsOpen(true)}
+                  className={`ml-auto h-10 whitespace-nowrap border-[1.5px] px-3 text-[14px] font-semibold ${
+                    form.opSerials.length === opPieces
+                      ? 'border-foreground'
+                      : 'border-destructive text-destructive'
+                  }`}
+                >
+                  Opening Serials {form.opSerials.length}/{opPieces}
+                </button>
+              )}
+            </div>
+            {!serialBilling && form.serialNo && (
+              <p className="m-0 mt-1 text-[12px] text-muted-foreground">
+                Billing by Serial No. is off in Company Settings.
+              </p>
+            )}
+          </FieldRow>
+          <FieldRow id="si-service" label="Service">
+            <label className="flex h-12 cursor-pointer items-center gap-2 text-[15px]">
+              <input
+                id="si-service"
+                type="checkbox"
+                checked={form.isService}
+                onChange={(e) =>
+                  set(
+                    e.target.checked
+                      ? { isService: true, serialNo: false, opQty: '', opRate: '' }
+                      : { isService: false },
+                  )
+                }
+                className="size-4 accent-primary"
+              />
+              Service, not kept in stock
+            </label>
+          </FieldRow>
         </FormBlock>
         <ActionBar
           wide
@@ -487,6 +576,18 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
         rows={items.data ?? []}
         rowKey={(i) => i.code}
         columns={printColumns}
+      />
+      <SerialEntryDialog
+        open={serialsOpen}
+        itemName={form.name || 'Item'}
+        count={opPieces}
+        values={form.opSerials}
+        onClose={() => setSerialsOpen(false)}
+        onSave={(opSerials) => {
+          set({ opSerials });
+          setErrors((x) => ({ ...x, opQty: undefined }));
+          setSerialsOpen(false);
+        }}
       />
       <MessageDialog
         open={!!message}

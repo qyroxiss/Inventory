@@ -43,6 +43,8 @@ export const NAV: NavSection[] = [
           'Purchase Return',
           'Sales Return',
           'Stock Journal',
+          // Tyre dealers (2026-12-02).
+          'Tyre Claim',
         ],
       },
     ],
@@ -53,7 +55,15 @@ export const NAV: NavSection[] = [
       // Split in two at the user's request (2026-11-10), as Masters is.
       {
         label: 'Inventory Reports',
-        items: ['Stock Summary', 'Stock Register', 'Sales Register', 'Purchase Register'],
+        items: [
+          'Stock Summary',
+          'Stock Register',
+          'Sales Register',
+          'Purchase Register',
+          // Tyre dealers (2026-12-02).
+          'Claim Register',
+          'Serial No. Status',
+        ],
       },
       {
         label: 'Accounting Reports',

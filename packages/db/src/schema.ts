@@ -23,6 +23,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 
 const id = () =>
@@ -140,6 +141,9 @@ export const companies = pgTable(
     /** Page layout for every print: A4 / A5 / Letter / Legal, portrait / landscape. */
     paperSize: text('paper_size').notNull().default('A4'),
     paperOrientation: text('paper_orientation').notNull().default('portrait'),
+    /** Tools › Company Settings › "Billing by Serial No." (2026-12-02, tyre dealers): when on,
+     *  items marked Serial No. take one serial number per piece on every bill. On by default. */
+    serialBilling: boolean('serial_billing').notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [
@@ -361,6 +365,11 @@ export const stockItems = pgTable(
     minLevel: numeric('min_level', { precision: 14, scale: 3 }).notNull().default('0'),
     maxLevel: numeric('max_level', { precision: 14, scale: 3 }).notNull().default('0'),
     barcode: text('barcode'),
+    /** Each piece carries its own serial number (tyres), used while Billing by Serial No. is on
+     *  (2026-12-02). */
+    serialNo: boolean('serial_no').notNull().default(false),
+    /** A service (fitting, alignment, claim service charge): billed with GST, never in stock. */
+    isService: boolean('is_service').notNull().default(false),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: createdAt(),
   },
@@ -691,6 +700,8 @@ export const saleLines = pgTable(
     igstP: numeric('igst_p', { precision: 8, scale: 2 }).notNull().default('0'),
     igstA: numeric('igst_a', { precision: 14, scale: 2 }).notNull().default('0'),
     lineTotal: numeric('line_total', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The serial numbers sold on this line, one per line of text (2026-12-02). */
+    serials: text('serials'),
   },
   (t) => [uniqueIndex('sale_lines_sale_line').on(t.saleId, t.lineNo)],
 );
@@ -770,6 +781,8 @@ export const returnLines = pgTable(
     igstP: numeric('igst_p', { precision: 8, scale: 2 }).notNull().default('0'),
     igstA: numeric('igst_a', { precision: 14, scale: 2 }).notNull().default('0'),
     lineTotal: numeric('line_total', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The serial numbers returned on this line, one per line of text (2026-12-02). */
+    serials: text('serials'),
   },
   (t) => [uniqueIndex('return_lines_return_line').on(t.returnId, t.lineNo)],
 );
@@ -795,8 +808,102 @@ export const stockJournalLines = pgTable(
     qty: numeric('qty', { precision: 14, scale: 3 }).notNull().default('0'),
     rate: numeric('rate', { precision: 14, scale: 2 }).notNull().default('0'),
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The serial numbers moved on this line, one per line of text (2026-12-02). */
+    serials: text('serials'),
   },
   (t) => [uniqueIndex('stock_journal_lines_voucher_line').on(t.voucherId, t.lineNo)],
+);
+
+// ── Serial numbers and tyre claims (2026-12-02, tyre dealers) ─────────────────────
+
+/** Every movement of one serial-numbered piece, like stock_trn is for quantities: +1 coming in,
+ *  -1 going out. A serial is in stock while its rows add up to 1. The row that first brings a
+ *  serial into the book (opening stock, purchase, stock journal or claim) has `isNew`; there is
+ *  only ever one, so a serial number can't be entered twice. A document's rows go when it is
+ *  cancelled, and are written again when it is edited. */
+export const serialTrn = pgTable(
+  'serial_trn',
+  {
+    id: id(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id),
+    /** The document's voucher; none for opening stock and claims. */
+    voucherId: uuid('voucher_id').references(() => vouchers.id, { onDelete: 'cascade' }),
+    /** OP, PUR, SAL, PRT, SRT, STJ or CLM. */
+    kind: text('kind').notNull(),
+    /** The bill, return, journal or claim number; the item code for opening stock. */
+    refNo: text('ref_no').notNull(),
+    lineNo: integer('line_no').notNull().default(0),
+    trnDate: date('trn_date').notNull(),
+    partCode: text('part_code').notNull(),
+    godownCode: text('godown_code'),
+    serialNo: text('serial_no').notNull(),
+    /** +1 in, -1 out. */
+    dir: integer('dir').notNull(),
+    isNew: boolean('is_new').notNull().default(false),
+  },
+  (t) => [
+    index('serial_trn_book_serial').on(t.bookId, t.serialNo),
+    // A serial number enters a book once.
+    uniqueIndex('serial_trn_book_new')
+      .on(t.bookId, t.serialNo)
+      .where(sql`${t.isNew}`),
+    index('serial_trn_book_part').on(t.bookId, t.partCode),
+    index('serial_trn_voucher').on(t.voucherId),
+    index('serial_trn_book_kind_ref').on(t.bookId, t.kind, t.refNo),
+  ],
+);
+
+/** The tyre claim register (2026-12-02), as the dealer keeps it on paper: the customer's old
+ *  tyre goes to the company, the customer gets a tyre from stock for the claim amount and a
+ *  service charge (a Sale bill made with the claim), and the claim stays Pending until the
+ *  company sends a tyre back, which comes into stock. */
+export const claims = pgTable(
+  'claims',
+  {
+    id: id(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id),
+    claimNo: text('claim_no').notNull(),
+    claimDate: date('claim_date').notNull(),
+    custCode: text('cust_code'),
+    custName: text('cust_name').notNull(),
+    mobile: text('mobile'),
+    vehicleNo: text('vehicle_no'),
+    /** Where the old tyre was bought. */
+    supplier: text('supplier'),
+    tyreSize: text('tyre_size'),
+    serialNo: text('serial_no'),
+    /** The old tyre's bill, from any seller, and its scan (a data: URL). */
+    billNo: text('bill_no'),
+    billDate: date('bill_date'),
+    billFile: text('bill_file'),
+    billFileName: text('bill_file_name'),
+    /** The dealer the claim came through ("Adv" in the register). */
+    adv: text('adv'),
+    /** Out of Showroom: the day the old tyre went to the company. */
+    outDate: date('out_date'),
+    claimAmount: numeric('claim_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+    serviceCharge: numeric('service_charge', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The Sale bill for the tyre given in its place, when one was given. */
+    saleBillNo: text('sale_bill_no'),
+    /** Pending, Received or Cancelled. */
+    status: text('status').notNull().default('Pending'),
+    receivedDate: date('received_date'),
+    recvPartCode: text('recv_part_code'),
+    recvSerial: text('recv_serial'),
+    remark: text('remark'),
+    createdBy: text('created_by'),
+    createdAt: createdAt(),
+    modifiedBy: text('modified_by'),
+    modifiedAt: timestamp('modified_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('claims_book_no').on(t.bookId, t.claimNo),
+    index('claims_book_date').on(t.bookId, t.claimDate),
+  ],
 );
 
 export const auditLog = pgTable(

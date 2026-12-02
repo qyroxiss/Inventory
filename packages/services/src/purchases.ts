@@ -39,6 +39,17 @@ import { groupFamilyCodes } from './groups.ts';
 import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import {
+  assertSerialsSound,
+  checkLineSerials,
+  dropVoucherSerials,
+  itemFlags,
+  putBackSerials,
+  serialBillingOn,
+  serialsOfVoucher,
+  takeVoucherSerials,
+  writeSerials,
+} from './serials.ts';
+import {
   assertLedgersExist,
   commitVoucherNo,
   nextVoucherNo,
@@ -82,6 +93,9 @@ export type PurchaseItem = {
   hsnNo: string | null;
   gstRate: number;
   purRate: number;
+  /** One serial number per piece, in the description lines (2026-12-02). */
+  serialNo: boolean;
+  isService: boolean;
 };
 
 /** Suppliers (active ledgers in Sundry Creditors or any sub group under it), every stock item
@@ -127,8 +141,11 @@ export async function purchaseLookups(db: Db, bookId: string) {
       hsnNo: r.hsnNo,
       gstRate: gstRateNumber(r.gstRate),
       purRate: Number(r.purRate),
+      serialNo: r.serialNo,
+      isService: r.isService,
     })),
     godowns,
+    serialBilling: await serialBillingOn(db, bookId),
   };
 }
 
@@ -163,6 +180,53 @@ export async function nextPurchaseBillNo(db: Db, bookId: string): Promise<string
 
 // ── Save, update, cancel ────────────────────────────────────────────────────────
 
+/** Serial numbers (2026-12-02): a serial-numbered item's description lines are its serial
+ *  numbers, one per piece; any other item keeps up to four free lines. Returns each line's
+ *  serial numbers, the lines' descriptions set to match. */
+async function serialsFromDesc(db: Db, bookId: string, lines: PurcLine[]) {
+  const flags = await itemFlags(
+    db,
+    bookId,
+    lines.map((l) => l.itemCode),
+  );
+  const serials = checkLineSerials(
+    lines.map((l) => ({ ...l, serials: l.desc })),
+    flags,
+  );
+  lines.forEach((l, i) => {
+    if (flags.serial.has(l.itemCode)) l.desc = serials[i]!.length ? serials[i] : undefined;
+    else l.desc = cleanDesc(l.desc);
+  });
+  return { serials, services: flags.service };
+}
+
+/** The serial numbers bought, new to the book. */
+async function writePurchaseSerials(
+  db: Db,
+  ctx: PostingContext,
+  billNo: string,
+  date: string,
+  voucherId: string,
+  lines: PurcLine[],
+  serials: string[][],
+) {
+  await writeSerials(
+    db,
+    { bookId: ctx.bookId, voucherId, kind: 'PUR', refNo: billNo, date },
+    lines.flatMap((l, i) =>
+      (serials[i] ?? []).map((serial) => ({
+        lineNo: i + 1,
+        partCode: l.itemCode,
+        itemName: l.itemName,
+        godown: l.location,
+        serial,
+        dir: 1 as const,
+        isNew: true,
+      })),
+    ),
+  );
+}
+
 /** One entry line as the screen sends it; the server works out its tax again. */
 export type PurchaseLineInput = {
   itemCode: string;
@@ -175,7 +239,7 @@ export type PurchaseLineInput = {
   disP: number;
   disA: number;
   gstRate: number;
-  /** Up to four description lines. */
+  /** Up to four description lines; for a serial-numbered item, one serial number per piece. */
   desc?: string[];
 };
 
@@ -210,13 +274,13 @@ const buildLines = (input: PurchaseInput): PurcLine[] =>
       // The stored discount amount is recomputed from the percentage when one is given.
       disA: l.disP > 0 ? 0 : l.disA,
       interState: input.interState,
-      desc: cleanDesc(l.desc),
+      desc: cleanDesc(l.desc, 10_000),
     }),
   );
 
 /** The description lines as typed, trimmed, without empty lines at the end; none → undefined. */
-function cleanDesc(desc?: string[]): string[] | undefined {
-  const d = (desc ?? []).slice(0, 4).map((x) => x.trim());
+function cleanDesc(desc?: string[], max = 4): string[] | undefined {
+  const d = (desc ?? []).slice(0, max).map((x) => x.trim());
   while (d.length && !d[d.length - 1]) d.pop();
   return d.length ? d : undefined;
 }
@@ -352,6 +416,7 @@ async function postPurchase(
   /** On update, the bill's existing voucher number (kept since 2026-11-14; MDA took a new one:
    *  Q-07). */
   keepNo?: string,
+  services: Set<string> = new Set(),
 ): Promise<string> {
   await ensurePurchaseLedgers(db, ctx.bookId, input.interState, t.freight > 0);
 
@@ -418,7 +483,7 @@ async function postPurchase(
       lineTotal: money(l.lineTotal),
     })),
   );
-  const moving = lines.filter((l) => l.qty !== 0);
+  const moving = lines.filter((l) => l.qty !== 0 && !services.has(l.itemCode));
   if (moving.length)
     await db.insert(stockTrn).values(
       moving.map((l) => ({
@@ -482,7 +547,17 @@ export async function savePurchase(
     const tx = raw as unknown as Db;
     await lockBook(tx, ctx.bookId);
     if (await findPurchase(tx, ctx.bookId, billNo)) throw new UserError(pm.billUsed(billNo));
-    const voucherId = await postPurchase(tx, ctx, { ...input, billNo }, lines, t);
+    const { serials, services } = await serialsFromDesc(tx, ctx.bookId, lines);
+    const voucherId = await postPurchase(
+      tx,
+      ctx,
+      { ...input, billNo },
+      lines,
+      t,
+      undefined,
+      services,
+    );
+    await writePurchaseSerials(tx, ctx, billNo, input.billDate, voucherId, lines, serials);
     const [p] = await tx
       .insert(purchases)
       .values({
@@ -526,8 +601,14 @@ export async function updatePurchase(
     const tx = raw as unknown as Db;
     await lockBook(tx, ctx.bookId);
     await tx.delete(purchaseLines).where(eq(purchaseLines.purchaseId, old.id));
+    const { serials, services } = await serialsFromDesc(tx, ctx.bookId, lines);
+    const serialsOn = await serialBillingOn(tx, ctx.bookId);
+    let oldSerials: string[] = [];
+    let keptRows: Awaited<ReturnType<typeof takeVoucherSerials>> = [];
     let keepNo: string | undefined;
     if (old.voucherId) {
+      oldSerials = await serialsOfVoucher(tx, old.voucherId);
+      if (!serialsOn) keptRows = await takeVoucherSerials(tx, old.voucherId);
       // The bill points at its voucher, so the link is released before the voucher goes; its
       // ledger, item, stock and bill-reference rows go with it. Its number is kept.
       const [ov] = await tx
@@ -545,7 +626,13 @@ export async function updatePurchase(
       lines,
       t,
       keepNo,
+      services,
     );
+    // A tyre on the bill that has been sold since can't be taken off it or changed.
+    if (serialsOn)
+      await writePurchaseSerials(tx, ctx, old.billNo, input.billDate, voucherId, lines, serials);
+    else await putBackSerials(tx, keptRows, voucherId);
+    await assertSerialsSound(tx, ctx.bookId, oldSerials);
     await tx
       .update(purchases)
       .set({
@@ -583,6 +670,8 @@ export async function cancelPurchase(db: Db, ctx: PostingContext, billNo: string
         .where(eq(vouchers.id, p.voucherId));
       // Quantities must stop counting towards stock in hand immediately.
       await tx.delete(stockTrn).where(eq(stockTrn.voucherId, p.voucherId));
+      // So must its serial numbers; refused if any has been sold or moved since.
+      await assertSerialsSound(tx, ctx.bookId, await dropVoucherSerials(tx, p.voucherId));
     }
     await log(tx, ctx, 'CANCEL', billNo, 'Cancelled by user');
   });

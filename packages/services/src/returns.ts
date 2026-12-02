@@ -22,6 +22,8 @@ import {
   returnMessages as rm,
   returnTotals,
   round2,
+  serialsOf,
+  serialsText,
   saleBillDiscPct,
   salesReturnPosting,
   type BillLineForReturn,
@@ -34,6 +36,19 @@ import { lockBook } from './lock.ts';
 import { UserError } from './errors.ts';
 import { purchaseBill } from './purchases.ts';
 import { saleBill } from './sales.ts';
+import {
+  assertSerialsSound,
+  checkLineSerials,
+  dropVoucherSerials,
+  itemFlags,
+  putBackSerials,
+  serialBillingOn,
+  serialsInFromBill,
+  serialsOfVoucher,
+  serialsOutOnBill,
+  takeVoucherSerials,
+  writeSerials,
+} from './serials.ts';
 import { assertStockAvailable } from './stock.ts';
 import { commitVoucherNo, nextVoucherNo, type PostingContext } from './vouchers.ts';
 
@@ -117,7 +132,11 @@ export type BillForReturn = {
   /** A sale's bill discount as a percentage, given back in the same share. */
   billDiscPct: number;
   status: string;
-  lines: BillLineForReturn[];
+  lines: (BillLineForReturn & {
+    /** Serial-numbered (2026-12-02): the serial numbers this line can return. */
+    serialNo: boolean;
+    serials: string[];
+  })[];
 };
 
 /** Quantity already returned per bill line, by the kind's active returns against the bill
@@ -158,11 +177,29 @@ export async function billForReturn(
 ): Promise<BillForReturn | null> {
   const no = billNo.trim();
   const done = await returnedQty(db, bookId, kind, no, except);
-  const withLeft = (lines: PurcLine[]): BillLineForReturn[] =>
-    lines.map((l, i) => {
+  // What can go back: sold and not back yet (sales), or still in stock (purchase).
+  const avail =
+    kind === 'SRT'
+      ? await serialsOutOnBill(db, bookId, no)
+      : await serialsInFromBill(db, bookId, no);
+  const withLeft = async (lines: PurcLine[]): Promise<BillForReturn['lines']> => {
+    const flags = await itemFlags(
+      db,
+      bookId,
+      lines.map((l) => l.itemCode),
+    );
+    return lines.map((l, i) => {
       const returned = r3(done.get(i + 1) ?? 0);
-      return { ...l, lineNo: i + 1, returned, left: Math.max(0, r3(l.qty - returned)) };
+      return {
+        ...l,
+        lineNo: i + 1,
+        returned,
+        left: Math.max(0, r3(l.qty - returned)),
+        serialNo: flags.serial.has(l.itemCode),
+        serials: avail.get(i + 1) ?? [],
+      };
     });
+  };
 
   if (kind === 'PRT') {
     const b = await purchaseBill(db, bookId, no);
@@ -182,7 +219,7 @@ export async function billForReturn(
       interState: b.isInterState,
       billDiscPct: 0,
       status: b.status,
-      lines: withLeft(b.lines),
+      lines: await withLeft(b.lines),
     };
   }
   const b = await saleBill(db, bookId, no);
@@ -218,7 +255,7 @@ export async function billForReturn(
     interState: b.isInterState,
     billDiscPct: saleBillDiscPct(b.billDiscPct, b.billDiscAmt, gross),
     status: b.status,
-    lines: withLeft(b.lines),
+    lines: await withLeft(b.lines),
   };
 }
 
@@ -236,11 +273,16 @@ export type ReturnInput = {
   returnDate: string;
   againstBillNo: string;
   narration?: string;
-  /** The bill lines taken back; lines with no quantity are left out. */
-  lines: { srcLineNo: number; qty: number }[];
+  /** The bill lines taken back; lines with no quantity are left out. A serial-numbered line
+   *  names the pieces (2026-12-02). */
+  lines: { srcLineNo: number; qty: number; serials?: string[] }[];
 };
 
-type Built = { bill: BillForReturn; lines: (PurcLine & { srcLineNo: number })[]; t: ReturnTotals };
+type Built = {
+  bill: BillForReturn;
+  lines: (PurcLine & { srcLineNo: number; serials?: string[] })[];
+  t: ReturnTotals;
+};
 
 /** Checks the return against its bill and works out its lines and totals. */
 async function build(
@@ -265,7 +307,11 @@ async function build(
     const src = bill.lines.find((b) => b.lineNo === l.srcLineNo);
     if (!src) throw new UserError(rm.billNotFound);
     if (qty > src.left + 0.0005) throw new UserError(rm.tooMuch(src.itemName, src.left));
-    lines.push({ ...returnLine(src, qty, bill.interState), srcLineNo: src.lineNo });
+    lines.push({
+      ...returnLine(src, qty, bill.interState),
+      srcLineNo: src.lineNo,
+      serials: l.serials,
+    });
   }
   if (!lines.length) throw new UserError(rm.nothingReturned);
   const t = returnTotals(kind, lines, bill.billDiscPct);
@@ -420,21 +466,46 @@ async function post(
       lineTotal: money(l.lineTotal),
     })),
   );
-  // Goods go back to the supplier, or come back from the customer.
-  await db.insert(stockTrn).values(
-    lines.map((l) => ({
-      bookId: ctx.bookId,
-      voucherId,
-      vchrType: kind,
-      vchrNo: returnNo,
-      trnDate: input.returnDate,
-      partCode: l.itemCode,
-      godownCode: l.location,
-      inQty: kind === 'SRT' ? qty3(l.qty) : '0',
-      outQty: kind === 'PRT' ? qty3(l.qty) : '0',
-      rate: money(l.rate),
-      value: money(l.amount),
-    })),
+  // Goods go back to the supplier, or come back from the customer; services don't move.
+  const flags = await itemFlags(
+    db,
+    ctx.bookId,
+    lines.map((l) => l.itemCode),
+  );
+  const serials = checkLineSerials(lines, flags);
+  const stocked = lines.filter((l) => !flags.service.has(l.itemCode));
+  if (stocked.length)
+    await db.insert(stockTrn).values(
+      stocked.map((l) => ({
+        bookId: ctx.bookId,
+        voucherId,
+        vchrType: kind,
+        vchrNo: returnNo,
+        trnDate: input.returnDate,
+        partCode: l.itemCode,
+        godownCode: l.location,
+        inQty: kind === 'SRT' ? qty3(l.qty) : '0',
+        outQty: kind === 'PRT' ? qty3(l.qty) : '0',
+        rate: money(l.rate),
+        value: money(l.amount),
+      })),
+    );
+  // The pieces themselves: a sold tyre back in stock, or a bought one back to the supplier.
+  lines.forEach((l, i) => (l.serials = serials[i]));
+  await writeSerials(
+    db,
+    { bookId: ctx.bookId, voucherId, kind, refNo: returnNo, date: input.returnDate },
+    lines.flatMap((l, i) =>
+      (serials[i] ?? []).map((serial) => ({
+        lineNo: l.srcLineNo,
+        partCode: l.itemCode,
+        itemName: l.itemName,
+        godown: l.location,
+        serial,
+        dir: kind === 'SRT' ? (1 as const) : (-1 as const),
+      })),
+    ),
+    { againstBill: bill.billNo },
   );
   // Less owed to the supplier, or less due from the customer.
   if (bill.onAccount && bill.partyCode)
@@ -474,6 +545,7 @@ const taxedLines = (kind: ReturnKind, { lines, t }: Built): Built['lines'] =>
   kind === 'SRT' ? (allocateBillDiscount(lines, t.billDisc) as Built['lines']) : lines;
 
 async function writeLines(db: Db, returnId: string, lines: Built['lines']) {
+  const serialsOfLine = (l: Built['lines'][number]) => serialsText(l.serials ?? []);
   await db.insert(returnLines).values(
     lines.map((l, i) => ({
       returnId,
@@ -496,6 +568,7 @@ async function writeLines(db: Db, returnId: string, lines: Built['lines']) {
       igstP: money(l.igstP),
       igstA: money(l.igstA),
       lineTotal: money(l.lineTotal),
+      serials: serialsOfLine(l),
     })),
   );
 }
@@ -591,12 +664,19 @@ export async function updateReturn(
     await lockBook(tx, ctx.bookId);
     const built = await build(tx, ctx, kind, input, old.returnNo);
     await tx.delete(returnLines).where(eq(returnLines.returnId, old.id));
+    const serialsOn = await serialBillingOn(tx, ctx.bookId);
+    let oldSerials: string[] = [];
+    let keptRows: Awaited<ReturnType<typeof takeVoucherSerials>> = [];
     if (old.voucherId) {
+      oldSerials = await serialsOfVoucher(tx, old.voucherId);
+      if (!serialsOn) keptRows = await takeVoucherSerials(tx, old.voucherId);
       await tx.update(returns).set({ voucherId: null }).where(eq(returns.id, old.id));
       await tx.delete(vouchers).where(eq(vouchers.id, old.voucherId));
     }
     await checkStock(tx, ctx.bookId, kind, built.lines);
     const voucherId = await post(tx, ctx, kind, input, old.returnNo, built);
+    if (!serialsOn) await putBackSerials(tx, keptRows, voucherId);
+    await assertSerialsSound(tx, ctx.bookId, oldSerials);
     await tx
       .update(returns)
       .set({
@@ -638,6 +718,7 @@ export async function cancelReturn(
         .set({ status: CANCELLED, cancelledBy: ctx.userName, cancelledAt: now })
         .where(eq(vouchers.id, r.voucherId));
       await tx.delete(stockTrn).where(eq(stockTrn.voucherId, r.voucherId));
+      await assertSerialsSound(tx, ctx.bookId, await dropVoucherSerials(tx, r.voucherId));
     }
     await log(tx, ctx, 'CANCEL', r.returnNo, 'Cancelled by user');
   });
@@ -724,6 +805,7 @@ export async function returnDoc(db: Db, bookId: string, kind: ReturnKind, return
         igstP: Number(l.igstP),
         igstA: Number(l.igstA),
         lineTotal: Number(l.lineTotal),
+        serials: serialsOf(l.serials),
       };
       if (kind !== 'SRT' || Number(r.billDisc) <= 0) return stored;
       return {
@@ -734,6 +816,7 @@ export async function returnDoc(db: Db, bookId: string, kind: ReturnKind, return
           interState: r.isInterState,
         }),
         srcLineNo: stored.srcLineNo,
+        serials: stored.serials,
       };
     }),
   };

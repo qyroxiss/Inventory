@@ -29,6 +29,7 @@ import { and, desc, eq, lt, lte, schema, sql, type Db } from '@qi/db';
 import { UserError } from './errors.ts';
 import { lastPurchaseRates, ledgerBalancesAsOn } from './reports.ts';
 import type { Actor } from './tools.ts';
+import { carrySerials } from './serials.ts';
 
 const S = schema;
 
@@ -205,6 +206,14 @@ export async function carryOpenings(
       .where(eq(S.stockItems.id, it.id));
     itemCount++;
   }
+  // Unsold serial numbers become the new year's opening serial numbers (2026-12-02).
+  const [toYear] = await db
+    .select({ from: S.financialYears.fromDate })
+    .from(S.financialYears)
+    .where(eq(S.financialYears.bookId, toBookId));
+  // A year being created has no year row yet: it starts the day after the old one ends.
+  const nextDay = new Date(Date.parse(`${asOn}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  await carrySerials(db, fromBookId, toBookId, asOn, toYear?.from ?? nextDay);
   return { ledgers: ledgerCount, items: itemCount, profit };
 }
 

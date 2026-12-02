@@ -692,7 +692,13 @@ function sheetModel(p: Printed): SheetModel {
     return {
       no: i + 1,
       name: printNames[l.itemCode] ?? l.itemName,
-      desc: (l.desc ?? []).filter((d) => d.trim()),
+      // A sale's or return's serial numbers print under the item, on one line (2026-12-02).
+      desc: [
+        ...(l.desc ?? []).filter((d) => d.trim()),
+        ...(((l as { serials?: string[] }).serials ?? []).length
+          ? [`Sr. No.: ${(l as { serials?: string[] }).serials!.join(', ')}`]
+          : []),
+      ],
       hsn: l.hsnNo ?? '',
       qty: `${fqIN(l.qty)} ${l.unit ?? ''}`.trim(),
       rateIncl: faIN(l.rate * (1 + gst / 100)),

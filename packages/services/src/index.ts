@@ -230,3 +230,29 @@ export {
   refreshOpenings,
   type CarryResult,
 } from './carry-forward.ts';
+export {
+  deleteUnsoldSerials,
+  openingSerials,
+  serialHistory,
+  serialStatus,
+  serialsInStock,
+  unsoldSerialCount,
+  type SerialInStock,
+  type SerialStatusRow,
+} from './serials.ts';
+export {
+  cancelClaim,
+  claimDoc,
+  claimFile,
+  claimLookups,
+  claimMessages,
+  listClaims,
+  nextClaimNo,
+  receiveClaim,
+  saveClaim,
+  undoReceiveClaim,
+  updateClaim,
+  type ClaimInput,
+  type ClaimReceipt,
+  type ClaimRow,
+} from './claims.ts';

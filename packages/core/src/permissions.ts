@@ -54,6 +54,7 @@ export const PERMISSION_SECTIONS: { label: string; pages: string[] }[] = [
       'Purchase Return',
       'Sales Return',
       'Stock Journal',
+      'Tyre Claim',
     ],
   },
   {
@@ -69,6 +70,8 @@ export const PERMISSION_SECTIONS: { label: string; pages: string[] }[] = [
       'Day Book',
       'Ledger Statement',
       'Outstanding',
+      'Claim Register',
+      'Serial No. Status',
     ],
   },
   {

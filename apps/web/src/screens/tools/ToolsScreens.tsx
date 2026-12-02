@@ -85,7 +85,7 @@ function useSettingsEdit() {
 
 export function CompanySettingsScreen() {
   const [tab, setTab] = useState<
-    'company' | 'numbering' | 'decimals' | 'entry' | 'print' | 'openings'
+    'company' | 'numbering' | 'decimals' | 'entry' | 'print' | 'serial' | 'openings'
   >('company');
   return (
     <ReportPage
@@ -103,6 +103,7 @@ export function CompanySettingsScreen() {
             ['decimals', 'Decimal Places'],
             ['entry', 'Item Entry'],
             ['print', 'Print Layout'],
+            ['serial', 'Serial No.'],
             ['openings', 'Opening Balances'],
           ]}
         />
@@ -116,6 +117,8 @@ export function CompanySettingsScreen() {
         <DecimalPlaces />
       ) : tab === 'openings' ? (
         <OpeningBalances />
+      ) : tab === 'serial' ? (
+        <SerialBilling />
       ) : (
         <PreferenceForm part={tab} />
       )}
@@ -777,7 +780,7 @@ function PreferenceForm({ part }: { part: 'entry' | 'print' }) {
     }
     setBusy(false);
   };
-  const select = <K extends keyof Preferences>(
+  const select = <K extends 'itemEntry' | 'paperSize' | 'paperOrientation'>(
     id: K,
     label: string,
     choices: [Preferences[K], string][],
@@ -834,6 +837,107 @@ function PreferenceForm({ part }: { part: 'entry' | 'print' }) {
           ? 'Purchase Invoice and Sales Invoice open with this box first and show the grid in the same order (SNo. | Name | Code, or SNo. | Code | Name). The Code / Name switch on the bill still changes it for that bill. Only an Admin can change this.'
           : 'Every print in the software (bills, vouchers, reports, GST reports and masters) uses this paper size and orientation. Only an Admin can change this.'}
       </p>
+    </div>
+  );
+}
+
+/** Billing by Serial No. (2026-12-02, tyre dealers): one tick for the company. Turning it off
+ *  needs the unsold serial numbers deleted first; sold ones always stay on their bills. */
+function SerialBilling() {
+  const canChange = useSettingsEdit();
+  const queryClient = useQueryClient();
+  const q = useQuery({
+    queryKey: ['preferences'],
+    queryFn: () => unwrap(api.api.settings.preferences.$get()),
+  });
+  const unsold = useQuery({
+    queryKey: ['serials-unsold'],
+    queryFn: () => unwrap(api.api.settings.serials.$get()),
+  });
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [message, setMessage] = useState('');
+  if (!q.data) return null;
+  const on = q.data.serialBilling ?? true;
+  const count = unsold.data?.unsold ?? 0;
+
+  const set = async (serialBilling: boolean) => {
+    setBusy(true);
+    try {
+      const saved = await unwrap(
+        api.api.settings.preferences.$put({ json: { ...q.data!, serialBilling } }),
+      );
+      setPreferences(saved);
+      await queryClient.invalidateQueries({ queryKey: ['preferences'] });
+      toast(serialBilling ? 'Billing by Serial No. is on' : 'Billing by Serial No. is off');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
+    setBusy(false);
+  };
+  const deleteUnsold = async () => {
+    setBusy(true);
+    try {
+      const r = await unwrap(api.api.settings.serials['delete-unsold'].$post());
+      await queryClient.invalidateQueries({ queryKey: ['serials-unsold'] });
+      toast(`${r.deleted} unsold serial number${r.deleted === 1 ? '' : 's'} deleted`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
+    setConfirmDelete(false);
+    setBusy(false);
+  };
+
+  return (
+    <div className="flex max-w-[620px] flex-col gap-4">
+      <label className="flex cursor-pointer items-center gap-3 text-[16px] font-semibold">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy || !canChange}
+          onChange={(e) => void set(e.target.checked)}
+          className="size-5 accent-primary"
+        />
+        Billing by Serial No.
+      </label>
+      <p className="m-0 text-sm text-muted-foreground">
+        When ticked, every item marked Serial No. in Stock Item takes one serial number per piece:
+        in Opening Stock, on Purchase (the description lines), Sales, both Returns and Stock
+        Journal. A serial number can be entered only once, and a sold one is never offered again.
+      </p>
+      <div className="flex flex-wrap items-center gap-3 border-[1.5px] border-foreground/30 p-3">
+        <span className="text-[15px]">
+          Unsold serial numbers in stock: <b className="font-mono">{count}</b>
+        </span>
+        <button
+          type="button"
+          disabled={busy || !canChange || count === 0}
+          onClick={() => setConfirmDelete(true)}
+          className="ml-auto flex h-10 cursor-pointer items-center border-[1.5px] border-destructive px-4 text-[14px] font-semibold text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Delete unsold serial numbers
+        </button>
+      </div>
+      <p className="m-0 text-xs text-muted-foreground">
+        To turn it off, delete the unsold serial numbers first. Sold serial numbers are never
+        deleted: they stay on their bills. Only an Admin can change this.
+      </p>
+      <ConfirmUpdate
+        open={confirmDelete}
+        title={['Delete', 'Serial No.']}
+        text={`Delete all ${count} unsold serial numbers of this company, in every year? The stock quantities stay; only the serial numbers go. Sold ones are kept.`}
+        confirmLabel="Delete"
+        busy={busy}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void deleteUnsold()}
+      />
+      <MessageDialog
+        open={!!message}
+        kind="error"
+        title={['Serial', 'No.']}
+        text={message}
+        onClose={() => setMessage('')}
+      />
     </div>
   );
 }
