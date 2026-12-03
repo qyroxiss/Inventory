@@ -23,6 +23,20 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ['**/test/**'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
+  // The E2E scripts run under Node; code passed to page.evaluate runs in the browser.
+  {
+    files: ['tools/e2e/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        URL: 'readonly',
+        setTimeout: 'readonly',
+        document: 'readonly',
+      },
+    },
+  },
   restrict(
     ['packages/core/src/**'],
     ['node:*', 'fs', 'path', '@qi/*', 'react', 'drizzle-orm*', 'hono*'],
