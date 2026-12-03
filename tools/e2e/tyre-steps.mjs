@@ -24,6 +24,14 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     for (const [i, s] of list.entries()) await p.locator(`#sn-${i}`).fill(s);
     await dialog().getByRole('button', { name: 'Done', exact: true }).click();
   };
+  /** Picks a serial number in a Serial No. box below the entry row (2026-12-03). */
+  const pickSerial = async (sel, serial) => {
+    const box = p.locator(sel);
+    await box.click();
+    await box.fill(serial);
+    await p.waitForTimeout(300);
+    await box.press('Enter');
+  };
   /** Ticks serial numbers in the pick list and closes it. */
   const tickSerials = async (list) => {
     await dialog().getByPlaceholder('Find serial no.').waitFor({ timeout: 5000 });
@@ -65,7 +73,7 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     if (!/saved/i.test(m)) throw new Error(m);
   });
 
-  await check('purchase: the description lines take one serial number per tyre', async () => {
+  await check('purchase: a Serial No. box per tyre; Add refuses an empty one', async () => {
     await go('/app/purchase-invoice');
     await p.locator('#pi-supplyWith').fill('Invoice');
     await p.locator('#pi-suppInvNo').fill('INV-91');
@@ -74,8 +82,14 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     await pick('#pi-item', 'MRF');
     await p.locator('#pi-qty').fill('2');
     await p.locator('#pi-rate').fill('2100');
-    await p.getByRole('button', { name: /^Serial No\./ }).click();
-    await typeSerials(['A1', 'A2']);
+    // The boxes come with the quantity (2026-12-03).
+    await p.locator('#pi-sn-1').waitFor({ timeout: 5000 });
+    await p.locator('#pi-sn-0').fill('A1');
+    await p.getByRole('button', { name: /^Add$/ }).click();
+    const m = await message();
+    if (!/Serial No\. not entered for 1 of 2/.test(m)) throw new Error(m);
+    await p.locator('#pi-sn-1').fill('A2');
+    await shot('21a-purchase-serial-boxes');
     await p.getByRole('button', { name: /^Add$/ }).click();
     await p.getByRole('button', { name: /^Save$/ }).click();
     await p.waitForTimeout(1500);
@@ -83,13 +97,34 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     if ((await inStock()) !== 'A1,A2,OP1,OP2') throw new Error(`in stock: ${await inStock()}`);
   });
 
-  await check('sale: the item opens its serial numbers; the ticked one is sold', async () => {
+  await check('purchase print: Serial No. prints, or is left off in the preview', async () => {
+    await p.getByRole('button', { name: 'Purchase Print', exact: true }).click();
+    await p.locator('#invoice-print-no').fill('PB-0002');
+    await dialog().getByRole('button', { name: 'Preview', exact: true }).click();
+    const sr = p.getByText('Sr. No.: A1, A2');
+    await sr.waitFor({ timeout: 10_000 });
+    await shot('21b-purchase-print-serials');
+    await p.getByLabel('Print Serial No.').uncheck();
+    await sr.waitFor({ state: 'detached', timeout: 5000 });
+    await dialog().getByRole('button', { name: 'Close', exact: true }).click();
+  });
+
+  await check('sale: the quantity opens a box per tyre, each offering those in stock', async () => {
     await go('/app/sales-invoice');
     await p.getByRole('radio', { name: 'Credit' }).click();
     await pick('#si-customer', 'Acme');
     await pick('#si-item', 'MRF');
-    await tickSerials(['A1']);
+    await p.locator('#si-qty').fill('1');
     await p.locator('#si-rate').fill('2600');
+    await p.getByRole('button', { name: /^Add$/ }).click();
+    const m = await message();
+    if (!/Serial No\. not entered for 1 of 1/.test(m)) throw new Error(m);
+    await p.locator('#si-sn-0').click();
+    // The list offers the opening and purchased pieces.
+    for (const s of ['OP1', 'OP2', 'A1', 'A2'])
+      await p.getByRole('button', { name: new RegExp(`^${s}`) }).waitFor({ timeout: 5000 });
+    await shot('22a-sale-serial-list');
+    await pickSerial('#si-sn-0', 'A1');
     await p.getByRole('button', { name: /^Add$/ }).click();
     await shot('22-tyre-sale');
     await p.getByRole('button', { name: /^Save$/ }).click();
@@ -109,7 +144,7 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     await p.locator('#tc-serviceCharge').fill('300');
     await p.getByText('Tyre given now').click();
     await pick('#tc-item', 'MRF');
-    await tickSerials(['OP1']);
+    await pickSerial('#tc-sn', 'OP1');
     await shot('23-claim');
     await p.getByRole('button', { name: /^Save$/ }).click();
     await p.waitForTimeout(2000);
@@ -160,5 +195,47 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     await shot('26-serial-setting');
     const r = await api('/api/settings/serials');
     if (r.unsold !== 3) throw new Error(`unsold: ${r.unsold}`);
+  });
+
+  await check('purchase return: the quantity opens the bill pieces to tick', async () => {
+    await go('/app/purchase-return');
+    await pick('#rt-bill', 'PB-0002');
+    await p.getByRole('columnheader', { name: 'Purchased' }).waitFor({ timeout: 5000 });
+    // A1 of this bill is sold: only A2 can go back, so Left is 1.
+    const row = p.getByRole('row').filter({ hasText: 'MRF' });
+    if ((await row.locator('td').nth(5).innerText()).trim() !== '1.000')
+      throw new Error(`left: ${await row.locator('td').nth(5).innerText()}`);
+    const qty = p.locator('[id^="rt-qty-"]').first();
+    await qty.fill('1');
+    await qty.press('Enter');
+    await tickSerials(['A2']);
+    await shot('27-purchase-return');
+    await p.getByRole('button', { name: /^Save/ }).click();
+    const m = await message();
+    if (!/saved/i.test(m)) throw new Error(m);
+    if ((await inStock()) !== 'NEW9,OP2') throw new Error(`in stock: ${await inStock()}`);
+  });
+
+  await check('phone width: no transaction page scrolls sideways', async () => {
+    const size = p.viewportSize();
+    // Tall, so the shot shows the whole page.
+    await p.setViewportSize({ width: 390, height: 1900 });
+    const wide = [];
+    for (const page of [
+      'purchase-invoice',
+      'sales-invoice',
+      'purchase-return',
+      'sales-return',
+      'stock-journal',
+      'tyre-claim',
+    ]) {
+      await go(`/app/${page}`);
+      await p.waitForTimeout(600);
+      await shot(`28-phone-${page}`);
+      const w = await p.evaluate(() => document.documentElement.scrollWidth);
+      if (w > 390) wide.push(`${page} ${w}px`);
+    }
+    await p.setViewportSize(size);
+    if (wide.length) throw new Error(`wider than the phone: ${wide.join(', ')}`);
   });
 }

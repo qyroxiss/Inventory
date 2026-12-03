@@ -155,11 +155,14 @@ export function PrintInvoice({
   // WhatsApp: the PDF waiting for one more tap to share, or saved for attaching by hand.
   const [shareFile, setShareFile] = useState<File | null>(null);
   const [savedForWhatsApp, setSavedForWhatsApp] = useState<File | null>(null);
+  /** Serial numbers on the sheet, or left off: asked in the preview (2026-12-03). */
+  const [withSerials, setWithSerials] = useState(true);
 
   useEffect(() => {
     if (open) {
       setNo(defaultNo);
       setAsking(true);
+      setWithSerials(true);
     }
   }, [open, defaultNo]);
 
@@ -252,7 +255,9 @@ export function PrintInvoice({
     if (o === 'whatsapp') {
       setBusy(true);
       try {
-        const file = await (await import('./invoice-export.tsx')).makePdf(sheetModel(v));
+        const file = await (
+          await import('./invoice-export.tsx')
+        ).makePdf(sheetModel(v, withSerials));
         setBusy(false);
         await share(file);
       } catch (err) {
@@ -267,7 +272,7 @@ export function PrintInvoice({
     }
     setBusy(true);
     try {
-      const m = sheetModel(v);
+      const m = sheetModel(v, withSerials);
       const x = await import('./invoice-export.tsx');
       if (o === 'pdf') await x.savePdf(m);
       else if (o === 'excel') await x.saveExcel(m);
@@ -336,11 +341,22 @@ export function PrintInvoice({
         <div className="max-h-[70vh] overflow-auto bg-neutral-200 p-4">
           {preview && (
             <div className="mx-auto w-fit bg-white p-[30px] shadow">
-              <Sheet m={sheetModel(preview)} {...size} />
+              <Sheet m={sheetModel(preview, withSerials)} {...size} />
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-2.5 border-t border-border px-[26px] py-3">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border px-[26px] py-3">
+          {preview && hasSerials(preview) && (
+            <label className="mr-auto flex cursor-pointer items-center gap-2 text-[15px] font-semibold">
+              <input
+                type="checkbox"
+                checked={withSerials}
+                onChange={(e) => setWithSerials(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Print Serial No.
+            </label>
+          )}
           <button type="button" onClick={finish} className={BTN}>
             Close
           </button>
@@ -462,7 +478,7 @@ export function PrintInvoice({
           <div className="print-sheet hidden print:block">
             <div style={{ zoom: fit.zoom }}>
               <Sheet
-                m={sheetModel(printing)}
+                m={sheetModel(printing, withSerials)}
                 width={`${fit.widthMm}mm`}
                 minHeight={`${fit.minHeightMm}mm`}
               />
@@ -576,7 +592,11 @@ export type SheetModel = {
  *  bill details, the goods with the tax under them, the amount in words, the HSN/SAC tax
  *  summary, PAN and bank. A purchase prints the same way: the supplier on top, the company as
  *  the buyer. */
-function sheetModel(p: Printed): SheetModel {
+/** Whether any line carries serial numbers. */
+const hasSerials = (p: Printed) =>
+  (p.inv.bill.lines as { serials?: string[] }[]).some((l) => (l.serials ?? []).length > 0);
+
+function sheetModel(p: Printed, withSerials = true): SheetModel {
   const { company: c, party, bill } = p.inv;
   const sale = p.kind === 'sale';
   const lines = bill.lines as PurcLine[];
@@ -692,10 +712,11 @@ function sheetModel(p: Printed): SheetModel {
     return {
       no: i + 1,
       name: printNames[l.itemCode] ?? l.itemName,
-      // A sale's or return's serial numbers print under the item, on one line (2026-12-02).
+      // The serial numbers print under the item, on one line (2026-12-02), unless left off
+      // in the preview (2026-12-03).
       desc: [
         ...(l.desc ?? []).filter((d) => d.trim()),
-        ...(((l as { serials?: string[] }).serials ?? []).length
+        ...(withSerials && ((l as { serials?: string[] }).serials ?? []).length
           ? [`Sr. No.: ${(l as { serials?: string[] }).serials!.join(', ')}`]
           : []),
       ],

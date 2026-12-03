@@ -16,7 +16,6 @@ import {
   returnMessages as rm,
   returnTotals,
   serialMessages,
-  type BillLineForReturn,
   type ReturnKind,
 } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -114,7 +113,12 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     return q > 0 ? [returnLine(l, q, bill!.interState)] : [];
   });
   const t = returnTotals(kind, lines, bill?.billDiscPct ?? 0);
-  const over = (l: BillLineForReturn) => num(qtys[l.lineNo] ?? '') > l.left + 0.0005;
+  /** What can still go back: the bill's quantity less earlier returns, and for a
+   *  serial-numbered line only the pieces still to hand (a purchased tyre sold since can't be
+   *  sent back; 2026-12-03). */
+  const leftOf = (l: Bill['lines'][number]) =>
+    l.serialNo ? Math.min(l.left, l.serials.length) : l.left;
+  const over = (l: Bill['lines'][number]) => num(qtys[l.lineNo] ?? '') > leftOf(l) + 0.0005;
 
   const loadBill = async (billNo: string, except?: string) => {
     const { bill: b } = await unwrap(
@@ -155,7 +159,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     }
     const bad = bill.lines.find(over);
     if (bad) {
-      toast(rm.tooMuch(bad.itemName, bad.left), 'error');
+      toast(rm.tooMuch(bad.itemName, leftOf(bad)), 'error');
       return focusNav(NAV.qty + bill.lines.indexOf(bad));
     }
     if (!lines.length) {
@@ -166,8 +170,12 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
       (l) => l.serialNo && num(qtys[l.lineNo] ?? '') !== (sers[l.lineNo] ?? []).length,
     );
     if (short) {
+      const want = num(qtys[short.lineNo] ?? '');
+      const got = (sers[short.lineNo] ?? []).length;
       toast(
-        serialMessages.count(short.itemName, num(qtys[short.lineNo] ?? ''), (sers[short.lineNo] ?? []).length),
+        got < want
+          ? serialMessages.missing(short.itemName, want - got, want)
+          : serialMessages.count(short.itemName, want, got),
         'error',
       );
       return setPicking(short.lineNo);
@@ -255,14 +263,22 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     if (!bill) return;
     // A serial-numbered line takes back every piece it can, up to what's left.
     const all = Object.fromEntries(
-      bill.lines.filter((l) => l.serialNo).map((l) => [l.lineNo, l.serials.slice(0, Math.floor(l.left))]),
+      bill.lines
+        .filter((l) => l.serialNo)
+        .map((l) => [l.lineNo, l.serials.slice(0, Math.floor(l.left))]),
     );
     setSers(all);
     setQtys(
       Object.fromEntries(
         bill.lines.map((l) => [
           l.lineNo,
-          l.serialNo ? (all[l.lineNo]!.length ? fq(all[l.lineNo]!.length) : '') : l.left > 0 ? fq(l.left) : '',
+          l.serialNo
+            ? all[l.lineNo]!.length
+              ? fq(all[l.lineNo]!.length)
+              : ''
+            : l.left > 0
+              ? fq(l.left)
+              : '',
         ]),
       ),
     );
@@ -270,7 +286,8 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
 
   // Item Name or Item Code first, as the Admin set it.
   const codeFirst = preferences().itemEntry === 'code';
-  const head = 'px-2 py-1.5 text-left font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground';
+  const head =
+    'px-2 py-1.5 text-left font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground';
   const cell = 'px-2 py-1 text-sm';
   const numCell = `${cell} text-right font-mono tabular-nums`;
 
@@ -281,7 +298,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
         chips={<>{editing && <Chip tone="warn">Editing {editing}</Chip>}</>}
       >
         <div
-          className="flex min-h-0 flex-1 flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
           onKeyDown={(e) => enterToNext(e)}
         >
           {/* ── Header ── */}
@@ -304,11 +321,16 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                 }}
               />
             </Cell>
-            <Cell id="rt-bill" label="Against Bill No." required className="col-span-2 max-md:col-span-2">
+            <Cell
+              id="rt-bill"
+              label="Against Bill No."
+              required
+              className="col-span-2 max-md:col-span-2"
+            >
               <Lookup
                 id="rt-bill"
                 nav={NAV.bill}
-                value={bill ? { code: bill.billNo, name: bill.partyName, extra: "" } : null}
+                value={bill ? { code: bill.billNo, name: bill.partyName, extra: '' } : null}
                 items={bills}
                 showCode
                 hint={bills.length ? `Bill no. or ${party.toLowerCase()} name` : rm.noBills(kind)}
@@ -325,10 +347,14 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
             <Cell label={party} className="col-span-2 max-md:col-span-2">
               <ReadOnly text={bill?.partyName ?? ''} strong />
             </Cell>
-            <Cell label="State">
+            <Cell label="State" className="max-md:col-span-2">
               <ReadOnly text={bill?.state ?? ''} />
             </Cell>
-            <Cell id="rt-narration" label="Narration" className="col-span-3 max-lg:col-span-3 max-md:col-span-2">
+            <Cell
+              id="rt-narration"
+              label="Narration"
+              className="col-span-3 max-lg:col-span-3 max-md:col-span-2"
+            >
               <input
                 id="rt-narration"
                 data-nav={NAV.narration}
@@ -342,7 +368,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
           </div>
 
           {/* ── Items of the bill ── */}
-          <div className="flex min-h-0 flex-1 flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
                 Returned Item Detail
@@ -359,7 +385,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                 </button>
               )}
             </div>
-            <div className="min-h-0 flex-1 overflow-auto border border-border bg-card">
+            <div className="min-h-0 flex-1 max-lg:flex-none overflow-auto border border-border bg-card">
               <table className="w-full min-w-[1060px] border-collapse">
                 <thead className="sticky top-0 bg-card">
                   <tr className="border-b border-border">
@@ -367,10 +393,13 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                     {codeFirst && <th className={`${head} w-[90px]`}>Code</th>}
                     <th className={head}>Item Name</th>
                     {!codeFirst && <th className={`${head} w-[90px]`}>Code</th>}
-                    <th className={`${head} w-[84px] text-right`}>Billed</th>
+                    {/* Purchased / Sold: what came on the bill (user's request, 2026-12-03). */}
+                    <th className={`${head} w-[90px] text-right`}>
+                      {kind === 'PRT' ? 'Purchased' : 'Sold'}
+                    </th>
                     <th className={`${head} w-[84px] text-right`}>Returned</th>
                     <th className={`${head} w-[84px] text-right`}>Left</th>
-                    <th className={`${head} w-[120px] text-right`}>Return Qty</th>
+                    <th className={`${head} w-[150px] text-right`}>Return Qty</th>
                     <th className={`${head} w-[84px] text-right`}>Rate</th>
                     <th className={`${head} w-[60px] text-right`}>Disc %</th>
                     <th className={`${head} w-[96px] text-right`}>Taxable</th>
@@ -381,7 +410,10 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                 <tbody>
                   {!bill && (
                     <tr>
-                      <td colSpan={13} className="px-2 py-10 text-center text-sm text-muted-foreground">
+                      <td
+                        colSpan={13}
+                        className="px-2 py-10 text-center text-sm text-muted-foreground"
+                      >
                         Select the bill the goods are returned against
                       </td>
                     </tr>
@@ -390,10 +422,17 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                     const q = num(qtys[l.lineNo] ?? '');
                     const r = q > 0 ? returnLine(l, q, bill.interState) : null;
                     const disc =
-                      l.disP > 0 ? l.disP : l.qty * l.rate > 0 ? (l.disA / (l.qty * l.rate)) * 100 : 0;
+                      l.disP > 0
+                        ? l.disP
+                        : l.qty * l.rate > 0
+                          ? (l.disA / (l.qty * l.rate)) * 100
+                          : 0;
                     const bad = over(l);
                     return (
-                      <tr key={l.lineNo} className={`border-b border-border ${q > 0 ? 'bg-accent/60' : ''}`}>
+                      <tr
+                        key={l.lineNo}
+                        className={`border-b border-border ${q > 0 ? 'bg-accent/60' : ''}`}
+                      >
                         <td className={cell}>{i + 1}</td>
                         {codeFirst && <td className={`${cell} font-mono text-xs`}>{l.itemCode}</td>}
                         <td className={cell}>
@@ -404,24 +443,62 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                             </span>
                           )}
                         </td>
-                        {!codeFirst && <td className={`${cell} font-mono text-xs`}>{l.itemCode}</td>}
+                        {!codeFirst && (
+                          <td className={`${cell} font-mono text-xs`}>{l.itemCode}</td>
+                        )}
                         <td className={numCell}>{fq(l.qty)}</td>
                         <td className={`${numCell} text-muted-foreground`}>
                           {l.returned > 0 ? fq(l.returned) : ''}
                         </td>
-                        <td className={numCell}>{fq(l.left)}</td>
+                        <td className={numCell}>{fq(leftOf(l))}</td>
                         <td className="px-1 py-0.5">
                           {l.serialNo ? (
-                            // The pieces are ticked; the quantity is how many.
-                            <button
-                              type="button"
-                              data-nav={NAV.qty + i}
-                              onClick={() => setPicking(l.lineNo)}
-                              className="flex h-[34px] w-full cursor-pointer items-center justify-between border-[1.5px] border-foreground px-2 font-mono text-[15px]"
+                            // Serial No. (2026-12-03): the quantity is typed, then the list of
+                            // this bill's pieces opens (Enter or leaving the box) to tick that
+                            // many; S/N shows how many are ticked and opens it again.
+                            <div
+                              className="flex gap-1"
+                              onKeyDown={(e) => {
+                                if (e.key !== 'Enter' || q <= 0) return;
+                                e.preventDefault();
+                                setPicking(l.lineNo);
+                              }}
+                              onBlur={(e) => {
+                                if (e.target.tagName !== 'INPUT') return;
+                                const ticked = (sers[l.lineNo] ?? []).length;
+                                if (q > 0 && ticked !== q) setPicking(l.lineNo);
+                              }}
                             >
-                              <span className="font-sans text-[12px] font-semibold">S/N</span>
-                              {qtys[l.lineNo] || '0'}
-                            </button>
+                              <NumBox
+                                id={`rt-qty-${l.lineNo}`}
+                                nav={NAV.qty + i}
+                                format={fq}
+                                value={qtys[l.lineNo] ?? ''}
+                                error={bad}
+                                onChange={(v) => {
+                                  setQtys((x) => ({ ...x, [l.lineNo]: v }));
+                                  // Fewer pieces: the ticks past the new quantity go.
+                                  setSers((x) => ({
+                                    ...x,
+                                    [l.lineNo]: (x[l.lineNo] ?? []).slice(0, Math.floor(num(v))),
+                                  }));
+                                }}
+                              />
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                disabled={q <= 0}
+                                onClick={() => setPicking(l.lineNo)}
+                                title="Serial No."
+                                className={`flex h-[34px] shrink-0 cursor-pointer items-center px-1.5 text-[11px] font-semibold disabled:cursor-default disabled:opacity-40 ${
+                                  q > 0 && (sers[l.lineNo] ?? []).length === q
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'border-[1.5px] border-destructive text-destructive'
+                                }`}
+                              >
+                                S/N {(sers[l.lineNo] ?? []).length}
+                              </button>
+                            </div>
                           ) : (
                             <NumBox
                               id={`rt-qty-${l.lineNo}`}
@@ -517,23 +594,38 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
         party={party}
         open={!!list}
         rows={list ?? []}
-        onPick={(r) => void open(r.returnNo).catch((err: unknown) => toast(errorText(err), 'error'))}
+        onPick={(r) =>
+          void open(r.returnNo).catch((err: unknown) => toast(errorText(err), 'error'))
+        }
         onClose={() => setList(null)}
       />
       <SerialPickDialog
         open={picking !== null}
         itemName={bill?.lines.find((l) => l.lineNo === picking)?.itemName ?? ''}
-        choices={(bill?.lines.find((l) => l.lineNo === picking)?.serials ?? []).map((serial) => ({ serial }))}
+        choices={(bill?.lines.find((l) => l.lineNo === picking)?.serials ?? []).map((serial) => ({
+          serial,
+        }))}
         selected={picking !== null ? (sers[picking] ?? []) : []}
+        // As many as the Return Qty typed (never more than is left on the bill).
         max={Math.floor(
-          (bill?.lines.find((l) => l.lineNo === picking)?.left ?? 0) + 0.0005,
+          Math.min(
+            num(picking !== null ? (qtys[picking] ?? '') : '') || Infinity,
+            ((l) => (l ? leftOf(l) : 0))(bill?.lines.find((l) => l.lineNo === picking)),
+          ) + 0.0005,
         )}
         onClose={() => setPicking(null)}
         onDone={(list) => {
           if (picking === null) return;
           setSers((x) => ({ ...x, [picking]: list }));
-          setQtys((x) => ({ ...x, [picking]: list.length ? fq(list.length) : '' }));
+          // Ticks with no quantity typed set it; otherwise the typed quantity stays and Save
+          // checks the two agree.
+          if (!num(qtys[picking] ?? '')) {
+            const at = picking;
+            setQtys((x) => ({ ...x, [at]: list.length ? fq(list.length) : '' }));
+          }
           setPicking(null);
+          const i = bill?.lines.findIndex((l) => l.lineNo === picking) ?? -1;
+          focusNav(i >= 0 && i + 1 < (bill?.lines.length ?? 0) ? NAV.qty + i + 1 : NAV.save);
         }}
       />
       <ConfirmDelete

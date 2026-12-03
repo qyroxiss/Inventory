@@ -20,6 +20,7 @@ import {
   getYear,
   listClaims,
   openingSerials,
+  purchaseForPrint,
   receiveClaim,
   saleBill,
   saveClaim,
@@ -133,6 +134,12 @@ describe('Serial numbers', () => {
     await expect(
       savePurchase(db, ctx, { billNo: 'PB-2', billDate: '2026-04-06', suppCode: 'AC0001', interState: false, lines: [pline(1.5, ['B1'])] }),
     ).rejects.toThrow(/whole number/);
+  }); // prettier-ignore
+
+  test('a purchase prints its serial numbers apart from the description (2026-12-03)', async () => {
+    await savePurchase(db, ctx, { billNo: 'PB-1', billDate: '2026-04-05', suppCode: 'AC0001', interState: false, lines: [pline(2, ['A1', 'A2'])] });
+    const p = await purchaseForPrint(db, ctx.bookId, 'PB-1');
+    expect(p?.bill.lines[0]).toMatchObject({ desc: undefined, serials: ['A1', 'A2'] });
   }); // prettier-ignore
 
   test('a sale takes serials out; sold ones are never offered again; cancel brings them back', async () => {

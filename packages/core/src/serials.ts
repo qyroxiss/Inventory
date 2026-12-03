@@ -22,6 +22,9 @@ export const serialMessages = {
     `Quantity of ${name} must be a whole number: each piece has its own serial number.`,
   count: (name: string, qty: number, got: number) =>
     `${name}: quantity is ${qty}, so enter ${qty} serial number${qty === 1 ? '' : 's'} (${got} entered).`,
+  /** Add pressed with serial boxes empty (2026-12-03). */
+  missing: (name: string, blank: number, qty: number) =>
+    `Serial No. not entered for ${blank} of ${qty} piece${qty === 1 ? '' : 's'} of ${name}.`,
   repeated: (serial: string) => `Serial No. ${serial} is entered twice.`,
   exists: (serial: string) => `Serial No. ${serial} is already in this year's records.`,
   notInStock: (serial: string, name: string) => `Serial No. ${serial} of ${name} is not in stock.`,

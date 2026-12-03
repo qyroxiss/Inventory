@@ -429,7 +429,7 @@ export function ItemGrid<T>({
 }) {
   const tracks = { gridTemplateColumns: [...cols.map((c) => c.w), '64px'].join(' ') };
   return (
-    <div className="flex min-h-[56px] flex-1 flex-col overflow-auto border border-border bg-card max-sm:min-h-[180px] max-sm:flex-none">
+    <div className="flex min-h-[56px] flex-1 flex-col overflow-auto border border-border bg-card max-lg:min-h-[180px] max-lg:flex-none">
       <div style={{ minWidth }}>
         <div
           style={tracks}
