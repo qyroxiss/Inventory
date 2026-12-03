@@ -58,6 +58,27 @@ export const preferencesSave = z.object({
   paperSize: z.enum(['A4', 'A5', 'Letter', 'Legal']),
   paperOrientation: z.enum(['portrait', 'landscape']),
   serialBilling: z.boolean().optional(),
+  allowNegativeStock: z.boolean().optional(),
+});
+
+/** The Add check (2026-12-03): the bill's lines of the item being added, with that line. */
+export const stockCheck = z.object({
+  lines: z
+    .array(
+      z.object({
+        itemCode: z.string(),
+        itemName: z.string(),
+        qty: z.number(),
+        location: z.string().nullable().optional(),
+      }),
+    )
+    .max(500),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  saleBillNo: z.string().optional(),
+  voucherId: z.string().uuid().optional(),
 });
 
 export const yearCreate = z.object({

@@ -160,7 +160,7 @@ export {
   type StockJournalInput,
   type StockJournalRow,
 } from './stock-journal.ts';
-export { stockInHand } from './stock.ts';
+export { negativeStockAllowed, stockInHand, stockShortfall } from './stock.ts';
 export {
   balanceSheetReport,
   dayBook,

@@ -233,6 +233,9 @@ export const companies = pgTable(
     /** Tools › Company Settings › "Billing by Serial No." (2026-12-02, tyre dealers): when on,
      *  items marked Serial No. take one serial number per piece on every bill. On by default. */
     serialBilling: boolean('serial_billing').notNull().default(true),
+    /** Tools › Company Settings › "Allow Negative Stock" (user's request, 2026-12-03): when off
+     *  (the default) nothing goes out beyond the stock in hand, checked on Add and on Save. */
+    allowNegativeStock: boolean('allow_negative_stock').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

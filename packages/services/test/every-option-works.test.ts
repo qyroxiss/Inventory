@@ -25,7 +25,10 @@ import {
   savePurchase,
   saveSale,
   saveVoucher,
+  setCompanyPreferences,
+  stockShortfall,
   updateBookUser,
+  updateSale,
   updateSeries,
   updateVoucher,
   voucherForPrint,
@@ -112,6 +115,35 @@ describe('Sales Invoice', () => {
     inShop.lines = inShop.lines.map((l) => ({ ...l, location: 'Shop' }));
     expect((await saveSale(db, ctx, inShop)).billNo).toBe('SB-0001');
   });
+
+  // 2026-12-03, user's request: the check on Add, and Company Settings › Allow Negative Stock.
+  const rice = (qty: number) => ({ itemCode: 'IT01', itemName: 'Basmati Rice', qty });
+  test('Add says when the bill would pass the stock in hand, counting its other lines', async () => {
+    await buy(10, '2026-05-01');
+    expect(await stockShortfall(db, ctx.bookId, { lines: [rice(6)], date: '2026-05-10' })).toBeNull();
+    expect(await stockShortfall(db, ctx.bookId, { lines: [rice(6), rice(6)], date: '2026-05-10' }))
+      .toBe(sm.notEnoughStock('Basmati Rice', 12, 10));
+    // Editing a bill of 8: its own 8 are back in hand for the check.
+    await saveSale(db, ctx, sale({ lines: [{ ...sale().lines[0]!, qty: 8 }] }));
+    expect(await stockShortfall(db, ctx.bookId, { lines: [rice(9)] }))
+      .toBe(sm.notEnoughStock('Basmati Rice', 9, 2));
+    expect(await stockShortfall(db, ctx.bookId, { lines: [rice(9)], saleBillNo: 'SB-0001' })).toBeNull();
+  }); // prettier-ignore
+
+  test('Allow Negative Stock lets a sale go beyond the stock in hand', async () => {
+    await buy(1, '2026-05-01');
+    await rejects(saveSale(db, ctx, sale()), sm.notEnoughStock('Basmati Rice', 2, 1));
+    const prefs = { itemEntry: 'name', paperSize: 'A4', paperOrientation: 'portrait' } as const;
+    await setCompanyPreferences(db, companyId, { ...prefs, allowNegativeStock: true });
+    expect(await stockShortfall(db, ctx.bookId, { lines: [rice(5)] })).toBeNull();
+    expect((await saveSale(db, ctx, sale())).billNo).toBe('SB-0001');
+    // Left out of a later save, the setting stays as it is.
+    await setCompanyPreferences(db, companyId, prefs);
+    await updateSale(db, ctx, sale({ lines: [{ ...sale().lines[0]!, qty: 3 }] }));
+    // Turned off again: the check is back.
+    await setCompanyPreferences(db, companyId, { ...prefs, allowNegativeStock: false });
+    await rejects(updateSale(db, ctx, sale({ lines: [{ ...sale().lines[0]!, qty: 4 }] })), sm.notEnoughStock('Basmati Rice', 4, 1));
+  }); // prettier-ignore
 });
 
 describe('Receipts and payments', () => {
@@ -171,7 +203,8 @@ describe('Users and login', () => {
   }); // prettier-ignore
 
   test('five wrong passwords lock the user name for a while', async () => {
-    const tryLogin = (password: string) => bookLogin(db, ACC, { yearId, username: 'admin', password });
+    const tryLogin = (password: string) =>
+      bookLogin(db, ACC, { yearId, username: 'admin', password });
     for (let i = 0; i < 4; i++) await rejects(tryLogin('nope'), loginMessages.invalid);
     await rejects(tryLogin('nope'), loginMessages.locked(15));
     // Even the right password waits until the lock ends.
@@ -184,7 +217,10 @@ describe('Years', () => {
     const add = (yearName: string, fromDate: string, toDate: string) =>
       createYear(db, ACC, companyId, { yearName, fromDate, toDate });
     await rejects(add('2027-2028', '31/03/2028', '01/04/2027'), yearMessages.fromAfterTo);
-    await rejects(add('2027-2028', '01/04/2026', '31/03/2027'), yearMessages.nameMismatch('2027-2028'));
+    await rejects(
+      add('2027-2028', '01/04/2026', '31/03/2027'),
+      yearMessages.nameMismatch('2027-2028'),
+    );
     await rejects(add('2025-2026', '01/04/2025', '30/04/2026'), yearMessages.overlap('2026-2027'));
   });
 

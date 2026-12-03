@@ -116,6 +116,7 @@ import {
   nextStockJournalNo,
   saveStockJournal,
   stockInHand,
+  stockShortfall,
   stockJournalLinesOf,
   updateStockJournal,
   listPurchases,
@@ -1091,6 +1092,13 @@ export function createApp(opts: AppOptions) {
       const book = await readBook(c);
       if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
       return c.json({ serials: await openingSerials(db, book.bookId, c.req.param('code')) });
+    })
+
+    // ── The Add check (2026-12-03): beyond the stock in hand? Allow Negative Stock skips it. ──
+    .post('/api/stock/check', json(contract.stockCheck), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({ message: await stockShortfall(db, book.bookId, c.req.valid('json')) });
     })
 
     // ── Serial numbers (2026-12-02) ──

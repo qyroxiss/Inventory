@@ -19,6 +19,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, fq } from '../../format.ts';
+import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { NewItemButton } from '../../components/NewLedger.tsx';
 import { SerialBoxes, serialNav, type SerialChoice } from '../../components/Serials.tsx';
@@ -107,6 +108,8 @@ export function StockJournalScreen() {
     in: blankEntry(),
   });
   const [inHand, setInHand] = useState<number | null>(null);
+  // An Add waiting on the stock check (2026-12-03).
+  const checking = useRef(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -199,7 +202,8 @@ export function StockJournalScreen() {
     }
   };
 
-  const add = (side: StjSide) => {
+  const add = async (side: StjSide) => {
+    if (checking.current) return;
     const e = entries[side];
     if (!e.item) {
       toast(jm.selectItemFirst, 'error');
@@ -221,13 +225,58 @@ export function StockJournalScreen() {
       if (blank >= 0) {
         setSerialError((x) => ({ ...x, [side]: true }));
         toast(serialMessages.missing(e.item.name, boxes.filter((x) => !x).length, pieces), 'error');
-        return focusNav(serialNav(NAV[side].rate, blank));
+        return focusNav(serialNav(NAV[side].rate, 0));
       }
       const twice = boxes.find((x, k) => boxes.indexOf(x) !== k);
       if (twice) {
         setSerialError((x) => ({ ...x, [side]: true }));
         toast(serialMessages.repeated(twice), 'error');
-        return focusNav(serialNav(NAV[side].rate, boxes.lastIndexOf(twice)));
+        return focusNav(serialNav(NAV[side].rate, 0));
+      }
+    }
+    // Stock in hand (2026-12-03): what goes out can't pass it unless Company Settings allows
+    // negative stock; the voucher's other lines of the item count too.
+    if (
+      side === 'out' &&
+      !preferences().allowNegativeStock &&
+      !serialItem(e.item) &&
+      !e.item.isService
+    ) {
+      const item = e.item;
+      checking.current = true;
+      try {
+        const r = await unwrap(
+          api.api.stock.check.$post({
+            json: {
+              lines: [
+                ...lines
+                  .filter((l, i) => i !== e.line && l.side === 'out' && l.itemCode === item.code)
+                  .map((l) => ({
+                    itemCode: l.itemCode,
+                    itemName: l.itemName,
+                    qty: l.qty,
+                    location: l.godown,
+                  })),
+                {
+                  itemCode: item.code,
+                  itemName: item.name,
+                  qty: num(e.qty),
+                  location: e.godown.trim() || null,
+                },
+              ],
+              voucherId: editId ?? undefined,
+            },
+          }),
+        );
+        if (r.message) {
+          toast(r.message, 'error');
+          return focusNav(NAV[side].qty);
+        }
+      } catch (err) {
+        toast(errorText(err), 'error');
+        return;
+      } finally {
+        checking.current = false;
       }
     }
     const line: StjLine = stjLine({
@@ -445,7 +494,7 @@ export function StockJournalScreen() {
           <button
             type="button"
             data-nav={nav.add}
-            onClick={() => add(side)}
+            onClick={() => void add(side)}
             className="flex h-[34px] cursor-pointer items-center justify-center bg-primary px-5 text-[15px] font-semibold text-primary-foreground max-sm:col-span-2"
           >
             {e.line === null ? 'Add' : 'Update'}
@@ -454,6 +503,7 @@ export function StockJournalScreen() {
         {serialItem(e.item) && (
           <SerialBoxes
             id={`sj-${side}-sn`}
+            itemName={e.item?.name}
             nav={nav.rate}
             count={Math.max(0, Math.floor(num(e.qty)))}
             values={e.serials}

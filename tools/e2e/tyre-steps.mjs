@@ -73,23 +73,41 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     if (!/saved/i.test(m)) throw new Error(m);
   });
 
-  await check('purchase: a Serial No. box per tyre; Add refuses an empty one', async () => {
+  await check('purchase: one Serial No. box opens a popup; Add refuses missing ones', async () => {
     await go('/app/purchase-invoice');
     await p.locator('#pi-supplyWith').fill('Invoice');
     await p.locator('#pi-suppInvNo').fill('INV-91');
     await p.locator('#pi-location').fill('Main');
     await pick('#pi-supplier', 'Bharat');
     await pick('#pi-item', 'MRF');
-    await p.locator('#pi-qty').fill('2');
     await p.locator('#pi-rate').fill('2100');
-    // The boxes come with the quantity (2026-12-03).
-    await p.locator('#pi-sn-1').waitFor({ timeout: 5000 });
-    await p.locator('#pi-sn-0').fill('A1');
+    // Many tyres: still one box, so the item table keeps its room (2026-12-03).
+    await p.locator('#pi-qty').fill('20');
+    await p.locator('#pi-sn').waitFor({ timeout: 5000 });
+    await shot('21c-purchase-20-serials');
+    const table = (
+      await p
+        .getByText('No items added yet')
+        .locator('xpath=ancestor::div[contains(@class,"overflow-auto")][1]')
+        .boundingBox()
+    ).height;
+    if (table < 150) throw new Error(`item table ${table}px`);
+    await p.locator('#pi-qty').fill('2');
+    // The popup takes part of the list; Add asks for the rest and opens it again.
+    await p.locator('#pi-sn').click();
+    await p.locator('#sn-1').waitFor({ timeout: 5000 });
+    await p.locator('#sn-0').fill('A1');
+    await dialog().getByRole('button', { name: 'Done', exact: true }).click();
     await p.getByRole('button', { name: /^Add$/ }).click();
     const m = await message();
     if (!/Serial No\. not entered for 1 of 2/.test(m)) throw new Error(m);
-    await p.locator('#pi-sn-1').fill('A2');
-    await shot('21a-purchase-serial-boxes');
+    await p.locator('#sn-1').waitFor({ timeout: 5000 });
+    await p.locator('#sn-1').fill('A2');
+    await shot('21a-purchase-serial-popup');
+    await dialog().getByRole('button', { name: 'Done', exact: true }).click();
+    const box = await p.locator('#pi-sn').innerText();
+    if (!/2\/2/.test(box) || !/A1, A2/.test(box)) throw new Error(`box: ${box}`);
+    await shot('21d-purchase-serial-box');
     await p.getByRole('button', { name: /^Add$/ }).click();
     await p.getByRole('button', { name: /^Save$/ }).click();
     await p.waitForTimeout(1500);
@@ -109,7 +127,7 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     await dialog().getByRole('button', { name: 'Close', exact: true }).click();
   });
 
-  await check('sale: the quantity opens a box per tyre, each offering those in stock', async () => {
+  await check('sale: the Serial No. popup lists the pieces in stock to tick', async () => {
     await go('/app/sales-invoice');
     await p.getByRole('radio', { name: 'Credit' }).click();
     await pick('#si-customer', 'Acme');
@@ -119,12 +137,11 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     await p.getByRole('button', { name: /^Add$/ }).click();
     const m = await message();
     if (!/Serial No\. not entered for 1 of 1/.test(m)) throw new Error(m);
-    await p.locator('#si-sn-0').click();
-    // The list offers the opening and purchased pieces.
-    for (const s of ['OP1', 'OP2', 'A1', 'A2'])
-      await p.getByRole('button', { name: new RegExp(`^${s}`) }).waitFor({ timeout: 5000 });
+    // The popup opens by itself, listing the opening and purchased pieces.
+    for (const t of ['OP1', 'OP2', 'A1', 'A2'])
+      await dialog().locator('label', { hasText: t }).waitFor({ timeout: 5000 });
     await shot('22a-sale-serial-list');
-    await pickSerial('#si-sn-0', 'A1');
+    await tickSerials(['A1']);
     await p.getByRole('button', { name: /^Add$/ }).click();
     await shot('22-tyre-sale');
     await p.getByRole('button', { name: /^Save$/ }).click();
@@ -214,6 +231,44 @@ export async function tyreSteps({ p, check, go, message, shot }) {
     const m = await message();
     if (!/saved/i.test(m)) throw new Error(m);
     if ((await inStock()) !== 'NEW9,OP2') throw new Error(`in stock: ${await inStock()}`);
+  });
+
+  // 2026-12-03: Add checks the stock in hand, unless Company Settings allows negative stock.
+  const saleBeyondStock = async () => {
+    await go('/app/sales-invoice');
+    await p.getByRole('radio', { name: 'Credit' }).click();
+    await pick('#si-customer', 'Acme');
+    await pick('#si-item', 'Basmati');
+    await p.locator('#si-qty').fill('999');
+    await p.locator('#si-rate').fill('120');
+    await p.getByRole('button', { name: /^Add$/ }).click();
+  };
+  const setNegative = async (on) => {
+    await go('/app/company-settings');
+    await p.getByText('Stock', { exact: true }).first().click();
+    const box = p.getByLabel('Allow Negative Stock');
+    if (on) await box.check();
+    else await box.uncheck();
+    await p.waitForTimeout(800);
+    const d = p.locator('dialog[open]').last();
+    if (await d.count()) await d.getByRole('button', { name: 'OK', exact: true }).click();
+  };
+
+  await check('sale: Add refuses more than the stock in hand', async () => {
+    await saleBeyondStock();
+    const m = await message();
+    if (!/Not enough stock for Basmati Rice/.test(m)) throw new Error(m);
+    await shot('29a-sale-add-stock');
+    if (await p.getByText('999.000', { exact: true }).count())
+      throw new Error('the line was added');
+  });
+
+  await check('Company Settings › Stock › Allow Negative Stock lets it through', async () => {
+    await setNegative(true);
+    await shot('29b-negative-stock-setting');
+    await saleBeyondStock();
+    await p.getByText('999.000', { exact: true }).first().waitFor({ timeout: 5000 });
+    await setNegative(false);
   });
 
   await check('phone width: no transaction page scrolls sideways', async () => {

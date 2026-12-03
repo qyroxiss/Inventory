@@ -3,7 +3,8 @@
 // stock (sales, returns, stock journal, claims).
 
 import { cleanSerial } from '@qi/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Dialog } from './Dialog.tsx';
 import { inputClass } from './master.tsx';
 
@@ -20,6 +21,7 @@ export function SerialEntryDialog({
   count,
   values,
   readOnly = [],
+  allowBlank = false,
   onSave,
   onClose,
 }: {
@@ -29,6 +31,8 @@ export function SerialEntryDialog({
   values: string[];
   /** Serial numbers that can't be changed here (sold since). */
   readOnly?: string[];
+  /** Done with boxes still empty is fine: the bill's Add asks for the rest. */
+  allowBlank?: boolean;
   onSave: (serials: string[]) => void;
   onClose: () => void;
 }) {
@@ -59,13 +63,13 @@ export function SerialEntryDialog({
   const done = () => {
     const clean = list.map(cleanSerial);
     const blank = clean.findIndex((s) => !s);
-    if (blank >= 0) {
+    if (blank >= 0 && !allowBlank) {
       setError(`Enter serial number ${blank + 1}.`);
       document.getElementById(`sn-${blank}`)?.focus();
       return;
     }
     const seen = new Set<string>();
-    for (const s of clean) {
+    for (const s of clean.filter(Boolean)) {
       if (seen.has(s)) return setError(`Serial No. ${s} is entered twice.`);
       seen.add(s);
     }
@@ -91,7 +95,13 @@ export function SerialEntryDialog({
                 <input
                   id={`sn-${i}`}
                   value={v}
-                  autoFocus={i === 0}
+                  autoFocus={
+                    i ===
+                    Math.max(
+                      0,
+                      list.findIndex((x) => !cleanSerial(x)),
+                    )
+                  }
                   autoComplete="off"
                   readOnly={locked.has(cleanSerial(v))}
                   onChange={(e) => setAt(i, e.target.value)}
@@ -133,14 +143,15 @@ export type SerialChoice = { serial: string; note?: string };
 export const serialNav = (base: number, i: number) => Number((base + (i + 1) / 1000).toFixed(3));
 
 /**
- * Serial numbers right below the entry row (user's request, 2026-12-03): one box per piece, as
- * many as the quantity typed. Without `choices` they are typed (a purchase, new pieces); with
- * `choices` each box opens the serial numbers in stock and one is picked (a sale, pieces going
- * out), none twice.
+ * Serial No. below the entry row (user's request, 2026-12-03): one box showing how many are
+ * entered and the first few; Enter or a click opens a popup with one box per piece (a purchase,
+ * new pieces) or the serial numbers in stock to tick (`choices`: a sale, pieces going out). The
+ * item table keeps its room however many pieces there are.
  */
 export function SerialBoxes({
   id,
   nav,
+  itemName = '',
   count,
   values,
   choices,
@@ -148,89 +159,99 @@ export function SerialBoxes({
   onChange,
 }: {
   id: string;
-  /** Add was pressed with boxes empty: those turn red. */
+  /** Add was pressed with serial numbers missing: the box turns red, and the popup opens as
+   *  the cursor comes back to it. */
   error?: boolean;
-  /** The Quantity box's `data-nav`; the boxes follow it. */
+  /** The `data-nav` of the field before; the box follows it. */
   nav: number;
+  itemName?: string;
   count: number;
   values: string[];
   choices?: SerialChoice[];
   onChange: (values: string[]) => void;
 }) {
-  const list = Array.from({ length: count }, (_, i) => values[i] ?? '');
-  const filled = list.filter((v) => cleanSerial(v)).length;
-  const focusBox = (i: number) =>
-    requestAnimationFrame(() => {
-      const el =
-        document.querySelector<HTMLElement>(`[data-nav="${serialNav(nav, i)}"]`) ??
-        // After the last box: the next field of the form.
-        [...document.querySelectorAll<HTMLElement>('[data-nav]')]
-          .filter((e) => Number(e.dataset.nav) > serialNav(nav, count - 1))
-          .sort((a, b) => Number(a.dataset.nav) - Number(b.dataset.nav))[0];
-      el?.focus();
-    });
-
-  const setAt = (i: number, v: string) => {
-    const parts = v
-      .split(/[\n,;\t]+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const next = [...list];
-    // A list pasted into a box fills it and the boxes after it.
-    if (parts.length > 1) parts.forEach((p, k) => i + k < next.length && (next[i + k] = p));
-    else next[i] = v;
-    onChange(next);
+  const [open, setOpen] = useState(false);
+  const list = Array.from({ length: count }, (_, i) => cleanSerial(values[i] ?? ''));
+  const filled = list.filter(Boolean);
+  const self = serialNav(nav, 0);
+  // Done: on to the next field of the form (Add).
+  const next = () =>
+    setTimeout(() => {
+      [...document.querySelectorAll<HTMLElement>('[data-nav]')]
+        .filter((e) => Number(e.dataset.nav) > self)
+        .sort((a, b) => Number(a.dataset.nav) - Number(b.dataset.nav))[0]
+        ?.focus();
+    }, 60);
+  const close = (v?: string[]) => {
+    setOpen(false);
+    if (v) {
+      onChange(v);
+      next();
+    }
   };
 
   if (count <= 0) return null;
+  const full = filled.length === count;
   return (
-    <div className="flex flex-col gap-1.5 border border-border bg-card px-2.5 py-2">
-      <div className="flex items-center justify-between gap-3 text-[13px] font-semibold">
-        <span className="text-muted-foreground">
-          Serial No.<span className="text-destructive"> *</span>
-          <span className="font-normal">
-            {choices ? ' · pick from the stock' : ' · a list can be pasted into the first box'}
-          </span>
-        </span>
+    <div className="flex shrink-0 items-center gap-2.5 max-sm:flex-wrap">
+      <span className="shrink-0 text-[13px] font-semibold text-muted-foreground">
+        Serial No.<span className="text-destructive"> *</span>
+      </span>
+      <button
+        type="button"
+        id={id}
+        data-nav={self}
+        onClick={() => setOpen(true)}
+        onFocus={() => error && !full && setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          // Enter opens the popup until every piece has its number, then moves on.
+          e.preventDefault();
+          e.stopPropagation();
+          if (full) next();
+          else setOpen(true);
+        }}
+        className={`${smallBox} flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left ${error && !full ? 'field-error' : ''}`}
+      >
         <span
-          className={`px-1.5 text-xs ${filled === count ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white'}`}
+          className={`shrink-0 px-1.5 text-xs font-semibold ${full ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white'}`}
         >
-          {filled}/{count}
+          {filled.length}/{count}
         </span>
-      </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2 max-sm:grid-cols-2">
-        {list.map((v, i) => (
-          <label key={i} className="flex min-w-0 items-center gap-1.5">
-            <span className="w-6 shrink-0 text-right font-mono text-[12px] text-muted-foreground">
-              {i + 1}
+        <span className="min-w-0 flex-1 truncate font-mono text-[14px]">
+          {filled.length ? (
+            filled.join(', ')
+          ) : (
+            <span className="font-sans text-muted-foreground">
+              {choices ? 'Click to pick from the stock' : 'Click to enter serial numbers'}
             </span>
-            {choices ? (
-              <SerialPickBox
-                id={`${id}-${i}`}
-                nav={serialNav(nav, i)}
-                value={v}
-                error={error && !v}
-                choices={choices.filter((c) => c.serial === v || !list.includes(c.serial))}
-                onPick={(s) => {
-                  const next = [...list];
-                  next[i] = s;
-                  onChange(next);
-                  if (s) focusBox(i + 1);
-                }}
-              />
-            ) : (
-              <input
-                id={`${id}-${i}`}
-                data-nav={serialNav(nav, i)}
-                value={v}
-                autoComplete="off"
-                onChange={(e) => setAt(i, e.target.value)}
-                className={`${smallBox} font-mono uppercase ${error && !cleanSerial(v) ? 'field-error' : ''}`}
-              />
-            )}
-          </label>
-        ))}
-      </div>
+          )}
+        </span>
+        <span aria-hidden className="shrink-0 text-muted-foreground">
+          ✎
+        </span>
+      </button>
+      {choices ? (
+        <SerialPickDialog
+          open={open}
+          itemName={itemName}
+          choices={choices}
+          selected={filled}
+          max={count}
+          onDone={(v) => close(v)}
+          onClose={() => close()}
+        />
+      ) : (
+        <SerialEntryDialog
+          open={open}
+          itemName={itemName}
+          count={count}
+          values={list}
+          allowBlank
+          onSave={(v) => close(v)}
+          onClose={() => close()}
+        />
+      )}
     </div>
   );
 }
@@ -254,6 +275,37 @@ export function SerialPickBox({
 }) {
   const [text, setText] = useState<string | null>(null);
   const [hi, setHi] = useState(0);
+  // The list floats over the page, so a box in a scrolling row of boxes does not clip it.
+  const ref = useRef<HTMLInputElement>(null);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number }>();
+  const open = text !== null;
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const el = ref.current;
+      if (!el || !el.offsetHeight) return;
+      // The app zooms the page (--ui-scale): the box is measured in screen pixels, the list is
+      // placed in the page's own.
+      const z = el.getBoundingClientRect().height / el.offsetHeight || 1;
+      const b = el.getBoundingClientRect();
+      const r = { left: b.left / z, top: b.top / z, bottom: b.bottom / z, width: b.width / z };
+      const vw = window.innerWidth / z;
+      const vh = window.innerHeight / z;
+      const up = vh - r.bottom < 232 && r.top > 232;
+      setPos({
+        left: Math.max(0, Math.min(r.left, vw - Math.max(r.width, 240) - 16)),
+        width: r.width,
+        ...(up ? { bottom: vh - r.top } : { top: r.bottom }),
+      });
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [open]);
   const q = cleanSerial(text ?? '');
   const shown = text === null ? [] : choices.filter((c) => c.serial.includes(q));
   const pick = (s: string) => {
@@ -263,6 +315,7 @@ export function SerialPickBox({
   return (
     <div className="relative min-w-0 flex-1">
       <input
+        ref={ref}
         id={id}
         data-nav={nav}
         value={text ?? value}
@@ -300,36 +353,46 @@ export function SerialPickBox({
         }}
         className={`${smallBox} font-mono uppercase ${error ? 'field-error' : ''}`}
       />
-      {text !== null && (
-        <div
-          onMouseDown={(e) => e.preventDefault()}
-          className="absolute left-0 top-full z-20 max-h-56 w-[max(100%,240px)] max-w-[calc(100vw-32px)] overflow-y-auto border border-border bg-card shadow-lg"
-        >
-          {shown.length === 0 ? (
-            <p className="m-0 px-2.5 py-2 text-[13px] text-muted-foreground">
-              {choices.length ? 'No serial number matches.' : 'No serial numbers in stock.'}
-            </p>
-          ) : (
-            shown.map((c, i) => (
-              <button
-                key={c.serial}
-                type="button"
-                tabIndex={-1}
-                ref={(el) => {
-                  if (i === hi) el?.scrollIntoView({ block: 'nearest' });
-                }}
-                onClick={() => pick(c.serial)}
-                className={`flex w-full items-center gap-3 px-2.5 py-1.5 text-left hover:bg-accent ${i === hi ? 'bg-accent' : ''}`}
-              >
-                <span className="font-mono text-[14px]">{c.serial}</span>
-                {c.note && (
-                  <span className="ml-auto text-[12px] text-muted-foreground">{c.note}</span>
-                )}
-              </button>
-            ))
-          )}
-        </div>
-      )}
+      {open &&
+        pos &&
+        // On the page body: a transformed parent would shift a fixed list.
+        createPortal(
+          <div
+            onMouseDown={(e) => e.preventDefault()}
+            style={{
+              left: pos.left,
+              top: pos.top,
+              bottom: pos.bottom,
+              width: `max(${pos.width}px, 240px)`,
+            }}
+            className="fixed z-50 max-h-56 max-w-[calc(100vw-32px)] overflow-y-auto border border-border bg-card shadow-lg"
+          >
+            {shown.length === 0 ? (
+              <p className="m-0 px-2.5 py-2 text-[13px] text-muted-foreground">
+                {choices.length ? 'No serial number matches.' : 'No serial numbers in stock.'}
+              </p>
+            ) : (
+              shown.map((c, i) => (
+                <button
+                  key={c.serial}
+                  type="button"
+                  tabIndex={-1}
+                  ref={(el) => {
+                    if (i === hi) el?.scrollIntoView({ block: 'nearest' });
+                  }}
+                  onClick={() => pick(c.serial)}
+                  className={`flex w-full items-center gap-3 px-2.5 py-1.5 text-left hover:bg-accent ${i === hi ? 'bg-accent' : ''}`}
+                >
+                  <span className="font-mono text-[14px]">{c.serial}</span>
+                  {c.note && (
+                    <span className="ml-auto text-[12px] text-muted-foreground">{c.note}</span>
+                  )}
+                </button>
+              ))
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

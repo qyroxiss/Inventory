@@ -141,6 +141,13 @@
       "when": 1796233720393,
       "tag": "0019_overrated_johnny_blaze",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796321479038,
+      "tag": "0020_nebulous_maggott",
+      "breakpoints": true
     }
   ]
 }

@@ -193,6 +193,8 @@ export function SalesInvoiceScreen() {
   // entry row; the boxes turn red when Add finds one empty.
   const [stock, setStock] = useState<SerialChoice[]>([]);
   const [serialError, setSerialError] = useState(false);
+  // An Add waiting on the stock check (2026-12-03).
+  const checking = useRef(false);
 
   const firstType = () => data?.saleTypes[0] ?? null;
   const blankHeader = (billNo: string): Header => ({
@@ -345,7 +347,8 @@ export function SalesInvoiceScreen() {
     focusNav(NAV.qty);
   };
 
-  const addLine = () => {
+  const addLine = async () => {
+    if (checking.current) return;
     if (!entry.item) {
       toast(sm.selectItemFirst, 'error');
       return focusNav(NAV.item);
@@ -368,7 +371,49 @@ export function SalesInvoiceScreen() {
           serialMessages.missing(entry.item.name, boxes.filter((x) => !x).length, pieces),
           'error',
         );
-        return focusNav(serialNav(NAV.discAmt, blank));
+        return focusNav(serialNav(NAV.discAmt, 0));
+      }
+    }
+    // Stock in hand (user's request, 2026-12-03): unless Company Settings allows negative stock,
+    // the line isn't added beyond it, counting the bill's other lines of the item. Serial pieces
+    // are picked from stock already; services carry none.
+    if (!preferences().allowNegativeStock && !serialMode && !entry.item.isService) {
+      const item = entry.item;
+      checking.current = true;
+      try {
+        const r = await unwrap(
+          api.api.stock.check.$post({
+            json: {
+              lines: [
+                ...lines
+                  .filter((l, i) => i !== entry.line && l.itemCode === item.code)
+                  .map((l) => ({
+                    itemCode: l.itemCode,
+                    itemName: l.itemName,
+                    qty: l.qty,
+                    location: l.location,
+                  })),
+                {
+                  itemCode: item.code,
+                  itemName: item.name,
+                  qty: num(entry.qty),
+                  location: h.location.trim() || null,
+                },
+              ],
+              date: h.billDate || undefined,
+              saleBillNo: editing ?? undefined,
+            },
+          }),
+        );
+        if (r.message) {
+          toast(r.message, 'error');
+          return focusNav(NAV.qty);
+        }
+      } catch (err) {
+        toast(errorText(err), 'error');
+        return;
+      } finally {
+        checking.current = false;
       }
     }
     const line: SaleLine = saleLine({
@@ -889,7 +934,7 @@ export function SalesInvoiceScreen() {
                 <button
                   type="button"
                   data-nav={NAV.add}
-                  onClick={addLine}
+                  onClick={() => void addLine()}
                   className="flex h-[34px] flex-1 cursor-pointer items-center justify-center bg-primary px-4 text-[15px] font-semibold text-primary-foreground"
                 >
                   {entry.line === null ? 'Add' : 'Update'}
@@ -910,6 +955,7 @@ export function SalesInvoiceScreen() {
             {serialMode && (
               <SerialBoxes
                 id="si-sn"
+                itemName={entry.item?.name}
                 nav={NAV.discAmt}
                 count={pieces}
                 values={entry.serials}

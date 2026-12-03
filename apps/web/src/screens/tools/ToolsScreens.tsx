@@ -85,7 +85,7 @@ function useSettingsEdit() {
 
 export function CompanySettingsScreen() {
   const [tab, setTab] = useState<
-    'company' | 'numbering' | 'decimals' | 'entry' | 'print' | 'serial' | 'openings'
+    'company' | 'numbering' | 'decimals' | 'entry' | 'print' | 'serial' | 'stock' | 'openings'
   >('company');
   return (
     <ReportPage
@@ -104,6 +104,7 @@ export function CompanySettingsScreen() {
             ['entry', 'Item Entry'],
             ['print', 'Print Layout'],
             ['serial', 'Serial No.'],
+            ['stock', 'Stock'],
             ['openings', 'Opening Balances'],
           ]}
         />
@@ -119,6 +120,8 @@ export function CompanySettingsScreen() {
         <OpeningBalances />
       ) : tab === 'serial' ? (
         <SerialBilling />
+      ) : tab === 'stock' ? (
+        <NegativeStock />
       ) : (
         <PreferenceForm part={tab} />
       )}
@@ -836,6 +839,63 @@ function PreferenceForm({ part }: { part: 'entry' | 'print' }) {
         {part === 'entry'
           ? 'Purchase Invoice and Sales Invoice open with this box first and show the grid in the same order (SNo. | Name | Code, or SNo. | Code | Name). The Code / Name switch on the bill still changes it for that bill. Only an Admin can change this.'
           : 'Every print in the software (bills, vouchers, reports, GST reports and masters) uses this paper size and orientation. Only an Admin can change this.'}
+      </p>
+    </div>
+  );
+}
+
+/** Allow Negative Stock (user's request, 2026-12-03): when off, nothing goes out beyond the
+ *  stock in hand; Sales and Stock Journal say so on Add, and every bill on Save. */
+function NegativeStock() {
+  const canChange = useSettingsEdit();
+  const queryClient = useQueryClient();
+  const q = useQuery({
+    queryKey: ['preferences'],
+    queryFn: () => unwrap(api.api.settings.preferences.$get()),
+  });
+  const [busy, setBusy] = useState(false);
+  // The tick shows at once; the saved setting follows.
+  const [pending, setPending] = useState<boolean | null>(null);
+  if (!q.data) return null;
+  const on = pending ?? q.data.allowNegativeStock ?? false;
+
+  const set = async (allowNegativeStock: boolean) => {
+    setBusy(true);
+    setPending(allowNegativeStock);
+    try {
+      const saved = await unwrap(
+        api.api.settings.preferences.$put({ json: { ...q.data!, allowNegativeStock } }),
+      );
+      setPreferences(saved);
+      await queryClient.invalidateQueries({ queryKey: ['preferences'] });
+      toast(allowNegativeStock ? 'Negative stock is allowed' : 'Negative stock is not allowed');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), 'error');
+    }
+    setPending(null);
+    setBusy(false);
+  };
+
+  return (
+    <div className="flex max-w-[620px] flex-col gap-4">
+      <label className="flex cursor-pointer items-center gap-3 text-[16px] font-semibold">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy || !canChange}
+          onChange={(e) => void set(e.target.checked)}
+          className="size-5 accent-primary"
+        />
+        Allow Negative Stock
+      </label>
+      <p className="m-0 text-sm text-muted-foreground">
+        When not ticked, an item can't go out beyond its stock in hand: Sales and Stock Journal say
+        so as the line is added (Add), and Sales, Stock Journal and Purchase Return check again on
+        Save. When ticked, bills are saved even without stock, and the stock goes below zero.
+      </p>
+      <p className="m-0 text-xs text-muted-foreground">
+        Items with Serial No. are always picked from the pieces in stock, so they never go below
+        zero. Only an Admin can change this.
       </p>
     </div>
   );

@@ -92,6 +92,8 @@ export type Preferences = {
   itemEntry: 'name' | 'code';
   /** Billing by Serial No. (2026-12-02); left out, it stays as it is. */
   serialBilling?: boolean;
+  /** Allow Negative Stock (2026-12-03); left out, it stays as it is. */
+  allowNegativeStock?: boolean;
   paperSize: 'A4' | 'A5' | 'Letter' | 'Legal';
   paperOrientation: 'portrait' | 'landscape';
 };
@@ -104,6 +106,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
       paperSize: companies.paperSize,
       paperOrientation: companies.paperOrientation,
       serialBilling: companies.serialBilling,
+      allowNegativeStock: companies.allowNegativeStock,
     })
     .from(companies)
     .where(eq(companies.id, companyId));
@@ -112,6 +115,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
     paperSize: PAPERS.find((p) => p === row?.paperSize) ?? 'A4',
     paperOrientation: row?.paperOrientation === 'landscape' ? 'landscape' : 'portrait',
     serialBilling: row?.serialBilling ?? true,
+    allowNegativeStock: row?.allowNegativeStock ?? false,
   };
 }
 
@@ -133,6 +137,7 @@ export async function setCompanyPreferences(
       paperSize: p.paperSize,
       paperOrientation: p.paperOrientation,
       ...(p.serialBilling === undefined ? {} : { serialBilling: p.serialBilling }),
+      ...(p.allowNegativeStock === undefined ? {} : { allowNegativeStock: p.allowNegativeStock }),
     })
     .where(eq(companies.id, companyId));
   return companyPreferences(db, companyId);

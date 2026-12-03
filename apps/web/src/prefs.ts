@@ -10,6 +10,8 @@ export type Preferences = {
   paperOrientation: 'portrait' | 'landscape';
   /** Billing by Serial No. (2026-12-02); on unless turned off. */
   serialBilling?: boolean;
+  /** Allow Negative Stock (2026-12-03); off unless turned on. */
+  allowNegativeStock?: boolean;
 };
 
 let prefs: Preferences = { itemEntry: 'name', paperSize: 'A4', paperOrientation: 'portrait' };

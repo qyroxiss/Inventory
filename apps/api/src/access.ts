@@ -135,6 +135,8 @@ export async function ruleFor(call: CallInfo): Promise<Rule | null> {
       return rule(['Tyre Claim', 'Claim Register']);
     return rule(['Tyre Claim']);
   }
+  // The Add check on the bills (2026-12-03): a lookup.
+  if (path === '/api/stock/check') return null;
   // Serial numbers in stock: a lookup for the bills.
   if (path === '/api/serials/in-stock' || path === '/api/serials/on-bill') return null;
 

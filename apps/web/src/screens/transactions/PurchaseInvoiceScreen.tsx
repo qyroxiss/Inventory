@@ -326,7 +326,7 @@ export function PurchaseInvoiceScreen() {
       if (blank >= 0) {
         setSerialError(true);
         toast(serialMessages.missing(entry.item.name, pieces - serials.length, pieces), 'error');
-        return focusNav(serialNav(NAV.discAmt, blank));
+        return focusNav(serialNav(NAV.discAmt, 0));
       }
       const onOther = new Set(
         lines.flatMap((l, i) => (i === entry.line ? [] : (l.desc ?? []).map(cleanSerial))),
@@ -335,7 +335,7 @@ export function PurchaseInvoiceScreen() {
       if (twice) {
         setSerialError(true);
         toast(serialMessages.repeated(twice), 'error');
-        return focusNav(serialNav(NAV.discAmt, serials.indexOf(twice)));
+        return focusNav(serialNav(NAV.discAmt, 0));
       }
     }
     const line = purcLine({
@@ -883,6 +883,7 @@ export function PurchaseInvoiceScreen() {
             {serialMode && (
               <SerialBoxes
                 id="pi-sn"
+                itemName={entry.item?.name}
                 nav={NAV.discAmt}
                 count={pieces}
                 values={entry.desc}
