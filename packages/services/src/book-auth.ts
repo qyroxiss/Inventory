@@ -12,7 +12,7 @@ import {
   partyStateCode,
   verifyPassword,
 } from '@qi/core';
-import { and, eq, schema, type Db } from '@qi/db';
+import { and, asc, eq, schema, type Db } from '@qi/db';
 import { getCompany } from './companies.ts';
 import { UserError, assertNoFieldErrors } from './errors.ts';
 import { ensureBookSeeds } from './vouchers.ts';
@@ -108,7 +108,17 @@ export async function bookLogin(
   // Books made before vouchers existed get their series and system ledgers now (MDA's upgrade
   // step when an older year file is opened, db_service.dart:300-306). Nothing changes if present.
   await ensureBookSeeds(db, year.bookId);
+  return toSession(year, company, row);
+}
 
+type YearRow = NonNullable<Awaited<ReturnType<typeof getYear>>>;
+type CompanyRow = NonNullable<Awaited<ReturnType<typeof getCompany>>>;
+
+function toSession(
+  year: YearRow,
+  company: CompanyRow,
+  row: typeof bookUsers.$inferSelect,
+): BookSession {
   return {
     bookId: year.bookId,
     yearId: year.id,
@@ -182,4 +192,42 @@ export async function liveBookUser(
     )
     .limit(1);
   return row ?? null;
+}
+
+/**
+ * Super Admin support (2026-12-02): while the Super Admin views a customer's account, a year
+ * opens without the book password, as its first active Admin. Recorded in the book's audit log.
+ */
+export async function supportBookLogin(
+  db: Db,
+  accountId: string,
+  yearId: string,
+  byEmail: string,
+): Promise<BookSession> {
+  const year = await getYear(db, accountId, yearId);
+  if (!year) throw new UserError(loginMessages.invalid);
+  const company = (await getCompany(db, accountId, year.companyId))!;
+  const [row] = await db
+    .select()
+    .from(bookUsers)
+    .where(
+      and(
+        eq(bookUsers.bookId, year.bookId),
+        eq(bookUsers.isActive, true),
+        eq(bookUsers.role, 'Admin'),
+      ),
+    )
+    .orderBy(asc(bookUsers.userCode))
+    .limit(1);
+  if (!row) throw new UserError('This year has no active Admin user to open it with.');
+  await ensureBookSeeds(db, year.bookId);
+  await db.insert(schema.auditLog).values({
+    bookId: year.bookId,
+    userName: row.userName,
+    action: 'SUPPORT LOGIN',
+    tableName: 'User',
+    recordKey: row.userName,
+    details: `Opened by the software provider (${byEmail})`,
+  });
+  return { ...toSession(year, company, row), mustChangePassword: false };
 }

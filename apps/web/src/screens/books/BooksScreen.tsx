@@ -87,12 +87,16 @@ export function BooksScreen() {
               onManageYears={(id) =>
                 void navigate({ to: '/years', search: id ? { company: id } : {} })
               }
-              onOwnerPanel={
-                account.data?.owner ? () => void navigate({ to: '/owner' }) : undefined
-              }
+              onOwnerPanel={account.data?.owner ? () => void navigate({ to: '/owner' }) : undefined}
             />
             {company && year ? (
-              <SignInPanel key={year.id} company={company} year={year} passRef={passRef} />
+              <SignInPanel
+                key={year.id}
+                company={company}
+                year={year}
+                passRef={passRef}
+                support={!!account.data?.viewing}
+              />
             ) : company ? (
               <NothingToOpen title={['No', 'Year']}>
                 {company.compName} has no year yet. Add one with{' '}

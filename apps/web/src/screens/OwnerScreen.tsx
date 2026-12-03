@@ -1,17 +1,32 @@
 // Owner Panel (added 2026-11-13, at the user's request): the software's owner creates the
 // customer accounts, resets their passwords, blocks them and sets how long they work. Only an
 // owner email (OWNER_EMAILS on the server) can open it. MDA has no such screen.
+//
+// Super Admin (2026-12-02): tabs for the Dashboard, Customers, Plans and Payments; a customer
+// opens in full (OwnerCustomer.tsx); Activity and two-step login (OwnerTools.tsx).
 
-import { formatDmy } from '@qi/core';
+import { formatDmy, indiaToday, renewedTill } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
 import { BackButton } from '../components/BackButton.tsx';
-import { ConfirmUpdate, Dialog } from '../components/Dialog.tsx';
+import { Dialog } from '../components/Dialog.tsx';
 import { Heading, InkButton, LabeledField, OutlineButton } from '../components/ledger.tsx';
 import { toast } from '../components/Toast.tsx';
+import { CustomerDialog, StatusTag } from './OwnerCustomer.tsx';
+import { ActivityDialog, TwoStepDialog } from './OwnerTools.tsx';
+import {
+  DashboardView,
+  PaymentsView,
+  PlansView,
+  SECTION,
+  dateBox,
+  limitText,
+  rupees,
+  usePlans,
+} from './OwnerViews.tsx';
 import { DateBox } from './vouchers/shared.tsx';
 
 type List = OkBody<Awaited<ReturnType<(typeof api.api.owner.accounts)['$get']>>>;
@@ -19,29 +34,15 @@ type Account = List['accounts'][number];
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LABEL = 'ledger-label';
-const SECTION = 'font-mono text-xs tracking-[0.12em] text-primary-text';
-const dateBox =
-  'h-[46px] w-full min-w-0 field-box px-3 text-lg text-foreground outline-none focus-visible:outline-none';
 const when = (iso: string | null) => (iso ? formatDmy(iso.slice(0, 10)) : '—');
 
-const STATUS: Record<Account['status'], { text: string; cls: string }> = {
-  active: { text: 'Active', cls: 'border-primary text-primary-text' },
-  blocked: { text: 'Blocked', cls: 'border-destructive text-destructive' },
-  expired: { text: 'Expired', cls: 'border-destructive text-destructive' },
-};
-
-function StatusTag({ a }: { a: Account }) {
-  const s = a.owner
-    ? { text: 'Owner', cls: 'border-foreground text-foreground' }
-    : STATUS[a.status];
-  return (
-    <span
-      className={`inline-flex h-6 items-center border px-2 font-mono text-[11px] uppercase tracking-[0.08em] ${s.cls}`}
-    >
-      {s.text}
-    </span>
-  );
-}
+type Tab = 'dashboard' | 'customers' | 'plans' | 'payments';
+const TABS: [Tab, string][] = [
+  ['dashboard', 'Dashboard'],
+  ['customers', 'Customers'],
+  ['plans', 'Plans'],
+  ['payments', 'Payments'],
+];
 
 const errorOf = (e: unknown) =>
   e instanceof ApiError
@@ -96,19 +97,28 @@ function NewAccountDialog({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const plans = usePlans().data?.plans ?? [];
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
-  const [validTill, setValidTill] = useState('');
+  const [planId, setPlanId] = useState<number | null | undefined>(undefined);
+  const [validTill, setValidTill] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formErr, setFormErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // The first plan unless another is picked; Valid Till follows the plan until changed.
+  const pid = planId === undefined ? (plans[0]?.id ?? null) : planId;
+  const plan = plans.find((p) => p.id === pid);
+  const till = validTill ?? (plan ? (renewedTill(null, indiaToday(), plan.months) ?? '') : '');
 
   const close = () => {
     setName('');
     setEmail('');
+    setPhone('');
     setPass('');
-    setValidTill('');
+    setPlanId(undefined);
+    setValidTill(null);
     setErrors({});
     setFormErr('');
     onClose();
@@ -129,10 +139,12 @@ function NewAccountDialog({
     try {
       await unwrap(
         api.api.owner.accounts.$post({
-          json: { name, email, password: pass, validTill: validTill || null },
+          json: { name, email, password: pass, validTill: till || null, planId: pid, phone },
         }),
       );
       await qc.invalidateQueries({ queryKey: ['owner-accounts'] });
+      await qc.invalidateQueries({ queryKey: ['owner-dashboard'] });
+      await qc.invalidateQueries({ queryKey: ['owner-plans'] });
       toast(`Account created for ${email.trim().toLowerCase()}`);
       close();
     } catch (x) {
@@ -144,20 +156,34 @@ function NewAccountDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} title={['New', 'Account']} className="w-[520px]">
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4 px-[26px] pb-[22px] pt-4">
+    <Dialog open={open} onClose={close} title={['New', 'Account']} className="w-[600px]">
+      <form
+        onSubmit={submit}
+        noValidate
+        className="flex max-h-[78vh] flex-col gap-4 overflow-y-auto px-[26px] pb-[22px] pt-4 max-sm:px-4"
+      >
         <p className="m-0 text-sm text-muted-foreground">
           Give these details to your customer. They sign in with this email and password, then
           create their company and users.
         </p>
-        <LabeledField
-          id="own-name"
-          label="Name"
-          autoComplete="off"
-          value={name}
-          error={errors.name}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+          <LabeledField
+            id="own-name"
+            label="Name"
+            autoComplete="off"
+            value={name}
+            error={errors.name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <LabeledField
+            id="own-phone"
+            label="Phone"
+            inputMode="tel"
+            autoComplete="off"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </div>
         <LabeledField
           id="own-email"
           label="Email"
@@ -180,21 +206,48 @@ function NewAccountDialog({
             <span className="text-[13px] text-muted-foreground">At least {min} characters.</span>
           )}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="own-valid" className={LABEL}>
-            Valid Till
-          </label>
-          <DateBox
-            id="own-valid"
-            value={validTill}
-            placeholder="No limit"
-            className={dateBox}
-            onChange={(v) => setValidTill(v)}
-          />
-          <span className="text-[13px] text-muted-foreground">
-            Leave empty for no end date. The account stops working after this day.
-          </span>
+        <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="own-plan" className={LABEL}>
+              Plan
+            </label>
+            <select
+              id="own-plan"
+              value={pid ?? ''}
+              onChange={(e) => {
+                setPlanId(e.target.value ? Number(e.target.value) : null);
+                setValidTill(null);
+              }}
+              className="h-[46px] w-full min-w-0 field-box bg-card px-3 text-lg text-foreground outline-none"
+            >
+              <option value="">No plan (no limits)</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {rupees(p.price)} / {p.months} mo
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="own-valid" className={LABEL}>
+              Valid Till
+            </label>
+            <DateBox
+              id="own-valid"
+              value={till}
+              placeholder="No limit"
+              className={dateBox}
+              onChange={(v) => setValidTill(v)}
+            />
+          </div>
         </div>
+        <span className="text-[13px] text-muted-foreground">
+          {plan
+            ? `${plan.name}: companies ${limitText(plan.maxCompanies)}, logins ${limitText(plan.maxLogins)}. `
+            : ''}
+          Leave Valid Till empty for no end date. Record the payment later from the customer&apos;s
+          Plan &amp; Renewal.
+        </span>
         {formErr && (
           <p
             role="alert"
@@ -216,211 +269,185 @@ function NewAccountDialog({
   );
 }
 
-function ManageDialog({
+/** The Super Admin's own row: only a new password (no end date, no block). */
+function OwnerPasswordDialog({
   account: a,
   min,
   onClose,
 }: {
-  account: Account | null;
+  account: Account;
   min: number;
   onClose: () => void;
 }) {
-  const qc = useQueryClient();
-  const [validTill, setValidTill] = useState<string | null>(null);
   const [pass, setPass] = useState('');
-  const [passErr, setPassErr] = useState('');
-  const [askBlock, setAskBlock] = useState(false);
+  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const till = validTill ?? a?.validTill ?? '';
-
-  const close = () => {
-    setValidTill(null);
-    setPass('');
-    setPassErr('');
-    onClose();
-  };
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  const save = async () => {
+    if (pass.length < min) return setErr(`At least ${min} characters.`);
     setBusy(true);
     try {
-      await action();
-      await qc.invalidateQueries({ queryKey: ['owner-accounts'] });
-      toast(done);
-      return true;
+      await unwrap(
+        api.api.owner.accounts[':id'].password.$post({
+          param: { id: a.id },
+          json: { password: pass },
+        }),
+      );
+      toast('Password changed. Sign in again with the new password.');
+      onClose();
     } catch (x) {
       toast(errorOf(x).message, 'error');
-      return false;
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
-  if (!a)
-    return (
-      <Dialog open={false} onClose={close} title={['Manage', 'Account']}>
-        {null}
-      </Dialog>
-    );
-  const param = { param: { id: a.id } };
+  return (
+    <Dialog open onClose={onClose} title={['Owner', 'Account']} className="w-[520px]">
+      <div className="flex flex-col gap-4 px-[26px] pb-[22px] pt-3">
+        <span className="truncate font-mono text-sm text-muted-foreground">{a.email}</span>
+        <PasswordField
+          id="own-newpass"
+          label="New Password"
+          value={pass}
+          error={err}
+          onChange={(v) => {
+            setPass(v);
+            setErr('');
+          }}
+        />
+        <span className="text-[13px] text-muted-foreground">
+          You are signed out everywhere and sign in with the new password.
+        </span>
+        <div className="flex justify-end gap-2.5 max-sm:flex-col-reverse">
+          <OutlineButton type="button" onClick={onClose} className="justify-center">
+            Close
+          </OutlineButton>
+          <InkButton
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+            className="justify-center"
+          >
+            Set Password
+          </InkButton>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
 
-  const saveTill = (v: string | null) =>
-    run(
-      () =>
-        unwrap(
-          api.api.owner.accounts[':id']['valid-till'].$post({ ...param, json: { validTill: v } }),
-        ),
-      v ? `Valid till ${formatDmy(v)}` : 'End date removed',
-    ).then((ok) => ok && setValidTill(null));
-  const setPassword = async () => {
-    if (!pass) return setPassErr('Required');
-    if (pass.length < min) return setPassErr(`At least ${min} characters.`);
-    const ok = await run(
-      () =>
-        unwrap(
-          api.api.owner.accounts[':id'].password.$post({ ...param, json: { password: pass } }),
-        ),
-      'Password changed. Give the new password to the customer.',
-    );
-    if (ok) setPass('');
-  };
-  const block = (blocked: boolean) =>
-    run(
-      () => unwrap(api.api.owner.accounts[':id'].block.$post({ ...param, json: { blocked } })),
-      blocked ? `${a.email} is blocked` : `${a.email} is unblocked`,
-    );
+function CustomersView({
+  all,
+  pending,
+  error,
+  onOpen,
+}: {
+  all: Account[];
+  pending: boolean;
+  error: string;
+  onOpen: (id: string) => void;
+}) {
+  const [find, setFind] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const f = find.trim().toLowerCase();
+  const customers = all.filter((a) => !a.owner);
+  const rows = all.filter(
+    (a) =>
+      (showArchived ? a.archived : !a.archived) &&
+      (!f ||
+        a.name.toLowerCase().includes(f) ||
+        a.email.toLowerCase().includes(f) ||
+        a.phone.toLowerCase().includes(f)),
+  );
+  const count = (s: Account['status']) => customers.filter((a) => a.status === s).length;
+  const cols =
+    'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_100px_90px_80px_110px_110px_96px] gap-3 max-lg:grid-cols-[minmax(0,1fr)_110px_96px] max-sm:grid-cols-[minmax(0,1fr)_84px]';
+  const wide = 'max-lg:hidden';
 
   return (
-    <>
-      <Dialog open onClose={close} title={['Manage', 'Account']} className="w-[560px]">
-        <div className="flex flex-col gap-5 px-[26px] pb-[22px] pt-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-lg font-semibold">{a.name}</span>
-              <span className="truncate font-mono text-sm text-muted-foreground">{a.email}</span>
-            </div>
-            <StatusTag a={a} />
-          </div>
-
-          {!a.owner && (
-            <div className="flex flex-col gap-2">
-              <span className={SECTION}>VALID TILL</span>
-              <div className="flex items-end gap-2.5 max-sm:flex-col max-sm:items-stretch">
-                <div className="flex-1">
-                  <DateBox
-                    id="own-till"
-                    value={till}
-                    placeholder="No limit"
-                    className={dateBox}
-                    onChange={(v) => setValidTill(v)}
-                    aria-label="Valid Till"
-                  />
-                </div>
-                <OutlineButton
-                  type="button"
-                  disabled={busy || till === (a.validTill ?? '')}
-                  onClick={() => void saveTill(till || null)}
-                  className="justify-center disabled:cursor-default disabled:opacity-50"
-                >
-                  Save Date
-                </OutlineButton>
-                {a.validTill && (
-                  <OutlineButton
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void saveTill(null)}
-                    className="justify-center"
-                  >
-                    No Limit
-                  </OutlineButton>
-                )}
-              </div>
-              <span className="text-[13px] text-muted-foreground">
-                {a.validTill
-                  ? `Works till ${formatDmy(a.validTill)}. Pick a later date to renew it.`
-                  : 'No end date now. The account stops working after the day you set.'}
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-2">
-            <span className={SECTION}>RESET PASSWORD</span>
-            <div className="flex items-start gap-2.5 max-sm:flex-col max-sm:items-stretch">
-              <div className="flex-1">
-                <PasswordField
-                  id="own-newpass"
-                  label="New Password"
-                  value={pass}
-                  error={passErr}
-                  onChange={(v) => {
-                    setPass(v);
-                    setPassErr('');
-                  }}
-                />
-              </div>
-              <OutlineButton
-                type="button"
-                disabled={busy}
-                onClick={() => void setPassword()}
-                className="mt-[26px] justify-center max-sm:mt-0"
-              >
-                Set Password
-              </OutlineButton>
-            </div>
-            <span className="text-[13px] text-muted-foreground">
-              The account is signed out everywhere and must sign in with the new password.
-            </span>
-          </div>
-
-          {!a.owner && (
-            <div className="flex flex-col gap-2">
-              <span className={SECTION}>{a.blocked ? 'UNBLOCK' : 'BLOCK'}</span>
-              <div className="flex items-center gap-3 max-sm:flex-col max-sm:items-stretch">
-                <span className="flex-1 text-sm text-muted-foreground">
-                  {a.blocked
-                    ? 'This account can not sign in. Its companies and data are kept.'
-                    : 'Stops this account from signing in. Its companies and data are kept.'}
-                </span>
-                {a.blocked ? (
-                  <InkButton
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void block(false)}
-                    className="justify-center"
-                  >
-                    Unblock
-                  </InkButton>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setAskBlock(true)}
-                    className="flex h-12 cursor-pointer items-center justify-center border-[1.5px] border-destructive bg-card px-5 text-[15px] font-semibold text-destructive"
-                  >
-                    Block
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="flex justify-end border-t border-border pt-3">
-            <OutlineButton type="button" onClick={close} className="justify-center max-sm:w-full">
-              Close
-            </OutlineButton>
-          </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <input
+          aria-label="Search accounts"
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          placeholder="Search name, email or phone…"
+          className="h-[42px] w-80 min-w-0 field-box px-3 text-[15px] text-foreground outline-none max-sm:w-full"
+        />
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+            className="size-4"
+          />
+          Show archived ({count('archived')})
+        </label>
+        <span className="font-mono text-[13px] text-muted-foreground">
+          {customers.length - count('archived')} customer
+          {customers.length - count('archived') === 1 ? '' : 's'} · {count('active')} active ·{' '}
+          {count('blocked')} blocked · {count('expired')} expired
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          className={`${cols} border-b-2 border-foreground px-2.5 pb-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground`}
+        >
+          <span>Name</span>
+          <span className={wide}>Email</span>
+          <span className={wide}>Plan</span>
+          <span className={`${wide} text-right`}>Companies</span>
+          <span className={`${wide} text-right`}>Logins</span>
+          <span className={wide}>Last Sign-in</span>
+          <span className="max-sm:hidden">Valid Till</span>
+          <span>Status</span>
         </div>
-      </Dialog>
-      {/* Beside the dialog, not inside it: a nested dialog's close would close this one too. */}
-      <ConfirmUpdate
-        open={askBlock}
-        title={['Block', 'Account']}
-        text={`Block ${a.email}? They are signed out at once and can't sign in until you unblock them.`}
-        confirmLabel="Block"
-        onCancel={() => setAskBlock(false)}
-        onConfirm={() => {
-          setAskBlock(false);
-          void block(true);
-        }}
-      />
-    </>
+        <div role="list" className="min-h-0 flex-1 overflow-y-auto">
+          {pending && <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">Loading…</p>}
+          {error && <p className="m-0 px-2.5 py-6 text-[15px] text-destructive">{error}</p>}
+          {!pending && !error && rows.length === 0 && (
+            <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">
+              {showArchived
+                ? 'No archived account.'
+                : customers.length
+                  ? 'No account matches the search.'
+                  : 'No accounts yet. Create one with New Account.'}
+            </p>
+          )}
+          {rows.map((a) => (
+            <div key={a.id} role="listitem" className="border-b border-border">
+              <button
+                type="button"
+                onClick={() => onOpen(a.id)}
+                className={`${cols} min-h-[52px] w-full cursor-pointer items-center px-2.5 py-1.5 text-left hover:bg-accent`}
+              >
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-[15px] font-semibold">{a.name}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground lg:hidden">
+                    {a.email}
+                  </span>
+                </span>
+                <span className={`${wide} truncate font-mono text-sm`}>{a.email}</span>
+                <span className={`${wide} truncate text-sm`}>
+                  {a.owner ? '' : a.planName || '—'}
+                </span>
+                <span className={`${wide} text-right font-mono text-sm`}>
+                  {a.owner ? a.companies : `${a.companies}/${limitText(a.maxCompanies)}`}
+                </span>
+                <span className={`${wide} text-right font-mono text-sm`}>
+                  {a.owner ? '' : `${a.logins}/${limitText(a.maxLogins)}`}
+                </span>
+                <span className={`${wide} font-mono text-sm`}>{when(a.lastSignIn)}</span>
+                <span className="font-mono text-sm max-sm:hidden">
+                  {a.owner ? '' : a.validTill ? formatDmy(a.validTill) : 'No limit'}
+                </span>
+                <span>
+                  <StatusTag a={a} />
+                </span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -430,33 +457,33 @@ export function OwnerScreen() {
     queryKey: ['owner-accounts'],
     queryFn: () => unwrap(api.api.owner.accounts.$get()),
   });
-  const [find, setFind] = useState('');
+  const [tab, setTab] = useState<Tab>('dashboard');
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [activity, setActivity] = useState(false);
+  const [twoStep, setTwoStep] = useState(false);
   const all = q.data?.accounts ?? [];
+  // The Super Admin's own row: whether two-step login is on (2026-12-02).
+  const me = all.find((a) => a.owner);
   const min = q.data?.minPasswordLength ?? 8;
-  const f = find.trim().toLowerCase();
-  const rows = all.filter(
-    (a) => !f || a.name.toLowerCase().includes(f) || a.email.toLowerCase().includes(f),
-  );
   const open = all.find((a) => a.id === openId) ?? null;
-  const customers = all.filter((a) => !a.owner);
-  const count = (s: Account['status']) => customers.filter((a) => a.status === s).length;
-
-  const cols =
-    'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_90px_110px_110px_110px_96px] gap-3 max-lg:grid-cols-[minmax(0,1fr)_110px_96px] max-sm:grid-cols-[minmax(0,1fr)_84px]';
-  const wide = 'max-lg:hidden';
 
   return (
     <div className="flex h-app-screen min-h-[600px] flex-col max-sm:min-h-0">
       <AppHeader />
-      <div className="flex min-h-0 flex-1 flex-col gap-5 px-12 pb-6 pt-6 max-lg:px-6 max-sm:px-4 max-sm:pt-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 px-12 pb-6 pt-6 max-lg:px-6 max-sm:px-4 max-sm:pt-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <BackButton onClick={() => void navigate({ to: '/' })} />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className={SECTION}>ALL ACCOUNTS</span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[55%]">
+            <span className={SECTION}>SUPER ADMIN</span>
             <Heading as="h1" lead="Owner" tail="Panel" className="text-[38px] max-md:text-[32px]" />
           </div>
+          <OutlineButton type="button" onClick={() => setActivity(true)} className="max-sm:flex-1">
+            Activity
+          </OutlineButton>
+          <OutlineButton type="button" onClick={() => setTwoStep(true)} className="max-sm:flex-1">
+            Two-Step Login: {me?.twoFactor ? 'On' : 'Off'}
+          </OutlineButton>
           <InkButton
             type="button"
             onClick={() => setCreating(true)}
@@ -478,77 +505,49 @@ export function OwnerScreen() {
           </InkButton>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b-[3px] border-double border-foreground pb-4">
-          <input
-            aria-label="Search accounts"
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-            placeholder="Search name or email…"
-            className="h-[42px] w-80 min-w-0 field-box px-3 text-[15px] text-foreground outline-none max-sm:w-full"
-          />
-          <span className="font-mono text-[13px] text-muted-foreground">
-            {customers.length} customer account{customers.length === 1 ? '' : 's'} ·{' '}
-            {count('active')} active · {count('blocked')} blocked · {count('expired')} expired
-          </span>
+        <div
+          role="tablist"
+          className="flex gap-1.5 overflow-x-auto border-b-[3px] border-double border-foreground pb-3"
+        >
+          {TABS.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={`flex h-10 flex-none cursor-pointer items-center border-[1.5px] px-4 text-sm font-semibold ${
+                tab === k
+                  ? 'border-foreground bg-foreground text-card'
+                  : 'border-border bg-card hover:border-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div
-            className={`${cols} border-b-2 border-foreground px-2.5 pb-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground`}
-          >
-            <span>Name</span>
-            <span className={wide}>Email</span>
-            <span className={`${wide} text-right`}>Companies</span>
-            <span className={wide}>Created</span>
-            <span className={wide}>Last Sign-in</span>
-            <span className="max-sm:hidden">Valid Till</span>
-            <span>Status</span>
-          </div>
-          <div role="list" className="min-h-0 flex-1 overflow-y-auto">
-            {q.isPending && (
-              <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">Loading…</p>
-            )}
-            {q.isError && (
-              <p className="m-0 px-2.5 py-6 text-[15px] text-destructive">{q.error.message}</p>
-            )}
-            {q.isSuccess && rows.length === 0 && (
-              <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">
-                {all.length
-                  ? 'No account matches the search.'
-                  : 'No accounts yet. Create one with New Account.'}
-              </p>
-            )}
-            {rows.map((a) => (
-              <div key={a.id} role="listitem" className="border-b border-border">
-                <button
-                  type="button"
-                  onClick={() => setOpenId(a.id)}
-                  className={`${cols} min-h-[52px] w-full cursor-pointer items-center px-2.5 py-1.5 text-left hover:bg-accent`}
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-[15px] font-semibold">{a.name}</span>
-                    <span className="truncate font-mono text-xs text-muted-foreground lg:hidden">
-                      {a.email}
-                    </span>
-                  </span>
-                  <span className={`${wide} truncate font-mono text-sm`}>{a.email}</span>
-                  <span className={`${wide} text-right font-mono text-sm`}>{a.companies}</span>
-                  <span className={`${wide} font-mono text-sm`}>{when(a.createdAt)}</span>
-                  <span className={`${wide} font-mono text-sm`}>{when(a.lastSignIn)}</span>
-                  <span className="font-mono text-sm max-sm:hidden">
-                    {a.owner ? '' : a.validTill ? formatDmy(a.validTill) : 'No limit'}
-                  </span>
-                  <span>
-                    <StatusTag a={a} />
-                  </span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        {tab === 'dashboard' && <DashboardView onOpen={setOpenId} />}
+        {tab === 'customers' && (
+          <CustomersView
+            all={all}
+            pending={q.isPending}
+            error={q.isError ? q.error.message : ''}
+            onOpen={setOpenId}
+          />
+        )}
+        {tab === 'plans' && <PlansView />}
+        {tab === 'payments' && <PaymentsView onOpen={setOpenId} />}
       </div>
       <NewAccountDialog open={creating} min={min} onClose={() => setCreating(false)} />
-      <ManageDialog key={openId ?? ''} account={open} min={min} onClose={() => setOpenId(null)} />
+      <ActivityDialog open={activity} onClose={() => setActivity(false)} />
+      <TwoStepDialog open={twoStep} enabled={!!me?.twoFactor} onClose={() => setTwoStep(false)} />
+      {open?.owner && (
+        <OwnerPasswordDialog account={open} min={min} onClose={() => setOpenId(null)} />
+      )}
+      {open && !open.owner && (
+        <CustomerDialog key={open.id} account={open} min={min} onClose={() => setOpenId(null)} />
+      )}
     </div>
   );
 }

@@ -58,7 +58,7 @@ const FIELD: Record<string, 'email' | 'password'> = {
   PASSWORD_TOO_SHORT: 'password',
 };
 
-async function post(path: string, body?: unknown) {
+async function post(path: string, body?: unknown): Promise<Record<string, unknown>> {
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/api/auth/${path}`, {
@@ -70,7 +70,7 @@ async function post(path: string, body?: unknown) {
   } catch {
     throw new AccountError(accountMessages.failed);
   }
-  if (res.ok) return;
+  if (res.ok) return ((await res.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
   const err = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
   throw new AccountError(
     err.message || accountMessages.failed,
@@ -78,13 +78,41 @@ async function post(path: string, body?: unknown) {
   );
 }
 
-export const signIn = (email: string, password: string, rememberMe: boolean) =>
-  post('sign-in/email', { email: email.trim(), password, rememberMe });
+/** Signs in; `twoFactor` when the account also needs its two-step code (2026-12-02). */
+export async function signIn(
+  email: string,
+  password: string,
+  rememberMe: boolean,
+): Promise<{ twoFactor: boolean }> {
+  const r = await post('sign-in/email', { email: email.trim(), password, rememberMe });
+  return { twoFactor: r.twoFactorRedirect === true };
+}
 
-export const createAccount = (name: string, email: string, password: string) =>
-  post('sign-up/email', { name: name.trim(), email: email.trim(), password });
+/** The second step: the authenticator app's 6-digit code, or one of the backup codes. */
+export async function verifyTwoFactor(code: string, backup: boolean, trustDevice: boolean) {
+  await post(backup ? 'two-factor/verify-backup-code' : 'two-factor/verify-totp', {
+    code: code.trim(),
+    trustDevice,
+  });
+}
 
-export const logoutAccount = () => post('sign-out');
+/** Turning two-step login on: returns the setup link (for the QR code) and backup codes; a
+ *  first code from the app then confirms it (verifyTwoFactor). */
+export async function enableTwoFactor(password: string) {
+  const r = await post('two-factor/enable', { password });
+  return { totpURI: String(r.totpURI ?? ''), backupCodes: (r.backupCodes as string[]) ?? [] };
+}
+export const disableTwoFactor = async (password: string) => {
+  await post('two-factor/disable', { password });
+};
+
+export const createAccount = async (name: string, email: string, password: string) => {
+  await post('sign-up/email', { name: name.trim(), email: email.trim(), password });
+};
+
+export const logoutAccount = async () => {
+  await post('sign-out');
+};
 
 /** The signed-in account's name and email; null when signed out or on desktop (no account layer). */
 export async function getAccount(): Promise<{ name: string; email: string } | null> {

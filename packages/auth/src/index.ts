@@ -8,6 +8,7 @@
 import { accountStatus, indiaToday, isoToDmy, ownerMessages } from '@qi/core';
 import { eq, schema, type Db } from '@qi/db';
 import { betterAuth } from 'better-auth';
+import { twoFactor } from 'better-auth/plugins';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 
@@ -23,18 +24,37 @@ export type AccountAuthOptions = {
   rateLimit?: boolean;
 };
 
-/** Why an account may not sign in now, or null when it may. */
+const statusCols = {
+  blocked: schema.user.blocked,
+  validTill: schema.user.validTill,
+  archived: schema.user.archived,
+  customerId: schema.user.customerId,
+};
+
+/** Why an account may not sign in now, or null when it may. An extra login of a customer
+ *  (2026-12-02) is shut out by its own block and by its customer's block, expiry or archive. */
 export async function accountBlockedMessage(db: Db, by: { email?: string; id?: string }) {
   const [u] = await db
-    .select({ blocked: schema.user.blocked, validTill: schema.user.validTill })
+    .select(statusCols)
     .from(schema.user)
     .where(
       by.id ? eq(schema.user.id, by.id) : eq(schema.user.email, (by.email ?? '').toLowerCase()),
     );
   if (!u) return null;
-  const status = accountStatus(u, indiaToday());
+  let main = u;
+  if (u.customerId) {
+    if (u.blocked) return ownerMessages.blocked;
+    const [m] = await db
+      .select(statusCols)
+      .from(schema.user)
+      .where(eq(schema.user.id, u.customerId));
+    if (!m) return ownerMessages.blocked;
+    main = m;
+  }
+  const status = accountStatus(main, indiaToday());
+  if (status === 'archived') return ownerMessages.archived;
   if (status === 'blocked') return ownerMessages.blocked;
-  if (status === 'expired') return ownerMessages.expired(isoToDmy(u.validTill!));
+  if (status === 'expired') return ownerMessages.expired(isoToDmy(main.validTill!));
   return null;
 }
 
@@ -53,8 +73,12 @@ export function createAccountAuth(db: Db, opts: AccountAuthOptions) {
         account: schema.account,
         verification: schema.verification,
         rateLimit: schema.rateLimit,
+        twoFactor: schema.twoFactor,
       },
     }),
+    // Two-step login (2026-12-02): after the password, a code from an authenticator app (or a
+    // backup code), for accounts that turned it on: the Super Admin's, from the Owner Panel.
+    plugins: [twoFactor({ issuer: 'Qyroxis Inventory' })],
     emailAndPassword: { enabled: true },
     // Always on (better-auth only turns it on when NODE_ENV is production), and counted in the
     // database so every instance shares it: 100 requests a minute per address, sign-in and
@@ -110,10 +134,10 @@ export async function setAccountPassword(auth: AccountAuth, userId: string, pass
   await ctx.internalAdapter.deleteUserSessions(userId);
 }
 
-/** Signs an account out everywhere (on blocking it). */
-export async function endAccountSessions(auth: AccountAuth, userId: string) {
+/** Signs accounts out everywhere (on blocking one, archiving, or Force Logout). */
+export async function endAccountSessions(auth: AccountAuth, ...userIds: string[]) {
   const ctx = await auth.$context;
-  await ctx.internalAdapter.deleteUserSessions(userId);
+  for (const id of userIds) await ctx.internalAdapter.deleteUserSessions(id);
 }
 
 /** The password length better-auth accepts. */

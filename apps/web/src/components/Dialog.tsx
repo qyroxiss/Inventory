@@ -33,8 +33,13 @@ export function Dialog({
       ref={ref}
       role={alert ? 'alertdialog' : 'dialog'}
       aria-label={title.join(' ')}
-      onClose={onClose}
+      // Only this dialog's own close or Escape: a confirmation opened inside it (React passes
+      // its events up the tree) must not close this one too (2026-12-02).
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

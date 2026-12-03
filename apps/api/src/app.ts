@@ -21,7 +21,10 @@ import {
   canEdit,
   canView,
   isAdminRole,
+  expiryWarning,
+  indiaToday,
   ownerMessages,
+  PAYMENT_MODES,
   loginMessages,
   permissionMessages,
   partyStateCode,
@@ -164,6 +167,28 @@ import {
   listBookIndex,
   listCompanies,
   listYears,
+  listOwnerLog,
+  logOwner,
+  accountLoginIds,
+  assertCompanyRoom,
+  assertLoginRoom,
+  createPlan,
+  customerDetails,
+  deletePayment,
+  deletePlan,
+  givePlan,
+  linkLogin,
+  listPayments,
+  listPlans,
+  mainAccountId,
+  ownerDashboard,
+  removeLogin,
+  renewAccount,
+  setArchived,
+  setLimits,
+  setProfile,
+  supportBookLogin,
+  updatePlan,
   cancelClaim,
   claimDoc,
   claimFile,
@@ -202,10 +227,20 @@ export type AppOptions = {
   ownerEmails?: string[];
 };
 
-type Env = { Variables: { accountId: string; accountEmail: string } };
+type Env = {
+  Variables: {
+    accountId: string;
+    accountEmail: string;
+    /** Super Admin viewing a customer's account (login as customer, 2026-12-02). */
+    viewingAs: string | null;
+  };
+};
 
 const BOOK_COOKIE = 'qi_book';
-type StoredBook = BookSession & { accountId: string };
+/** `support`: opened by the Super Admin while viewing the customer, without the password. */
+type StoredBook = BookSession & { accountId: string; support?: boolean };
+/** Login as customer (2026-12-02): the customer the Super Admin is viewing, signed. */
+const AS_COOKIE = 'qi_as';
 
 /** `:kind` (and `:code`) of /api/misc-masters: 'unit', 'godown' or 'salesExec'; else a 404. */
 const params = <T extends z.ZodRawShape>(shape: T) =>
@@ -232,6 +267,17 @@ const json = <T extends ZodType>(schema: T) =>
   zValidator('json', schema, (result, c) => {
     if (!result.success) return c.json({ message: 'Invalid request' }, 400);
   });
+
+/** Super Admin plans (2026-12-02). */
+const planInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  months: z.number().int().min(1).max(120),
+  price: z.number().min(0).max(1e9),
+  maxCompanies: z.number().int().min(1).max(9999).nullable(),
+  maxLogins: z.number().int().min(1).max(999).nullable(),
+});
+const planText = (p: z.infer<typeof planInput>) =>
+  `${p.name.trim()}: ${p.months} months, ₹${p.price}, companies ${p.maxCompanies ?? 'no limit'}, logins ${p.maxLogins ?? 'no limit'}`;
 
 const tooBig = (c: Context) => c.json({ message: 'The file or form is too large to send.' }, 413);
 const bodyLimitSmall = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: tooBig });
@@ -261,7 +307,8 @@ export function createApp(opts: AppOptions) {
         }
         if (book.accountId !== c.get('accountId')) return null;
         const live = await liveBookUser(db, book.accountId, book);
-        return live ? { ...book, ...live } : null;
+        if (!live) return null;
+        return { ...book, ...live, ...(book.support ? { mustChangePassword: false } : {}) };
       })();
       checked.set(c.req.raw, p);
     }
@@ -341,6 +388,7 @@ export function createApp(opts: AppOptions) {
         c.req.path === '/api/health'
       )
         return next();
+      c.set('viewingAs', null);
       if (!accountAuth) {
         c.set('accountId', 'local');
         c.set('accountEmail', '');
@@ -348,13 +396,31 @@ export function createApp(opts: AppOptions) {
       }
       const session = await accountAuth.api.getSession({ headers: c.req.raw.headers });
       if (!session) return c.json({ message: 'Please sign in to your account.' }, 401);
-      // Blocked or past its valid-till date: shut out at once, not just at the next sign-in.
-      if (!isOwner(session.user.email)) {
-        const why = await accountBlockedMessage(db, { id: session.user.id });
-        if (why) return c.json({ message: why }, 401);
-      }
-      c.set('accountId', session.user.id);
       c.set('accountEmail', session.user.email);
+      if (isOwner(session.user.email)) {
+        // Viewing a customer: their companies, while the Owner Panel stays the owner's.
+        const as = await getSignedCookie(c, secret, AS_COOKIE);
+        const [cust] = as
+          ? await db
+              .select({
+                id: schema.user.id,
+                customerId: schema.user.customerId,
+                email: schema.user.email,
+              })
+              .from(schema.user)
+              .where(eq(schema.user.id, as))
+          : [];
+        if (cust && !cust.customerId && !isOwner(cust.email)) {
+          c.set('accountId', cust.id);
+          c.set('viewingAs', cust.id);
+        } else c.set('accountId', session.user.id);
+        return next();
+      }
+      // Blocked, archived or past its valid-till date: shut out at once, not just at the next
+      // sign-in. An extra login opens its customer's companies (2026-12-02).
+      const why = await accountBlockedMessage(db, { id: session.user.id });
+      if (why) return c.json({ message: why }, 401);
+      c.set('accountId', await mainAccountId(db, session.user.id));
       return next();
     })
 
@@ -406,9 +472,27 @@ export function createApp(opts: AppOptions) {
       return next();
     })
 
-    .get('/api/account', (c) =>
-      c.json({ accountId: c.get('accountId'), owner: isOwner(c.get('accountEmail')) }),
-    )
+    .get('/api/account', async (c) => {
+      const owner = isOwner(c.get('accountEmail'));
+      const as = c.get('viewingAs');
+      let viewing: { id: string; name: string; email: string } | null = null;
+      let warning: string | null = null;
+      if (accountAuth && (as || !owner)) {
+        const [u] = await db
+          .select({
+            id: schema.user.id,
+            name: schema.user.name,
+            email: schema.user.email,
+            validTill: schema.user.validTill,
+          })
+          .from(schema.user)
+          .where(eq(schema.user.id, c.get('accountId')));
+        if (u && as) viewing = { id: u.id, name: u.name, email: u.email };
+        // The customer's own warning, 7 days before the end (2026-12-02).
+        if (u && !as) warning = expiryWarning(u.validTill, indiaToday());
+      }
+      return c.json({ accountId: c.get('accountId'), owner, viewing, warning });
+    })
 
     // ── Owner Panel (added 2026-11-13): the software owner manages every account ──────
     .use('/api/owner/*', async (c, next) => {
@@ -427,6 +511,8 @@ export function createApp(opts: AppOptions) {
           email: z.string().trim().email(),
           password: z.string().min(1),
           validTill: isoDate.nullable().optional(),
+          planId: z.number().int().nullable().optional(),
+          phone: z.string().max(40).optional(),
         }),
       ),
       async (c) => {
@@ -438,6 +524,16 @@ export function createApp(opts: AppOptions) {
           throw new UserError(ownerMessages.emailTaken, { email: ownerMessages.emailTaken });
         const id = await createCustomerAccount(accountAuth!, v);
         if (v.validTill) await setAccountValidTill(db, owners, id, v.validTill);
+        const plan = v.planId ? await givePlan(db, id, v.planId) : null;
+        if (v.phone?.trim())
+          await db.update(schema.user).set({ phone: v.phone.trim() }).where(eq(schema.user.id, id));
+        await logOwner(
+          db,
+          c.get('accountEmail'),
+          'Account created',
+          id,
+          `${v.name.trim()}${plan ? `, plan ${plan.name}` : ''}${v.validTill ? `, valid till ${v.validTill}` : ''}`,
+        );
         return c.json({ id }, 201);
       },
     )
@@ -452,6 +548,7 @@ export function createApp(opts: AppOptions) {
         if (password.length < lim.minPasswordLength)
           throw new UserError('Password too short', { password: 'Password too short' });
         await setAccountPassword(accountAuth!, id, password);
+        await logOwner(db, c.get('accountEmail'), 'Password changed', id);
         return c.json({ ok: true });
       },
     )
@@ -459,24 +556,239 @@ export function createApp(opts: AppOptions) {
       const id = c.req.param('id');
       const { blocked } = c.req.valid('json');
       await setAccountBlocked(db, owners, id, blocked);
-      if (blocked) await endAccountSessions(accountAuth!, id);
+      if (blocked) await endAccountSessions(accountAuth!, ...(await accountLoginIds(db, id)));
+      await logOwner(db, c.get('accountEmail'), blocked ? 'Blocked' : 'Unblocked', id);
       return c.json({ ok: true });
     })
     .post(
       '/api/owner/accounts/:id/valid-till',
       json(z.object({ validTill: isoDate.nullable() })),
       async (c) => {
-        await setAccountValidTill(db, owners, c.req.param('id'), c.req.valid('json').validTill);
+        const { validTill } = c.req.valid('json');
+        await setAccountValidTill(db, owners, c.req.param('id'), validTill);
+        await logOwner(
+          db,
+          c.get('accountEmail'),
+          'Valid Till changed',
+          c.req.param('id'),
+          validTill ? `to ${validTill}` : 'no limit',
+        );
         return c.json({ ok: true });
       },
     )
+    .get('/api/owner/log', async (c) => c.json({ log: await listOwnerLog(db) }))
+
+    // ── Super Admin, steps 2–4 (2026-12-02) ─────────────────────────────────────
+    .get('/api/owner/dashboard', async (c) => c.json(await ownerDashboard(db, owners)))
+    .get('/api/owner/accounts/:id', async (c) =>
+      c.json(await customerDetails(db, owners, c.req.param('id'))),
+    )
+    .put(
+      '/api/owner/accounts/:id/profile',
+      json(
+        z.object({
+          name: z.string().trim().min(1).max(120),
+          phone: z.string().max(40),
+          address: z.string().max(400),
+          gstin: z.string().max(20),
+          notes: z.string().max(2000),
+        }),
+      ),
+      async (c) => {
+        const id = c.req.param('id');
+        await setProfile(db, owners, id, c.req.valid('json'));
+        await logOwner(db, c.get('accountEmail'), 'Profile changed', id);
+        return c.json({ ok: true });
+      },
+    )
+    .put(
+      '/api/owner/accounts/:id/limits',
+      json(
+        z.object({
+          maxCompanies: z.number().int().min(1).max(9999).nullable(),
+          maxLogins: z.number().int().min(1).max(999).nullable(),
+        }),
+      ),
+      async (c) => {
+        const id = c.req.param('id');
+        const l = c.req.valid('json');
+        await setLimits(db, owners, id, l);
+        const n = (v: number | null) => (v == null ? 'no limit' : String(v));
+        await logOwner(
+          db,
+          c.get('accountEmail'),
+          'Limits changed',
+          id,
+          `companies ${n(l.maxCompanies)}, logins ${n(l.maxLogins)}`,
+        );
+        return c.json({ ok: true });
+      },
+    )
+    .post(
+      '/api/owner/accounts/:id/renew',
+      json(
+        z.object({
+          planId: z.number().int().nullable(),
+          months: z.number().int().min(0).max(120),
+          amount: z.number().min(0).max(1e9),
+          mode: z.enum(PAYMENT_MODES),
+          paidOn: isoDate,
+          reference: z.string().max(100),
+          note: z.string().max(500),
+        }),
+      ),
+      async (c) => {
+        const id = c.req.param('id');
+        const v = c.req.valid('json');
+        const r = await renewAccount(db, owners, id, v, c.get('accountEmail'));
+        await logOwner(
+          db,
+          c.get('accountEmail'),
+          v.months ? 'Renewed' : 'Payment recorded',
+          id,
+          `₹${v.amount} ${v.mode}${r.planName ? `, ${r.planName}` : ''}${v.months ? `, ${v.months} months, valid till ${r.validTill}` : ''}`,
+        );
+        return c.json({ validTill: r.validTill });
+      },
+    )
+    .post(
+      '/api/owner/accounts/:id/logins',
+      json(
+        z.object({
+          name: z.string().trim().min(1),
+          email: z.string().trim().email(),
+          password: z.string().min(1),
+        }),
+      ),
+      async (c) => {
+        const id = c.req.param('id');
+        const v = c.req.valid('json');
+        await assertLoginRoom(db, owners, id);
+        const lim = await passwordLimits(accountAuth!);
+        if (v.password.length < lim.minPasswordLength)
+          throw new UserError('Password too short', { password: 'Password too short' });
+        if (await emailTaken(db, v.email))
+          throw new UserError(ownerMessages.emailTaken, { email: ownerMessages.emailTaken });
+        const loginId = await createCustomerAccount(accountAuth!, v);
+        await linkLogin(db, loginId, id);
+        await logOwner(db, c.get('accountEmail'), 'Login added', id, v.email.trim().toLowerCase());
+        return c.json({ id: loginId }, 201);
+      },
+    )
+    .delete('/api/owner/accounts/:id/logins/:loginId', async (c) => {
+      const id = c.req.param('id');
+      const email = await removeLogin(db, id, c.req.param('loginId'));
+      await logOwner(db, c.get('accountEmail'), 'Login removed', id, email);
+      return c.json({ ok: true });
+    })
+    .post('/api/owner/accounts/:id/logout', async (c) => {
+      const id = c.req.param('id');
+      await requireOwnerAccount(db, id);
+      await endAccountSessions(accountAuth!, ...(await accountLoginIds(db, id)));
+      await logOwner(db, c.get('accountEmail'), 'Force logout', id);
+      return c.json({ ok: true });
+    })
+    .post(
+      '/api/owner/accounts/:id/archive',
+      json(z.object({ archived: z.boolean() })),
+      async (c) => {
+        const id = c.req.param('id');
+        const { archived } = c.req.valid('json');
+        await setArchived(db, owners, id, archived);
+        if (archived) await endAccountSessions(accountAuth!, ...(await accountLoginIds(db, id)));
+        await logOwner(db, c.get('accountEmail'), archived ? 'Archived' : 'Restored', id);
+        return c.json({ ok: true });
+      },
+    )
+    .get('/api/owner/accounts/:id/companies/:companyId/backup', async (c) => {
+      const id = c.req.param('id');
+      await requireOwnerAccount(db, id);
+      const backup = await exportBackup(db, id, c.req.param('companyId'));
+      const summary = summarizeBackup(backup);
+      await logOwner(db, c.get('accountEmail'), 'Backup taken', id, summary.companyName);
+      return c.json({ backup, summary });
+    })
+    // Login as customer: the Super Admin sees the customer's companies until Exit.
+    .post('/api/owner/accounts/:id/view', async (c) => {
+      const id = c.req.param('id');
+      const [u] = await db
+        .select({ email: schema.user.email, customerId: schema.user.customerId })
+        .from(schema.user)
+        .where(eq(schema.user.id, id));
+      if (!u || u.customerId || isOwner(u.email)) throw new UserError(ownerMessages.notCustomer);
+      await setSignedCookie(c, AS_COOKIE, id, secret, {
+        path: '/api',
+        httpOnly: true,
+        sameSite: 'Lax',
+        secure: opts.secureCookies ?? false,
+      });
+      deleteCookie(c, BOOK_COOKIE, { path: '/api' });
+      await logOwner(db, c.get('accountEmail'), 'Logged in as customer', id);
+      return c.json({ ok: true });
+    })
+    .post('/api/owner/view/end', async (c) => {
+      const as = c.get('viewingAs');
+      deleteCookie(c, AS_COOKIE, { path: '/api' });
+      deleteCookie(c, BOOK_COOKIE, { path: '/api' });
+      if (as) await logOwner(db, c.get('accountEmail'), 'Left customer view', as);
+      return c.json({ ok: true });
+    })
+    .get('/api/owner/plans', async (c) => c.json({ plans: await listPlans(db) }))
+    .post('/api/owner/plans', json(planInput), async (c) => {
+      const v = c.req.valid('json');
+      const id = await createPlan(db, v);
+      await logOwner(db, c.get('accountEmail'), 'Plan added', null, planText(v));
+      return c.json({ id }, 201);
+    })
+    .put('/api/owner/plans/:planId', json(planInput), async (c) => {
+      const v = c.req.valid('json');
+      await updatePlan(db, Number(c.req.param('planId')), v);
+      await logOwner(db, c.get('accountEmail'), 'Plan changed', null, planText(v));
+      return c.json({ ok: true });
+    })
+    .delete('/api/owner/plans/:planId', async (c) => {
+      const name = await deletePlan(db, Number(c.req.param('planId')));
+      await logOwner(db, c.get('accountEmail'), 'Plan deleted', null, name);
+      return c.json({ ok: true });
+    })
+    .get('/api/owner/payments', async (c) =>
+      c.json({
+        payments: await listPayments(db, {
+          from: c.req.query('from') || undefined,
+          to: c.req.query('to') || undefined,
+        }),
+      }),
+    )
+    .delete('/api/owner/payments/:paymentId', async (c) => {
+      const p = await deletePayment(db, Number(c.req.param('paymentId')));
+      await logOwner(
+        db,
+        c.get('accountEmail'),
+        'Payment deleted',
+        p.accountId,
+        `₹${Number(p.amount)} ${p.mode} of ${p.paidOn}`,
+      );
+      return c.json({ ok: true });
+    })
+    // Two-step login turned on or off (better-auth did it; this keeps the record).
+    .post('/api/owner/log/two-factor', json(z.object({ enabled: z.boolean() })), async (c) => {
+      const on = c.req.valid('json').enabled;
+      await logOwner(
+        db,
+        c.get('accountEmail'),
+        on ? 'Two-step login on' : 'Two-step login off',
+        null,
+      );
+      return c.json({ ok: true });
+    })
 
     // ── Company & year registry (the screen before MDA's login) ─────────────────
     .get('/api/book-index', async (c) => c.json(await listBookIndex(db, c.get('accountId'))))
     .get('/api/companies', async (c) => c.json(await listCompanies(db, c.get('accountId'))))
-    .post('/api/companies', json(contract.companyCreate), async (c) =>
-      c.json(await createCompany(db, c.get('accountId'), c.req.valid('json')), 201),
-    )
+    .post('/api/companies', json(contract.companyCreate), async (c) => {
+      if (accountAuth) await assertCompanyRoom(db, c.get('accountId'));
+      return c.json(await createCompany(db, c.get('accountId'), c.req.valid('json')), 201);
+    })
     .put('/api/companies/:companyId', json(contract.companyCreate), async (c) =>
       c.json(
         await updateCompany(db, c.get('accountId'), c.req.param('companyId'), c.req.valid('json')),
@@ -499,12 +811,24 @@ export function createApp(opts: AppOptions) {
         201,
       ),
     )
-    .post('/api/import/mda', json(contract.mdaImport), async (c) =>
-      c.json(await importMda(db, c.get('accountId'), c.req.valid('json')), 201),
-    )
-    .post('/api/import/backup', json(contract.backupRestore), async (c) =>
-      c.json(await restoreBackup(db, c.get('accountId'), c.req.valid('json')), 201),
-    )
+    .post('/api/import/mda', json(contract.mdaImport), async (c) => {
+      const v = c.req.valid('json');
+      if (accountAuth)
+        await assertCompanyRoom(
+          db,
+          c.get('accountId'),
+          v.companies.map((x) => String(x.company.CompCode ?? '').trim()).filter(Boolean),
+        );
+      return c.json(await importMda(db, c.get('accountId'), v), 201);
+    })
+    .post('/api/import/backup', json(contract.backupRestore), async (c) => {
+      const v = c.req.valid('json');
+      if (accountAuth) {
+        const code = String((v as { company?: { compCode?: unknown } }).company?.compCode ?? '');
+        await assertCompanyRoom(db, c.get('accountId'), code ? [code] : undefined);
+      }
+      return c.json(await restoreBackup(db, c.get('accountId'), v), 201);
+    })
 
     // ── Layer 2: book login (MDA's login) ───────────────────────────────────────
     .post('/api/book/login', json(contract.bookLogin), async (c) => {
@@ -517,6 +841,25 @@ export function createApp(opts: AppOptions) {
         return c.json({ message: loginMessages.failed }, 500);
       }
       await writeBook(c, { ...book, accountId: c.get('accountId') });
+      return c.json(book);
+    })
+    // Super Admin viewing a customer: open a year as its Admin, without the password.
+    .post('/api/book/support-login', json(z.object({ yearId: z.string() })), async (c) => {
+      if (!c.get('viewingAs')) return c.json({ message: ownerMessages.notOwner }, 403);
+      const book = await supportBookLogin(
+        db,
+        c.get('accountId'),
+        c.req.valid('json').yearId,
+        c.get('accountEmail'),
+      );
+      await writeBook(c, { ...book, accountId: c.get('accountId'), support: true });
+      await logOwner(
+        db,
+        c.get('accountEmail'),
+        'Opened customer company',
+        c.get('accountId'),
+        `${book.companyName}, ${book.yearName}`,
+      );
       return c.json(book);
     })
     .get('/api/book/me', async (c) => {

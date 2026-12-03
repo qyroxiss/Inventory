@@ -47,7 +47,96 @@ export const user = pgTable('auth_user', {
   blocked: boolean('blocked').notNull().default(false),
   /** Owner Panel: the last day the account works (yyyy-MM-dd); null = no limit. */
   validTill: date('valid_till', { mode: 'string' }),
+  /** Two-step login (better-auth twoFactor plugin, 2026-12-02): the Super Admin's code from an
+   *  authenticator app after the password. */
+  twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
+  // ── Super Admin, step 2 (2026-12-02): the customer's profile, plan and limits ──
+  /** An extra login of a customer: the customer's main account id. It opens that account's
+   *  companies, and the main account's block, expiry and archive apply to it. Null = a main
+   *  account (or the Super Admin). */
+  customerId: text('customer_id'),
+  phone: text('phone'),
+  address: text('address'),
+  gstin: text('gstin'),
+  notes: text('notes'),
+  /** The plan last given (owner_plan.id); its limits are copied below and may be changed. */
+  planId: integer('plan_id'),
+  /** How many companies the customer may have; null = no limit. */
+  maxCompanies: integer('max_companies'),
+  /** How many logins the customer may have, the main one included; null = no limit. */
+  maxLogins: integer('max_logins'),
+  /** Archived (step 4): an old customer, out of the list and unable to sign in; data kept. */
+  archived: boolean('archived').notNull().default(false),
 });
+
+/** Super Admin plans (2026-12-02): default limits and price for a period; changeable. */
+export const ownerPlan = pgTable('owner_plan', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  name: text('name').notNull().unique(),
+  months: integer('months').notNull().default(12),
+  price: numeric('price', { precision: 12, scale: 2 }).notNull().default('0'),
+  maxCompanies: integer('max_companies'),
+  maxLogins: integer('max_logins'),
+  createdAt: createdAt(),
+});
+
+/** Super Admin payments (2026-12-02): money received from a customer, entered by hand, with
+ *  the renewal it paid for (Valid Till before and after). */
+export const ownerPayment = pgTable(
+  'owner_payment',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    paidOn: date('paid_on', { mode: 'string' }).notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    /** Cash, UPI, Bank, Cheque. */
+    mode: text('mode').notNull(),
+    reference: text('reference'),
+    note: text('note'),
+    planId: integer('plan_id'),
+    months: integer('months').notNull().default(0),
+    validTillBefore: date('valid_till_before', { mode: 'string' }),
+    validTillAfter: date('valid_till_after', { mode: 'string' }),
+    byEmail: text('by_email').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('owner_payment_account').on(t.accountId),
+    index('owner_payment_paid_on').on(t.paidOn),
+  ],
+);
+
+/** better-auth twoFactor plugin: the authenticator secret and backup codes, both encrypted. */
+export const twoFactor = pgTable('auth_two_factor', {
+  id: text('id').primaryKey(),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  verified: boolean('verified').notNull().default(true),
+  failedVerificationCount: integer('failed_verification_count').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+});
+
+/** Super Admin activity (2026-12-02): every change made from the Owner Panel, newest last. */
+export const ownerLog = pgTable(
+  'owner_log',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    /** Who did it (the Super Admin's email). */
+    byEmail: text('by_email').notNull(),
+    action: text('action').notNull(),
+    /** The customer account it was done to, if any. */
+    accountId: text('account_id'),
+    accountEmail: text('account_email'),
+    details: text('details'),
+  },
+  (t) => [index('owner_log_at').on(t.at)],
+);
 
 export const session = pgTable('auth_session', {
   id: text('id').primaryKey(),

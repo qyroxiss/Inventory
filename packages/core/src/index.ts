@@ -238,10 +238,17 @@ export {
 } from './book-login.ts';
 export {
   accountStatus,
+  addDaysIso,
+  addMonthsIso,
+  daysLeft,
+  EXPIRY_WARN_DAYS,
+  expiryWarning,
   indiaToday,
   isoToDmy,
   ownerMessages,
   parseOwnerEmails,
+  PAYMENT_MODES,
+  renewedTill,
   type AccountStatus,
 } from './owner.ts';
 export {

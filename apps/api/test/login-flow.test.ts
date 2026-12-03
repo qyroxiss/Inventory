@@ -104,7 +104,12 @@ describe('cloud: account layer in front of MDA login', () => {
 describe('desktop: no account layer, account is always "local"', () => {
   test('companies are reachable without signing in', async () => {
     const call = client(createApp({ db, secret: 'desktop-secret' }));
-    expect((await call('GET', '/api/account')).body).toEqual({ accountId: 'local', owner: false });
+    expect((await call('GET', '/api/account')).body).toEqual({
+      accountId: 'local',
+      owner: false,
+      viewing: null,
+      warning: null,
+    });
     expect((await call('GET', '/api/companies')).status).toBe(200);
   });
 });

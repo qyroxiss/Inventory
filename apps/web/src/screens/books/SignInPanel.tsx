@@ -10,7 +10,13 @@ import { ACCESS_KEY } from '../../access.tsx';
 import { ApiError, api, unwrap } from '../../api.ts';
 import { Heading, OutlineButton, PrimaryButton, LabeledField } from '../../components/ledger.tsx';
 import { loadRemembered, saveRemembered } from '../../lib/remember.ts';
-import { BOOK_INDEX_ID, SIGN_IN_ID, yearRange, type IndexCompany, type IndexYear } from './types.ts';
+import {
+  BOOK_INDEX_ID,
+  SIGN_IN_ID,
+  yearRange,
+  type IndexCompany,
+  type IndexYear,
+} from './types.ts';
 
 type Errors = Record<string, string>;
 
@@ -35,10 +41,13 @@ export function SignInPanel({
   company,
   year,
   passRef,
+  support = false,
 }: {
   company: IndexCompany;
   year: IndexYear;
   passRef: RefObject<HTMLInputElement | null>;
+  /** The Super Admin viewing this customer (2026-12-02): may open the year without the password. */
+  support?: boolean;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -107,6 +116,20 @@ export function SignInPanel({
       if (accountGone(f.status)) return;
       setErrors(f.fields);
       setFormErr(f.form);
+      setBusy(false);
+    }
+  }
+
+  /** Super Admin support: open as the year's Admin, no password (recorded in Activity). */
+  async function supportOpen() {
+    setBusy(true);
+    setFormErr('');
+    try {
+      await unwrap(api.api.book['support-login'].$post({ json: { yearId: year.id } }));
+      queryClient.removeQueries({ queryKey: ACCESS_KEY });
+      await navigate({ to: '/app' });
+    } catch (err) {
+      setFormErr(readFailure(err, loginMessages.failed).form);
       setBusy(false);
     }
   }
@@ -258,9 +281,23 @@ export function SignInPanel({
             <PrimaryButton type="submit" disabled={busy} className="max-sm:h-12">
               {busy ? 'Signing in…' : 'Sign In'}
             </PrimaryButton>
+            {support && (
+              <OutlineButton
+                type="button"
+                disabled={busy}
+                onClick={() => void supportOpen()}
+                className="justify-center max-sm:h-12"
+              >
+                Open as Admin (Support)
+              </OutlineButton>
+            )}
           </form>
         ) : (
-          <form onSubmit={savePassword} noValidate className="flex flex-col gap-[22px] max-sm:gap-4">
+          <form
+            onSubmit={savePassword}
+            noValidate
+            className="flex flex-col gap-[22px] max-sm:gap-4"
+          >
             <Heading lead="Set a new" tail="password" className="text-[42px] max-sm:text-[32px]" />
             <p className="m-0 text-[15px] leading-[1.55] text-muted-foreground">
               {loginMessages.changePrompt(signedInAs)}
@@ -334,10 +371,7 @@ export function NothingToOpen({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-label="Sign in"
-      className={`${PANEL} max-sm:pb-6 max-sm:pt-5`}
-    >
+    <section aria-label="Sign in" className={`${PANEL} max-sm:pb-6 max-sm:pt-5`}>
       <div className="flex w-full max-w-[420px] flex-col gap-4">
         <Heading lead={title[0]} tail={title[1]} className="text-[42px] max-sm:text-[32px]" />
         <p className="m-0 text-[15px] leading-[1.55] text-muted-foreground">{children}</p>
