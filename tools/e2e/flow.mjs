@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { steps } from './steps.mjs';
 import { tyreSteps } from './tyre-steps.mjs';
+import { ownerSteps } from './owner-steps.mjs';
 
 const URL = process.env.E2E_URL ?? 'http://localhost:5174';
 const EMAIL = process.env.E2E_EMAIL ?? 'e2e@example.com';
@@ -60,6 +61,7 @@ const go = async (path) => {
 const shot = (name) => p.screenshot({ path: join(SHOTS, `${name}.png`) });
 await steps({ p, check, go, message, EMAIL, PASS, BOOK_PASS, shot });
 await tyreSteps({ p, check, go, message, shot });
+await ownerSteps({ p, check, go, shot, EMAIL, PASS });
 
 await browser.close();
 console.log(errors.length ? `page errors:\n${errors.join('\n')}` : 'no page errors');

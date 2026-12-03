@@ -7,6 +7,7 @@
 //   - View lists them; picking one opens it to update or cancel. Cancelling reverses the stock.
 
 import {
+  cleanSerial,
   serialMessages,
   stjLine,
   stjTotals,
@@ -20,11 +21,7 @@ import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, fq } from '../../format.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { NewItemButton } from '../../components/NewLedger.tsx';
-import {
-  SerialEntryDialog,
-  SerialPickDialog,
-  type SerialChoice,
-} from '../../components/Serials.tsx';
+import { SerialBoxes, serialNav, type SerialChoice } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import {
@@ -116,9 +113,13 @@ export function StockJournalScreen() {
   const [list, setList] = useState<Row[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const started = useRef(false);
-  // Serial No. (2026-12-02): ticking the source's pieces, typing the destination's.
-  const [picking, setPicking] = useState<SerialChoice[] | null>(null);
-  const [typing, setTyping] = useState(false);
+  // Serial No. (2026-12-03): boxes below each side's entry row, one per piece. The source's
+  // offer the serial numbers in stock; the destination's are typed.
+  const [outStock, setOutStock] = useState<SerialChoice[]>([]);
+  const [serialError, setSerialError] = useState<Record<StjSide, boolean>>({
+    out: false,
+    in: false,
+  });
 
   const fresh = async () => {
     setVchrNo(await fetchNo());
@@ -151,9 +152,10 @@ export function StockJournalScreen() {
     lines.map((l, i) => ({ l, i })).filter((x) => x.l.side === side);
 
   const serialItem = (it: Item | null) => !!(data.serialBilling && it?.serialNo && !it.isService);
-  const pickOut = async () => {
-    const e = entries.out;
-    if (!e.item) return;
+  const serialCount = (side: StjSide) =>
+    serialItem(entries[side].item) ? Math.max(0, Math.floor(num(entries[side].qty))) : 0;
+  const loadOut = async (e: Entry = entries.out) => {
+    if (!e.item || !serialItem(e.item)) return;
     try {
       const rows = await unwrap(
         api.api.serials['in-stock'].$get({
@@ -163,30 +165,33 @@ export function StockJournalScreen() {
       const taken = new Set(
         lines.flatMap((l, i) => (l.side === 'out' && i !== e.line ? (l.serials ?? []) : [])),
       );
-      setPicking(
+      setOutStock(
         rows.filter((r) => !taken.has(r.serial)).map((r) => ({ serial: r.serial, note: r.godown })),
       );
     } catch (err) {
       toast(errorText(err), 'error');
     }
   };
-  /** The destination's pieces start as the source's of the same item: a move between godowns. */
-  const inDefaults = () => {
-    const e = entries.in;
-    if (e.serials.length || !e.item) return e.serials;
-    return lines.flatMap((l) =>
-      l.side === 'out' && l.itemCode === e.item!.code ? (l.serials ?? []) : [],
-    );
-  };
-
   const onItem = async (side: StjSide, it: Item) => {
-    setE(side, {
+    const same = entries[side].item?.code === it.code;
+    const next: Entry = {
+      ...entries[side],
       item: it,
       rate: num(entries[side].rate) === 0 && it.purRate > 0 ? fa(it.purRate) : entries[side].rate,
-      serials: entries[side].item?.code === it.code ? entries[side].serials : [],
-    });
+      // The destination's pieces start as the source's of the same item: a move between
+      // godowns.
+      serials: same
+        ? entries[side].serials
+        : side === 'in'
+          ? lines.flatMap((l) =>
+              l.side === 'out' && l.itemCode === it.code ? (l.serials ?? []) : [],
+            )
+          : [],
+    };
+    setE(side, next);
     focusNav(NAV[side].godown);
     if (side === 'out') {
+      void loadOut(next);
       const r = await unwrap(
         api.api['stock-journals']['in-hand'].$get({ query: { item: it.code } }),
       );
@@ -204,10 +209,26 @@ export function StockJournalScreen() {
       toast(jm.qtyZero, 'error');
       return focusNav(NAV[side].qty);
     }
-    if (serialItem(e.item) && e.serials.length !== num(e.qty)) {
-      toast(serialMessages.count(e.item.name, num(e.qty), e.serials.length), 'error');
-      if (side === 'out') return void pickOut();
-      return setTyping(true);
+    // Serial No. (2026-12-03): a box per piece, every one filled and none twice.
+    const pieces = Math.max(0, Math.floor(num(e.qty)));
+    const boxes = Array.from({ length: pieces }, (_, k) => cleanSerial(e.serials[k] ?? ''));
+    if (serialItem(e.item)) {
+      if (!Number.isInteger(num(e.qty))) {
+        toast(serialMessages.wholeQty(e.item.name), 'error');
+        return focusNav(NAV[side].qty);
+      }
+      const blank = boxes.findIndex((x) => !x);
+      if (blank >= 0) {
+        setSerialError((x) => ({ ...x, [side]: true }));
+        toast(serialMessages.missing(e.item.name, boxes.filter((x) => !x).length, pieces), 'error');
+        return focusNav(serialNav(NAV[side].rate, blank));
+      }
+      const twice = boxes.find((x, k) => boxes.indexOf(x) !== k);
+      if (twice) {
+        setSerialError((x) => ({ ...x, [side]: true }));
+        toast(serialMessages.repeated(twice), 'error');
+        return focusNav(serialNav(NAV[side].rate, boxes.lastIndexOf(twice)));
+      }
     }
     const line: StjLine = stjLine({
       side,
@@ -218,11 +239,12 @@ export function StockJournalScreen() {
       qty: num(e.qty),
       rate: num(e.rate),
     });
-    if (serialItem(e.item)) line.serials = e.serials;
+    if (serialItem(e.item)) line.serials = boxes;
     setLines((ls) =>
       e.line !== null ? ls.map((l, i) => (i === e.line ? line : l)) : [...ls, line],
     );
     setE(side, blankEntry());
+    setSerialError((x) => ({ ...x, [side]: false }));
     if (side === 'out') setInHand(null);
     focusNav(NAV[side].item);
   };
@@ -240,14 +262,16 @@ export function StockJournalScreen() {
       serialNo: (l.serials?.length ?? 0) > 0,
       isService: false,
     };
-    setE(side, {
+    const next: Entry = {
       item: it,
       godown: l.godown ?? '',
       qty: fq(l.qty),
       rate: fa(l.rate),
       line: i,
       serials: l.serials ?? [],
-    });
+    };
+    setE(side, next);
+    if (side === 'out') void loadOut(next);
     focusNav(NAV[side].qty);
   };
 
@@ -328,7 +352,7 @@ export function StockJournalScreen() {
     return (
       <div
         key={side}
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2"
+        className="flex min-h-0 min-w-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
@@ -375,6 +399,8 @@ export function StockJournalScreen() {
                 hint="Godown (optional)"
                 onChange={(g) => {
                   setE(side, { godown: g.name });
+                  // The source's pieces are those in the godown picked.
+                  if (side === 'out') void loadOut({ ...e, godown: g.name });
                   focusNav(nav.qty);
                 }}
               />
@@ -393,38 +419,13 @@ export function StockJournalScreen() {
         </div>
         <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-end gap-2 max-sm:grid-cols-2">
           <Cell id={`sj-${side}-qty`} label="Quantity" required>
-            {serialItem(e.item) && side === 'out' ? (
-              // The source's quantity is the serial numbers ticked.
-              <button
-                type="button"
-                onClick={() => void pickOut()}
-                className="flex h-[34px] w-full cursor-pointer items-center justify-between border-[1.5px] border-foreground px-2 font-mono text-[15px]"
-              >
-                <span className="font-sans text-[13px] font-semibold">Serial No.</span>
-                {fq(e.serials.length)}
-              </button>
-            ) : (
-              <div className="flex gap-1.5">
-                <div className="min-w-0 flex-1">
-                  <NumBox
-                    id={`sj-${side}-qty`}
-                    format={fq}
-                    nav={nav.qty}
-                    value={e.qty}
-                    onChange={(qty) => setE(side, { qty })}
-                  />
-                </div>
-                {serialItem(e.item) && (
-                  <button
-                    type="button"
-                    onClick={() => setTyping(true)}
-                    className={`h-[34px] border-[1.5px] px-2 text-[13px] font-semibold ${e.serials.length === num(e.qty) ? 'border-foreground' : 'border-destructive text-destructive'}`}
-                  >
-                    S/N {e.serials.length}
-                  </button>
-                )}
-              </div>
-            )}
+            <NumBox
+              id={`sj-${side}-qty`}
+              format={fq}
+              nav={nav.qty}
+              value={e.qty}
+              onChange={(qty) => setE(side, { qty })}
+            />
           </Cell>
           <Cell id={`sj-${side}-rate`} label="Rate">
             <NumBox
@@ -437,6 +438,7 @@ export function StockJournalScreen() {
           </Cell>
           <Cell
             label={side === 'out' && inHand !== null ? `Amount · In hand ${fq(inHand)}` : 'Amount'}
+            className="max-sm:col-span-2"
           >
             <ReadOnly text={fa(num(e.qty) * num(e.rate))} right />
           </Cell>
@@ -449,6 +451,17 @@ export function StockJournalScreen() {
             {e.line === null ? 'Add' : 'Update'}
           </button>
         </div>
+        {serialItem(e.item) && (
+          <SerialBoxes
+            id={`sj-${side}-sn`}
+            nav={nav.rate}
+            count={Math.max(0, Math.floor(num(e.qty)))}
+            values={e.serials}
+            choices={side === 'out' ? outStock : undefined}
+            error={serialError[side]}
+            onChange={(serials) => setE(side, { serials })}
+          />
+        )}
         <ItemGrid
           cols={COLS}
           lines={mine.map((x) => x.l)}
@@ -479,12 +492,13 @@ export function StockJournalScreen() {
         }
       >
         <div
-          className="flex min-h-0 flex-1 flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
           onKeyDown={(e) =>
             enterToNext(e, {
               [NAV.narration]: NAV.out.item,
-              [NAV.out.rate]: NAV.out.add,
-              [NAV.in.rate]: NAV.in.add,
+              // Rate → the Serial No. boxes, if any, then Add.
+              [NAV.out.rate]: serialCount('out') ? serialNav(NAV.out.rate, 0) : NAV.out.add,
+              [NAV.in.rate]: serialCount('in') ? serialNav(NAV.in.rate, 0) : NAV.in.add,
             })
           }
         >
@@ -520,7 +534,7 @@ export function StockJournalScreen() {
               />
             </Cell>
           </div>
-          <div className="flex min-h-0 flex-1 gap-2 max-lg:flex-col">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none gap-2 max-lg:flex-col">
             {SIDES.map((s) => panel(s.side, s.title))}
           </div>
         </div>
@@ -566,30 +580,6 @@ export function StockJournalScreen() {
         </div>
       </TransactionPage>
 
-      <SerialPickDialog
-        open={!!picking}
-        itemName={entries.out.item?.name ?? ''}
-        choices={picking ?? []}
-        selected={entries.out.serials}
-        onClose={() => setPicking(null)}
-        onDone={(serials) => {
-          setE('out', { serials, qty: fq(serials.length) });
-          setPicking(null);
-          focusNav(NAV.out.rate);
-        }}
-      />
-      <SerialEntryDialog
-        open={typing}
-        itemName={entries.in.item?.name ?? ''}
-        count={Math.max(0, Math.floor(num(entries.in.qty)))}
-        values={typing ? inDefaults() : entries.in.serials}
-        onClose={() => setTyping(false)}
-        onSave={(serials) => {
-          setE('in', { serials });
-          setTyping(false);
-          focusNav(NAV.in.rate);
-        }}
-      />
       <JournalList
         open={!!list}
         rows={list ?? []}

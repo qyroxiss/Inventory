@@ -57,8 +57,33 @@ export async function saleForPrint(db: Db, bookId: string, billNo: string) {
 }
 
 export async function purchaseForPrint(db: Db, bookId: string, billNo: string) {
-  const bill = await purchaseBill(db, bookId, billNo.trim());
-  if (!bill) return null;
+  const found = await purchaseBill(db, bookId, billNo.trim());
+  if (!found) return null;
+  // A serial-numbered item's description lines are its serial numbers: they print as the
+  // sale's do, and can be left off (2026-12-03).
+  const codes = [...new Set(found.lines.map((l) => l.itemCode))];
+  const serialItems = new Set(
+    codes.length
+      ? (
+          await db
+            .select({ code: stockItems.partCode })
+            .from(stockItems)
+            .where(
+              and(
+                eq(stockItems.bookId, bookId),
+                inArray(stockItems.partCode, codes),
+                eq(stockItems.serialNo, true),
+              ),
+            )
+        ).map((r) => r.code)
+      : [],
+  );
+  const bill = {
+    ...found,
+    lines: found.lines.map((l) =>
+      serialItems.has(l.itemCode) ? { ...l, desc: undefined, serials: l.desc ?? [] } : l,
+    ),
+  };
   return {
     bill,
     company: await companyOf(db, bookId),

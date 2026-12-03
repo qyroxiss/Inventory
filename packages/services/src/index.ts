@@ -24,7 +24,13 @@ export {
   type YearInput,
 } from './years.ts';
 export { listBookIndex, type BookIndexCompany, type BookIndexYear } from './book-index.ts';
-export { bookLogin, changeBookPassword, liveBookUser, type BookSession } from './book-auth.ts';
+export {
+  bookLogin,
+  changeBookPassword,
+  liveBookUser,
+  supportBookLogin,
+  type BookSession,
+} from './book-auth.ts';
 export { getDashboard } from './dashboard.ts';
 export {
   listAllGroups,
@@ -214,12 +220,37 @@ export {
   type UserAccessInfo,
 } from './permissions.ts';
 export {
+  accountLoginIds,
+  assertCompanyRoom,
+  assertLoginRoom,
+  createPlan,
+  customerDetails,
+  deletePayment,
+  deletePlan,
   emailTaken,
+  givePlan,
+  linkLogin,
   listAccounts,
+  listOwnerLog,
+  listPayments,
+  listPlans,
+  logOwner,
+  mainAccountId,
+  ownerDashboard,
+  removeLogin,
+  renewAccount,
   requireAccount as requireOwnerAccount,
   setAccountBlocked,
   setAccountValidTill,
+  setArchived,
+  setLimits,
+  setProfile,
+  updatePlan,
+  type CustomerProfile,
   type OwnerAccount,
+  type OwnerLogRow,
+  type PaymentRow,
+  type Plan,
 } from './owner.ts';
 export {
   PL_LEDGER_NAME,

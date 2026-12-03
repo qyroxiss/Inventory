@@ -20,6 +20,7 @@ import {
 } from '@tanstack/react-router';
 import { api } from './api.ts';
 import { Toaster } from './components/Toast.tsx';
+import { AccountNotice } from './components/AccountNotice.tsx';
 import { AccountScreen } from './screens/AccountScreen.tsx';
 import { OwnerScreen } from './screens/OwnerScreen.tsx';
 import { CompanyScreen } from './screens/company/CompanyScreen.tsx';
@@ -81,6 +82,7 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
     <>
       <Outlet />
+      <AccountNotice />
       <Toaster />
     </>
   ),

@@ -34,7 +34,7 @@ import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
-import { SerialEntryDialog } from '../../components/Serials.tsx';
+import { SerialBoxes, serialNav } from '../../components/Serials.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
@@ -199,6 +199,8 @@ export function PurchaseInvoiceScreen() {
   const [lastSaved, setLastSaved] = useState('');
   const [otherOpen, setOtherOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
+  /** Add was pressed with serial boxes empty: they turn red (2026-12-03). */
+  const [serialError, setSerialError] = useState(false);
   const started = useRef(false);
 
   // First load: a fresh bill, the cursor on Supply With, and MDA's warning when there's no
@@ -293,7 +295,10 @@ export function PurchaseInvoiceScreen() {
     focusNav(NAV.qty);
   };
 
-  const clearEntry = () => setEntry(blankEntry());
+  const clearEntry = () => {
+    setEntry(blankEntry());
+    setSerialError(false);
+  };
 
   const addLine = () => {
     if (!entry.item) {
@@ -308,23 +313,29 @@ export function PurchaseInvoiceScreen() {
       toast(pm.supplierFirst, 'error');
       return focusNav(NAV.supplier);
     }
-    const serials = entry.desc.map(cleanSerial).filter(Boolean);
+    // Serial No. (2026-12-03): every box below the entry row filled, none twice, or the line
+    // isn't added and the first empty box gets the cursor.
+    const boxes = Array.from({ length: pieces }, (_, k) => cleanSerial(entry.desc[k] ?? ''));
+    const serials = boxes.filter(Boolean);
     if (serialMode) {
       if (!Number.isInteger(num(entry.qty))) {
         toast(serialMessages.wholeQty(entry.item.name), 'error');
         return focusNav(NAV.qty);
       }
-      if (serials.length !== pieces) {
-        toast(serialMessages.count(entry.item.name, pieces, serials.length), 'error');
-        return setDescOpen(true);
+      const blank = boxes.findIndex((x) => !x);
+      if (blank >= 0) {
+        setSerialError(true);
+        toast(serialMessages.missing(entry.item.name, pieces - serials.length, pieces), 'error');
+        return focusNav(serialNav(NAV.discAmt, blank));
       }
       const onOther = new Set(
         lines.flatMap((l, i) => (i === entry.line ? [] : (l.desc ?? []).map(cleanSerial))),
       );
-      const twice = serials.find((x) => onOther.has(x));
+      const twice = serials.find((x, k) => onOther.has(x) || serials.indexOf(x) !== k);
       if (twice) {
+        setSerialError(true);
         toast(serialMessages.repeated(twice), 'error');
-        return setDescOpen(true);
+        return focusNav(serialNav(NAV.discAmt, serials.indexOf(twice)));
       }
     }
     const line = purcLine({
@@ -600,10 +611,11 @@ export function PurchaseInvoiceScreen() {
     <>
       <TransactionPage title={['Purchase', 'Invoice']} chips={chips}>
         <div
-          className="flex min-h-0 flex-1 flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
           onKeyDown={(e) =>
             enterToNext(e, {
-              [NAV.discAmt]: NAV.add,
+              // Disc Amount → the Serial No. boxes, if any, then Add.
+              [NAV.discAmt]: serialMode && pieces > 0 ? serialNav(NAV.discAmt, 0) : NAV.add,
             })
           }
         >
@@ -723,7 +735,7 @@ export function PurchaseInvoiceScreen() {
           </div>
 
           {/* ── Purchased Item Detail ── */}
-          <div className="flex min-h-0 flex-1 flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
                 Purchased Item Detail
@@ -769,39 +781,39 @@ export function PurchaseInvoiceScreen() {
             {/* The box typed in comes first, and the grid below follows the same order: Name |
                 Code or Code | Name. The switch starts on Company Settings › Item Entry
                 (user's request, 2026-11-09). */}
-            <div className="grid grid-cols-[1fr_1fr_auto_auto] items-end gap-2.5 max-sm:grid-cols-[1fr_auto_auto]">
-              {byCode ? itemCodeBox(true) : itemNameBox(true)}
+            <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2.5 max-sm:grid-cols-2">
+              {/* On a phone the box typed in takes the whole row (2026-12-03). */}
+              <div className="min-w-0 max-sm:col-span-2">
+                {byCode ? itemCodeBox(true) : itemNameBox(true)}
+              </div>
               {byCode ? itemNameBox(false) : itemCodeBox(false)}
-              {/* A new stock item (Masters › Stock Item), picked here once saved. */}
-              <NewItemButton
-                onCreated={(code) =>
-                  void setup.refetch().then((r) => {
-                    const it = r.data?.items.find((x) => x.code === code);
-                    if (it) onItem(it);
-                  })
-                }
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => setDescOpen(true)}
-                className="flex h-[34px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold"
-              >
-                {serialMode ? 'Serial No.' : 'Description'}
-                {serialMode ? (
-                  <span
-                    className={`px-1.5 text-xs ${descCount === pieces ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white'}`}
+              <div className="flex gap-2.5 max-sm:contents">
+                {/* A new stock item (Masters › Stock Item), picked here once saved. */}
+                <NewItemButton
+                  onCreated={(code) =>
+                    void setup.refetch().then((r) => {
+                      const it = r.data?.items.find((x) => x.code === code);
+                      if (it) onItem(it);
+                    })
+                  }
+                />
+                {/* A serial-numbered item has its Serial No. boxes below instead (2026-12-03). */}
+                {!serialMode && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => setDescOpen(true)}
+                    className="flex h-[34px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold max-sm:col-span-2"
                   >
-                    {descCount}/{pieces}
-                  </span>
-                ) : (
-                  descCount > 0 && (
-                    <span className="bg-primary px-1.5 text-xs text-primary-foreground">
-                      {descCount}
-                    </span>
-                  )
+                    Description
+                    {descCount > 0 && (
+                      <span className="bg-primary px-1.5 text-xs text-primary-foreground">
+                        {descCount}
+                      </span>
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_auto] items-end gap-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
@@ -866,6 +878,18 @@ export function PurchaseInvoiceScreen() {
                 </button>
               </div>
             </div>
+
+            {/* Serial No. (2026-12-03): one box per piece as soon as the quantity is typed. */}
+            {serialMode && (
+              <SerialBoxes
+                id="pi-sn"
+                nav={NAV.discAmt}
+                count={pieces}
+                values={entry.desc}
+                error={serialError}
+                onChange={(desc) => setE({ desc })}
+              />
+            )}
 
             <ItemGrid
               cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState)}
@@ -959,18 +983,6 @@ export function PurchaseInvoiceScreen() {
           void loadBill(r.billNo).catch((err: unknown) => toast(errorText(err), 'error'))
         }
         onClose={() => setList(null)}
-      />
-      <SerialEntryDialog
-        open={descOpen && serialMode}
-        itemName={entry.item?.name ?? ''}
-        count={pieces}
-        values={entry.desc.filter((d) => d.trim())}
-        onClose={() => setDescOpen(false)}
-        onSave={(desc) => {
-          setE({ desc });
-          setDescOpen(false);
-          focusNav(NAV.qty);
-        }}
       />
       <Dialog
         open={descOpen && !serialMode}

@@ -13,8 +13,14 @@ A real browser goes through the whole app on a **fresh** database:
    - A sale that ticks one serial number.
    - A tyre claim that gives a tyre from stock and receives the company's tyre.
    - Claim Register, Serial No. Status, and the Company Settings tab.
+8. Super Admin (`owner-steps.mjs`):
+   - A customer account on a plan, then its renewal with a payment.
+   - A higher login limit and an extra login.
+   - Login as customer and Exit.
+   - The Plans, Payments and Dashboard tabs, and Activity.
+   - Two-step login turned on, then signing in with the code.
 
-The steps are in `steps.mjs` and `tyre-steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
+The steps are in `steps.mjs`, `tyre-steps.mjs` and `owner-steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
 
 ## Run it
 

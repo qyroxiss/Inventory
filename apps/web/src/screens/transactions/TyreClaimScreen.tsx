@@ -15,7 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
-import { SerialPickDialog, type SerialChoice } from '../../components/Serials.tsx';
+import { SerialPickBox, type SerialChoice } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { fa } from '../../format.ts';
 import { DateBox, defaultVoucherDate, errorText } from '../vouchers/shared.tsx';
@@ -162,7 +162,8 @@ export function TyreClaimScreen() {
   const [saving, setSaving] = useState(false);
   const [list, setList] = useState<ClaimRow[] | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [picking, setPicking] = useState<SerialChoice[] | null>(null);
+  // The tyre given's serial numbers in stock, offered in its Serial No. box (2026-12-03).
+  const [stock, setStock] = useState<SerialChoice[]>([]);
   const [receiving, setReceiving] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const started = useRef(false);
@@ -192,15 +193,15 @@ export function TyreClaimScreen() {
     setSaleBillNo('');
   };
 
-  const pickSerial = async (item: Item | null = f.item, location = f.location) => {
-    if (!item) return toast('Choose the tyre given first.', 'error');
+  const loadSerials = async (item: Item | null = f.item, location = f.location) => {
+    if (!item) return;
     try {
       const rows = await unwrap(
         api.api.serials['in-stock'].$get({
           query: { item: item.code, ...(location.trim() ? { godown: location.trim() } : {}) },
         }),
       );
-      setPicking(rows.map((r) => ({ serial: r.serial, note: r.godown })));
+      setStock(rows.map((r) => ({ serial: r.serial, note: r.godown })));
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -554,19 +555,22 @@ export function TyreClaimScreen() {
                     hint="Type to search the tyre"
                     onChange={(item) => {
                       set({ item, serial: '' });
-                      if (serialOn && item.serialNo) void pickSerial(item);
+                      if (serialOn && item.serialNo) {
+                        void loadSerials(item);
+                        requestAnimationFrame(() => document.getElementById('tc-sn')?.focus());
+                      }
                     }}
                   />
                 </Cell>
                 <Cell label="Serial No.">
                   {serialOn && f.item?.serialNo ? (
-                    <button
-                      type="button"
-                      onClick={() => void pickSerial()}
-                      className={`flex h-[34px] items-center justify-between border-[1.5px] px-2 font-mono text-[14px] ${f.serial ? 'border-foreground' : 'border-destructive text-destructive'}`}
-                    >
-                      {f.serial || 'Pick…'}
-                    </button>
+                    <SerialPickBox
+                      id="tc-sn"
+                      value={f.serial}
+                      choices={stock}
+                      error={!f.serial}
+                      onPick={(serial) => set({ serial })}
+                    />
                   ) : (
                     <ReadOnly text="—" />
                   )}
@@ -576,7 +580,10 @@ export function TyreClaimScreen() {
                     <select
                       id="tc-location"
                       value={f.location}
-                      onChange={(e) => set({ location: e.target.value, serial: '' })}
+                      onChange={(e) => {
+                        set({ location: e.target.value, serial: '' });
+                        void loadSerials(f.item, e.target.value);
+                      }}
                       className={boxClass()}
                     >
                       <option value="">—</option>
@@ -718,18 +725,6 @@ export function TyreClaimScreen() {
         </div>
       </TransactionPage>
 
-      <SerialPickDialog
-        open={!!picking}
-        itemName={f.item?.name ?? ''}
-        choices={picking ?? []}
-        selected={f.serial ? [f.serial] : []}
-        max={1}
-        onClose={() => setPicking(null)}
-        onDone={(list) => {
-          set({ serial: list[0] ?? '' });
-          setPicking(null);
-        }}
-      />
       <ReceiveDialog
         open={receiving}
         claimNo={f.claimNo}

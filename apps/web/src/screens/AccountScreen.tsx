@@ -17,6 +17,7 @@ import {
   createErrors,
   signIn,
   signInErrors,
+  verifyTwoFactor,
   type Errors,
 } from '../lib/account.ts';
 
@@ -53,6 +54,10 @@ export function AccountScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [formErr, setFormErr] = useState('');
   const passRef = useRef<HTMLInputElement>(null);
+  // Two-step login (2026-12-02): after the password, the authenticator code.
+  const [codeStep, setCodeStep] = useState(false);
+  const [code, setCode] = useState('');
+  const [useBackup, setUseBackup] = useState(false);
   // Owner Panel (2026-11-13): public sign-up is closed. Create Account shows only until the
   // software owner has made their own account; everyone else gets theirs from the owner.
   const setup = useQuery({
@@ -88,10 +93,16 @@ export function AccountScreen() {
     setFormErr('');
   };
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void | { twoFactor: boolean }>) {
     setBusy(true);
     try {
-      await action();
+      const r = await action();
+      if (r && r.twoFactor) {
+        setCodeStep(true);
+        setCode('');
+        setBusy(false);
+        return;
+      }
       // A different account may have signed in: drop anything cached for the previous one.
       queryClient.clear();
       await navigate({ to: '/' });
@@ -183,7 +194,70 @@ export function AccountScreen() {
               </div>
             )}
 
-            {mode === 'signin' || !canCreate ? (
+            {codeStep ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!code.trim()) return setFormErr(accountMessages.required);
+                  void run(() => verifyTwoFactor(code, useBackup, remember));
+                }}
+                noValidate
+                className="flex flex-col gap-6 max-sm:gap-4"
+              >
+                <div className="flex flex-col gap-2">
+                  <Heading
+                    lead="Two-Step"
+                    tail="Login"
+                    className="text-[42px] max-sm:text-[32px]"
+                  />
+                  <p className="m-0 text-[15px] text-muted-foreground max-sm:text-sm">
+                    {useBackup
+                      ? 'Enter one of your backup codes.'
+                      : 'Enter the 6-digit code from your authenticator app.'}
+                  </p>
+                </div>
+                <LabeledField
+                  id="acc-code"
+                  label={useBackup ? 'Backup Code' : 'Code'}
+                  autoComplete="one-time-code"
+                  inputMode={useBackup ? 'text' : 'numeric'}
+                  autoFocus
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setFormErr('');
+                  }}
+                />
+                {alert}
+                <PrimaryButton type="submit" disabled={busy} className="max-sm:h-12">
+                  {busy ? 'Checking…' : 'Continue'}
+                </PrimaryButton>
+                <div className="flex justify-between gap-3 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseBackup((b) => !b);
+                      setCode('');
+                      setFormErr('');
+                    }}
+                    className="cursor-pointer underline"
+                  >
+                    {useBackup ? 'Use the app code' : 'Use a backup code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCodeStep(false);
+                      setPass('');
+                      setFormErr('');
+                    }}
+                    className="cursor-pointer underline"
+                  >
+                    Back
+                  </button>
+                </div>
+              </form>
+            ) : mode === 'signin' || !canCreate ? (
               <form onSubmit={submitSignIn} noValidate className="flex flex-col gap-6 max-sm:gap-4">
                 <div className="flex flex-col gap-2">
                   <Heading lead="Sign" tail="In" className="text-[42px] max-sm:text-[32px]" />
@@ -249,7 +323,11 @@ export function AccountScreen() {
                 </PrimaryButton>
               </form>
             ) : (
-              <form onSubmit={submitCreate} noValidate className="flex flex-col gap-[22px] max-sm:gap-4">
+              <form
+                onSubmit={submitCreate}
+                noValidate
+                className="flex flex-col gap-[22px] max-sm:gap-4"
+              >
                 <Heading lead="Create" tail="Account" className="text-[42px] max-sm:text-[32px]" />
                 <LabeledField
                   id="new-name"

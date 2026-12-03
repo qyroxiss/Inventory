@@ -44,7 +44,7 @@ import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
-import { SerialPickDialog, type SerialChoice } from '../../components/Serials.tsx';
+import { SerialBoxes, serialNav, type SerialChoice } from '../../components/Serials.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
@@ -189,8 +189,10 @@ export function SalesInvoiceScreen() {
   /** The bill last saved here, offered first by Sale Print. */
   const [lastSaved, setLastSaved] = useState('');
   const started = useRef(false);
-  // Serial No. pick list (2026-12-02): the item's serial numbers in stock.
-  const [picking, setPicking] = useState<SerialChoice[] | null>(null);
+  // Serial No. (2026-12-03): the item's serial numbers in stock, offered in each box below the
+  // entry row; the boxes turn red when Add finds one empty.
+  const [stock, setStock] = useState<SerialChoice[]>([]);
+  const [serialError, setSerialError] = useState(false);
 
   const firstType = () => data?.saleTypes[0] ?? null;
   const blankHeader = (billNo: string): Header => ({
@@ -250,9 +252,10 @@ export function SalesInvoiceScreen() {
     entry.discBy === 'pct' ? entry.discPct : gross > 0 ? f2((disA / gross) * 100) : '0.00';
   const shownAmt = entry.discBy === 'amt' ? entry.discAmt : fa(Math.round(gross * disP) / 100);
   const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
-  /** Opens the pick list: the item's serial numbers in stock in the bill's godown, less those
-   *  already on the bill's other lines. */
-  const pickSerials = async (it: Item | null = entry.item) => {
+  const pieces = Math.max(0, Math.floor(num(entry.qty)));
+  /** The item's serial numbers in stock in the bill's godown, less those already on the bill's
+   *  other lines: what the Serial No. boxes offer. Sold ones never come back here. */
+  const loadSerials = async (it: Item | null = entry.item, line = entry.line) => {
     if (!it) return;
     try {
       const rows = await unwrap(
@@ -260,8 +263,8 @@ export function SalesInvoiceScreen() {
           query: { item: it.code, ...(h.location.trim() ? { godown: h.location.trim() } : {}) },
         }),
       );
-      const taken = new Set(lines.flatMap((l, i) => (i === entry.line ? [] : (l.serials ?? []))));
-      setPicking(
+      const taken = new Set(lines.flatMap((l, i) => (i === line ? [] : (l.serials ?? []))));
+      setStock(
         rows
           .filter((r) => !taken.has(r.serial))
           .map((r) => ({
@@ -337,9 +340,9 @@ export function SalesInvoiceScreen() {
       rate: it.saleRate > 0 && num(x.rate) === 0 ? fa(it.saleRate) : x.rate,
       serials: x.item?.code === it.code ? x.serials : [],
     }));
-    // A serial-numbered item opens its pick list at once.
-    if (data.serialBilling && it.serialNo && !it.isService) void pickSerials(it);
-    else focusNav(NAV.qty);
+    // A serial-numbered item fetches its serial numbers in stock for the boxes.
+    if (data.serialBilling && it.serialNo && !it.isService) void loadSerials(it, entry.line);
+    focusNav(NAV.qty);
   };
 
   const addLine = () => {
@@ -351,9 +354,22 @@ export function SalesInvoiceScreen() {
       toast(sm.qtyZero, 'error');
       return focusNav(NAV.qty);
     }
-    if (serialMode && entry.serials.length !== num(entry.qty)) {
-      toast(serialMessages.count(entry.item.name, num(entry.qty), entry.serials.length), 'error');
-      return void pickSerials();
+    // Serial No. (2026-12-03): one picked per piece, or the line isn't added.
+    const boxes = Array.from({ length: pieces }, (_, k) => entry.serials[k] ?? '');
+    if (serialMode) {
+      if (!Number.isInteger(num(entry.qty))) {
+        toast(serialMessages.wholeQty(entry.item.name), 'error');
+        return focusNav(NAV.qty);
+      }
+      const blank = boxes.findIndex((x) => !x);
+      if (blank >= 0) {
+        setSerialError(true);
+        toast(
+          serialMessages.missing(entry.item.name, boxes.filter((x) => !x).length, pieces),
+          'error',
+        );
+        return focusNav(serialNav(NAV.discAmt, blank));
+      }
     }
     const line: SaleLine = saleLine({
       itemCode: entry.item.code,
@@ -368,11 +384,12 @@ export function SalesInvoiceScreen() {
       gstRate: entry.item.gstRate,
       interState: h.interState,
     });
-    if (serialMode) line.serials = entry.serials;
+    if (serialMode) line.serials = boxes;
     setLines((ls) =>
       entry.line !== null ? ls.map((l, i) => (i === entry.line ? line : l)) : [...ls, line],
     );
     setEntry(blankEntry());
+    setSerialError(false);
     focusNav(NAV.item);
   };
 
@@ -399,6 +416,8 @@ export function SalesInvoiceScreen() {
       line: i,
       serials: l.serials ?? [],
     });
+    setSerialError(false);
+    if (data.serialBilling && it.serialNo && !it.isService) void loadSerials(it, i);
     focusNav(NAV.qty);
   };
 
@@ -626,10 +645,11 @@ export function SalesInvoiceScreen() {
     <>
       <TransactionPage title={['Sales', 'Invoice']} chips={chips}>
         <div
-          className="flex min-h-0 flex-1 flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
           onKeyDown={(e) =>
             enterToNext(e, {
-              [NAV.discAmt]: NAV.add,
+              // Discount Amount → the Serial No. boxes, if any, then Add.
+              [NAV.discAmt]: serialMode && pieces > 0 ? serialNav(NAV.discAmt, 0) : NAV.add,
               [NAV.billDiscAmt]: NAV.save,
             })
           }
@@ -670,7 +690,7 @@ export function SalesInvoiceScreen() {
                 }}
               />
             </Cell>
-            <Cell id="si-location" label="Location">
+            <Cell id="si-location" label="Location" className="max-md:col-span-2">
               {data.godowns.length ? (
                 <Lookup<{ code: string; name: string }>
                   id="si-location"
@@ -770,7 +790,8 @@ export function SalesInvoiceScreen() {
                 type="button"
                 data-nav={NAV.other}
                 onClick={openOther}
-                className="flex h-[34px] cursor-pointer items-center justify-center gap-1.5 self-end whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold max-md:col-span-2"
+                // On a phone it sits beside GST, or takes the row when GST already has a partner.
+                className={`flex h-[34px] cursor-pointer items-center justify-center gap-1.5 self-end whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold ${h.isCash ? '' : 'max-md:col-span-2'}`}
               >
                 Other Details…
                 {otherCount > 0 && (
@@ -783,7 +804,7 @@ export function SalesInvoiceScreen() {
           </div>
 
           {/* ── Items Detail ── */}
-          <div className="flex min-h-0 flex-1 flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
                 Items Detail
@@ -804,14 +825,17 @@ export function SalesInvoiceScreen() {
             </div>
 
             <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
-              <div className="col-span-6 grid grid-cols-[1fr_1fr_auto] items-end gap-2.5 max-lg:col-span-3 max-sm:col-span-2 max-sm:grid-cols-[1fr_auto]">
+              <div className="col-span-6 grid grid-cols-[1fr_1fr_auto] items-end gap-2.5 max-lg:col-span-3 max-sm:col-span-2 max-sm:grid-cols-2">
                 {/* The box typed in comes first and the grid follows the same order (Name |
                     Code or Code | Name); the switch starts on Company Settings › Item Entry
                     (user's request, 2026-11-09). */}
-                {byCode ? itemBox('code', true) : itemBox('name', true)}
+                {/* On a phone the box typed in takes the whole row (2026-12-03). */}
+                <div className="min-w-0 max-sm:col-span-2">
+                  {byCode ? itemBox('code', true) : itemBox('name', true)}
+                </div>
                 {byCode ? itemBox('name', false) : itemBox('code', false)}
                 {/* A new stock item (Masters › Stock Item), picked here once saved. */}
-                <div className="flex gap-1.5">
+                <div className="flex gap-1.5 max-sm:[&>*]:flex-1">
                   <NewItemButton
                     onCreated={(code) =>
                       void setup.refetch().then((r) => {
@@ -820,33 +844,16 @@ export function SalesInvoiceScreen() {
                       })
                     }
                   />
-                  {serialMode && (
-                    <button
-                      type="button"
-                      onClick={() => void pickSerials()}
-                      className="flex h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap border-[1.5px] border-foreground px-3 text-[15px] font-semibold"
-                    >
-                      Serial No.
-                      <span className="bg-primary px-1.5 text-xs text-primary-foreground">
-                        {entry.serials.length}
-                      </span>
-                    </button>
-                  )}
                 </div>
               </div>
               <Cell id="si-qty" label="Required Qty" required>
-                {serialMode ? (
-                  // The quantity is the serial numbers ticked.
-                  <ReadOnly text={fq(entry.serials.length)} right />
-                ) : (
-                  <NumBox
-                    id="si-qty"
-                    format={fq}
-                    nav={NAV.qty}
-                    value={entry.qty}
-                    onChange={(qty) => setE({ qty })}
-                  />
-                )}
+                <NumBox
+                  id="si-qty"
+                  format={fq}
+                  nav={NAV.qty}
+                  value={entry.qty}
+                  onChange={(qty) => setE({ qty })}
+                />
               </Cell>
               <Cell id="si-rate" label="Rate">
                 <NumBox
@@ -875,7 +882,7 @@ export function SalesInvoiceScreen() {
                   onChange={(discAmt) => setE({ discAmt, discBy: 'amt' })}
                 />
               </Cell>
-              <Cell label="Amount">
+              <Cell label="Amount" className="max-sm:col-span-2">
                 <ReadOnly text={fa(entryLine?.lineTotal ?? 0)} right />
               </Cell>
               <div className="flex gap-2 max-lg:col-span-1 max-sm:col-span-2">
@@ -897,6 +904,20 @@ export function SalesInvoiceScreen() {
                 </button>
               </div>
             </div>
+
+            {/* Serial No. (2026-12-03): one box per piece as soon as the quantity is typed, each
+                opening the serial numbers in stock. */}
+            {serialMode && (
+              <SerialBoxes
+                id="si-sn"
+                nav={NAV.discAmt}
+                count={pieces}
+                values={entry.serials}
+                choices={stock}
+                error={serialError}
+                onChange={(serials) => setE({ serials })}
+              />
+            )}
 
             <ItemGrid
               cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState)}
@@ -1026,18 +1047,6 @@ export function SalesInvoiceScreen() {
         </div>
       </TransactionPage>
 
-      <SerialPickDialog
-        open={!!picking}
-        itemName={entry.item?.name ?? ''}
-        choices={picking ?? []}
-        selected={entry.serials}
-        onClose={() => setPicking(null)}
-        onDone={(serials) => {
-          setE({ serials, qty: fq(serials.length) });
-          setPicking(null);
-          focusNav(NAV.rate);
-        }}
-      />
       <PrintInvoice
         kind="sale"
         open={printOpen}
