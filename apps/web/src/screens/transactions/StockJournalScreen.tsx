@@ -18,7 +18,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
-import { fa, fq } from '../../format.ts';
+import { fa, faIN, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { NewItemButton } from '../../components/NewLedger.tsx';
@@ -401,7 +401,7 @@ export function StockJournalScreen() {
     return (
       <div
         key={side}
-        className="flex min-h-0 min-w-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2"
+        className="flex min-h-0 min-w-0 flex-1 max-lg:flex-none flex-col gap-2 bg-accent/40 px-4 py-2.5 max-md:px-3"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
@@ -414,7 +414,7 @@ export function StockJournalScreen() {
             </span>
           )}
         </div>
-        <div className="grid grid-cols-[3fr_2fr] gap-2 max-sm:grid-cols-1">
+        <div className="grid grid-cols-[3fr_2fr] gap-3.5 max-sm:grid-cols-1">
           <Cell id={`sj-${side}-item`} label="Item Name" required>
             <div className="flex gap-1.5">
               <div className="min-w-0 flex-1">
@@ -466,7 +466,7 @@ export function StockJournalScreen() {
             )}
           </Cell>
         </div>
-        <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-end gap-2 max-sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-end gap-x-3.5 gap-y-2 max-sm:grid-cols-2">
           <Cell id={`sj-${side}-qty`} label="Quantity" required>
             <NumBox
               id={`sj-${side}-qty`}
@@ -517,14 +517,14 @@ export function StockJournalScreen() {
           lines={mine.map((x) => x.l)}
           empty={jm.noLines}
           selected={mine.findIndex((x) => x.i === e.line)}
-          minWidth={520}
+          minWidth={514}
           onEdit={(k) => edit(side, mine[k]!.i)}
           onRemove={(k) => remove(mine[k]!.i)}
         />
-        <div className="flex flex-wrap items-center gap-x-5 border border-border bg-card px-3 py-1">
+        <div className="flex flex-wrap items-center gap-x-6 border-t border-border pt-2.5">
           <Total label="Qty" value={fq(side === 'out' ? totals.outQty : totals.inQty)} />
           <span className="flex-1" />
-          <Total label="Value" value={fa(side === 'out' ? totals.outValue : totals.inValue)} />
+          <Total label="Value" value={faIN(side === 'out' ? totals.outValue : totals.inValue)} />
         </div>
       </div>
     );
@@ -542,7 +542,7 @@ export function StockJournalScreen() {
         }
       >
         <div
-          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2.5"
           onKeyDown={(e) =>
             enterToNext(e, {
               [NAV.narration]: NAV.out.item,
@@ -552,7 +552,8 @@ export function StockJournalScreen() {
             })
           }
         >
-          <div className="grid grid-cols-[1fr_1fr_3fr] gap-x-2.5 gap-y-1.5 border border-border bg-card px-3 py-2 max-md:grid-cols-2">
+          {/* No box round the header: space and the rule below group it (2026-12-05). */}
+          <div className="grid grid-cols-[1fr_1fr_3fr] gap-x-3.5 gap-y-2 max-md:grid-cols-2">
             <Cell label="Voucher No" required>
               <ReadOnly text={vchrNo} strong />
             </Cell>
@@ -584,7 +585,7 @@ export function StockJournalScreen() {
               />
             </Cell>
           </div>
-          <div className="flex min-h-0 flex-1 max-lg:flex-none gap-2 max-lg:flex-col">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none gap-3 max-lg:flex-col">
             {SIDES.map((s) => panel(s.side, s.title))}
           </div>
         </div>
@@ -606,14 +607,17 @@ export function StockJournalScreen() {
           <button type="button" onClick={() => void fresh()} className={BAR_BTN}>
             New
           </button>
-          <button
-            type="button"
-            disabled={!editId || !canEdit}
-            onClick={() => setConfirm(true)}
-            className={`${BAR_BTN} border-destructive text-destructive`}
-          >
-            Cancel Vchr
-          </button>
+          {/* Only on a saved voucher brought back; there's nothing to cancel on a new one. */}
+          {editId && (
+            <button
+              type="button"
+              disabled={!canEdit}
+              onClick={() => setConfirm(true)}
+              className={`${BAR_BTN} border-destructive text-destructive`}
+            >
+              Cancel Vchr
+            </button>
+          )}
           <span className="flex-1 max-sm:hidden" />
           <button
             type="button"
@@ -653,13 +657,14 @@ export function StockJournalScreen() {
 const COLS: GridCol<StjLine>[] = [
   {
     label: 'Item',
-    w: 'minmax(140px,1fr)',
+    // Sized so both panels fit side by side on a laptop without scrolling sideways.
+    w: 'minmax(100px,1fr)',
     cell: (l) => [l.itemName, (l.serials ?? []).join(', ')].filter(Boolean).join('  ·  '),
   },
-  { label: 'Godown', w: '110px', cell: (l) => l.godown ?? '' },
-  { label: 'Qty.', w: '70px', num: true, cell: (l) => fq(l.qty) },
-  { label: 'Rate', w: '76px', num: true, cell: (l) => fa(l.rate) },
-  { label: 'Amount', w: '90px', num: true, cell: (l) => fa(l.amount) },
+  { label: 'Godown', w: '88px', cell: (l) => l.godown ?? '' },
+  { label: 'Qty.', w: '76px', num: true, cell: (l) => fq(l.qty) },
+  { label: 'Rate', w: '86px', num: true, cell: (l) => faIN(l.rate) },
+  { label: 'Amount', w: '100px', num: true, cell: (l) => faIN(l.amount) },
 ];
 
 function JournalList({

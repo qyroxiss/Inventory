@@ -94,8 +94,10 @@ export function Cell({
   children: ReactNode;
 }) {
   return (
-    <div className={`flex min-w-0 flex-col gap-0.5 ${className ?? ''}`}>
-      <label htmlFor={id} className="truncate text-[13px] font-semibold text-muted-foreground">
+    <div className={`flex min-w-0 flex-col gap-1 ${className ?? ''}`}>
+      {/* 14px: with the app's 0.85 zoom that is 12px on screen, the smallest a label should be
+          (2026-12-05, "the bill pages look congested"). */}
+      <label htmlFor={id} className="truncate text-[14px] font-medium text-muted-foreground">
         {label}
         {required && <span className="text-destructive"> *</span>}
       </label>
@@ -387,12 +389,48 @@ export const dmy = (iso: string) => {
 export const BAR_BTN =
   'flex h-11 cursor-pointer items-center justify-center border-[1.5px] border-foreground px-4 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-40';
 
-/** One figure on a totals line ("Sub Total 1049.99"). */
+/** One figure on a totals line ("Sub Total 1,049.99"). */
 export const Total = ({ label, value }: { label: string; value: string }) => (
-  <span className="flex items-baseline gap-1.5">
-    <span className="text-xs text-muted-foreground">{label}</span>
-    <span className="font-mono text-sm font-bold">{value}</span>
+  <span className="flex items-baseline gap-2">
+    <span className="text-[13px] text-muted-foreground">{label}</span>
+    <span className="font-mono text-[15px] font-semibold">{value}</span>
   </span>
+);
+
+/** The bill's one big figure (Net Amount / Grand Total Rs.), set apart on the right of the
+ *  totals so it's found at a glance (2026-12-05). */
+export const GrandTotal = ({
+  label,
+  value,
+  alert,
+  inline,
+}: {
+  label: string;
+  value: string;
+  /** MDA shows "Grand Total Rs." in red. */
+  alert?: boolean;
+  /** Label beside the figure, for a one-line totals band. */
+  inline?: boolean;
+}) => (
+  <div
+    className={`flex flex-none justify-center border-l border-border pl-6 ${inline ? 'flex-row items-center gap-3' : 'flex-col items-end gap-0.5'} max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:border-l-0 max-sm:border-t max-sm:pl-0 max-sm:pt-2`}
+  >
+    <span
+      className={`text-[13px] font-semibold ${alert ? 'text-destructive' : 'text-muted-foreground'}`}
+    >
+      {label}
+    </span>
+    <span className="font-mono text-[26px] font-bold leading-none tracking-tight">{value}</span>
+  </div>
+);
+
+/** The totals band under the grid: the smaller figures (and any boxes) on the left, the
+ *  big one on the right. A rule above it instead of another box (2026-12-05). */
+export const TotalsBar = ({ children, grand }: { children: ReactNode; grand: ReactNode }) => (
+  <div className="flex items-stretch gap-6 border-t border-border pt-2.5 max-sm:flex-col max-sm:gap-2">
+    <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">{children}</div>
+    {grand}
+  </div>
 );
 
 export type GridCol<T> = {
@@ -429,14 +467,14 @@ export function ItemGrid<T>({
 }) {
   const tracks = { gridTemplateColumns: [...cols.map((c) => c.w), '64px'].join(' ') };
   return (
-    <div className="flex min-h-[56px] flex-1 flex-col overflow-auto border border-border bg-card max-lg:min-h-[180px] max-lg:flex-none">
+    <div className="flex min-h-[56px] flex-1 flex-col overflow-auto border border-border/70 bg-card max-lg:min-h-[180px] max-lg:flex-none">
       <div style={{ minWidth }}>
         <div
           style={tracks}
-          className="sticky top-0 grid border-b border-border bg-muted text-xs font-bold text-muted-foreground"
+          className="sticky top-0 grid border-b border-border bg-muted text-[13px] font-medium text-muted-foreground"
         >
           {cols.map((c, i) => (
-            <span key={i} className={`px-1.5 py-1.5 ${c.num ? 'text-right' : ''}`}>
+            <span key={i} className={`truncate px-2 py-[7px] ${c.num ? 'text-right' : ''}`}>
               {c.label}
             </span>
           ))}
@@ -447,12 +485,12 @@ export function ItemGrid<T>({
             key={i}
             style={tracks}
             onClick={() => onEdit(i)}
-            className={`grid cursor-pointer items-center border-b border-border/60 text-[13px] hover:bg-accent ${selected === i ? 'bg-accent' : ''}`}
+            className={`grid cursor-pointer items-center border-b border-border/50 text-[14px] even:bg-muted/30 hover:bg-accent ${selected === i ? 'bg-accent!' : ''}`}
           >
             {cols.map((c, k) => (
               <span
                 key={k}
-                className={`truncate px-1.5 py-1.5 ${c.num ? 'text-right font-mono' : ''}`}
+                className={`truncate px-2 py-[7px] ${c.num ? 'text-right font-mono' : ''}`}
               >
                 {c.cell(l, i)}
               </span>

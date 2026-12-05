@@ -41,7 +41,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
-import { fa, fq } from '../../format.ts';
+import { fa, faIN, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { SerialBoxes, serialNav, type SerialChoice } from '../../components/Serials.tsx';
@@ -60,6 +60,8 @@ import {
   NumBox,
   ReadOnly,
   Total,
+  TotalsBar,
+  GrandTotal,
   TransactionPage,
   boxClass,
   dmy,
@@ -690,7 +692,7 @@ export function SalesInvoiceScreen() {
     <>
       <TransactionPage title={['Sales', 'Invoice']} chips={chips}>
         <div
-          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2.5"
           onKeyDown={(e) =>
             enterToNext(e, {
               // Discount Amount → the Serial No. boxes, if any, then Add.
@@ -700,7 +702,8 @@ export function SalesInvoiceScreen() {
           }
         >
           {/* ── Header ── */}
-          <div className="grid grid-cols-[3fr_auto_2fr_2fr_2fr] gap-x-2.5 gap-y-1.5 border border-border bg-card px-3 py-2 max-lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-md:grid-cols-2">
+          {/* No box round the header: space and the rule below group it (2026-12-05). */}
+          <div className="grid grid-cols-[3fr_auto_2fr_2fr_2fr] gap-x-3.5 gap-y-2 max-lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-md:grid-cols-2">
             <Cell id="si-saleType" label="Sale Type" required>
               <Lookup<SaleType>
                 id="si-saleType"
@@ -849,7 +852,7 @@ export function SalesInvoiceScreen() {
           </div>
 
           {/* ── Items Detail ── */}
-          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2 bg-accent/40 px-4 py-2.5 max-md:px-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
                 Items Detail
@@ -869,8 +872,8 @@ export function SalesInvoiceScreen() {
               )}
             </div>
 
-            <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
-              <div className="col-span-6 grid grid-cols-[1fr_1fr_auto] items-end gap-2.5 max-lg:col-span-3 max-sm:col-span-2 max-sm:grid-cols-2">
+            <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-x-3.5 gap-y-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
+              <div className="col-span-6 grid grid-cols-[1fr_1fr_auto] items-end gap-3.5 max-lg:col-span-3 max-sm:col-span-2 max-sm:grid-cols-2">
                 {/* The box typed in comes first and the grid follows the same order (Name |
                     Code or Code | Name); the switch starts on Company Settings › Item Entry
                     (user's request, 2026-11-09). */}
@@ -935,18 +938,21 @@ export function SalesInvoiceScreen() {
                   type="button"
                   data-nav={NAV.add}
                   onClick={() => void addLine()}
-                  className="flex h-[34px] flex-1 cursor-pointer items-center justify-center bg-primary px-4 text-[15px] font-semibold text-primary-foreground"
+                  className="flex h-[34px] min-w-[96px] flex-1 cursor-pointer items-center justify-center bg-primary px-4 text-[15px] font-semibold text-primary-foreground"
                 >
                   {entry.line === null ? 'Add' : 'Update'}
                 </button>
-                <button
-                  type="button"
-                  disabled={entry.line === null}
-                  onClick={() => entry.line !== null && removeLine(entry.line)}
-                  className="flex h-[34px] flex-1 cursor-pointer items-center justify-center border-[1.5px] border-destructive px-4 text-[15px] font-semibold text-destructive disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Remove
-                </button>
+                {/* Only while a line is open for editing; a greyed-out button the rest of the
+                    time was clutter (2026-12-05). */}
+                {entry.line !== null && (
+                  <button
+                    type="button"
+                    onClick={() => entry.line !== null && removeLine(entry.line)}
+                    className="flex h-[34px] flex-1 cursor-pointer items-center justify-center border-[1.5px] border-destructive px-4 text-[15px] font-semibold text-destructive"
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
             </div>
 
@@ -970,44 +976,44 @@ export function SalesInvoiceScreen() {
               lines={lines}
               empty={sm.noLines}
               selected={entry.line}
-              minWidth={1080}
+              minWidth={1120}
               onEdit={editLine}
               onRemove={removeLine}
             />
 
             {/* Totals */}
-            <div className="flex flex-col gap-1 border border-border bg-card px-3 py-1.5">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <TotalsBar
+              grand={<GrandTotal label="Grand Total Rs." value={faIN(totals.net)} alert />}
+            >
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                 <Total label="Qty" value={fq(totals.qty)} />
-                <Total label="Sub Total" value={fa(totals.subTotal)} />
+                <Total label="Sub Total" value={faIN(totals.subTotal)} />
                 {/* The bill discount comes off before tax (2026-11-14). */}
-                {totals.billDisc > 0 && <Total label="Less Discount" value={fa(totals.billDisc)} />}
+                {totals.billDisc > 0 && (
+                  <Total label="Less Discount" value={faIN(totals.billDisc)} />
+                )}
                 {h.interState ? (
-                  <Total label="IGST" value={fa(totals.igst)} />
+                  <Total label="IGST" value={faIN(totals.igst)} />
                 ) : (
                   <>
-                    <Total label="CGST" value={fa(totals.cgst)} />
-                    <Total label="SGST" value={fa(totals.sgst)} />
+                    <Total label="CGST" value={faIN(totals.cgst)} />
+                    <Total label="SGST" value={faIN(totals.sgst)} />
                   </>
                 )}
                 {totals.itemDisc > 0 && (
-                  <Total label="Discount On Items" value={fa(totals.itemDisc)} />
+                  <Total label="Discount On Items" value={faIN(totals.itemDisc)} />
                 )}
-                <span className="flex-1" />
                 <Total
                   label="Total"
-                  value={fa(
+                  value={faIN(
                     round2(
                       totals.subTotal - totals.billDisc + totals.cgst + totals.sgst + totals.igst,
                     ),
                   )}
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                <label
-                  htmlFor="si-billDiscPct"
-                  className="text-[13px] font-semibold text-muted-foreground"
-                >
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <label htmlFor="si-billDiscPct" className="text-[13px] text-muted-foreground">
                   % On
                 </label>
                 <div className="w-24">
@@ -1024,10 +1030,7 @@ export function SalesInvoiceScreen() {
                     }
                   />
                 </div>
-                <label
-                  htmlFor="si-billDiscAmt"
-                  className="text-[13px] font-semibold text-muted-foreground"
-                >
+                <label htmlFor="si-billDiscAmt" className="ml-3 text-[13px] text-muted-foreground">
                   Discount Amount
                 </label>
                 <div className="w-28">
@@ -1045,16 +1048,11 @@ export function SalesInvoiceScreen() {
                     }
                   />
                 </div>
-                <Total label="Round Off" value={fa(totals.roundOff)} />
-                <span className="flex-1" />
-                <span className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-destructive">Grand Total Rs.</span>
-                  <span className="border-[1.5px] border-foreground bg-background px-3 py-0.5 font-mono text-lg font-bold">
-                    {fa(totals.net)}
-                  </span>
+                <span className="ml-3">
+                  <Total label="Round Off" value={fa(totals.roundOff)} />
                 </span>
               </div>
-            </div>
+            </TotalsBar>
           </div>
         </div>
 
@@ -1069,14 +1067,17 @@ export function SalesInvoiceScreen() {
           <button type="button" onClick={() => void newBill()} className={BAR_BTN}>
             New Bill
           </button>
-          <button
-            type="button"
-            disabled={!editing || !canEdit}
-            onClick={() => setConfirm(true)}
-            className={`${BAR_BTN} border-destructive text-destructive`}
-          >
-            Cancel Bill
-          </button>
+          {/* Only on a saved bill brought back; there's nothing to cancel on a new one. */}
+          {editing && (
+            <button
+              type="button"
+              disabled={!canEdit}
+              onClick={() => setConfirm(true)}
+              className={`${BAR_BTN} border-destructive text-destructive`}
+            >
+              Cancel Bill
+            </button>
+          )}
           <span className="flex-1 max-sm:hidden" />
           <button
             type="button"
@@ -1164,27 +1165,28 @@ export function SalesInvoiceScreen() {
 
 /** MDA's grid columns for a sale (`_cols`), HSN Code last; Itm.Name takes the spare width.
  *  Name and Code swap places to match the entry boxes. */
-const SNO: GridCol<SaleLine> = { label: 'SNo.', w: '42px', cell: (_, i) => String(i + 1) };
-const CODE: GridCol<SaleLine> = { label: 'Itm.Code', w: '74px', cell: (l) => l.itemCode };
+const SNO: GridCol<SaleLine> = { label: 'SNo.', w: '44px', cell: (_, i) => String(i + 1) };
+const CODE: GridCol<SaleLine> = { label: 'Itm.Code', w: '80px', cell: (l) => l.itemCode };
 const NAME: GridCol<SaleLine> = {
   label: 'Itm.Name',
-  w: 'minmax(130px,1fr)',
+  w: 'minmax(116px,1fr)',
   // Serial numbers follow the name.
   cell: (l) => [l.itemName, (l.serials ?? []).join(', ')].filter(Boolean).join('  ·  '),
 };
 const AMOUNTS: GridCol<SaleLine>[] = [
+  // Amounts with Indian grouping (1,41,458.40), as read rather than typed (2026-12-05).
   { label: 'Qty.', w: '80px', num: true, cell: (l) => fq(l.qty) },
-  { label: 'Rate', w: '72px', num: true, cell: (l) => fa(l.rate) },
-  { label: 'DisP', w: '48px', num: true, cell: (l) => f2(l.disP) },
-  { label: 'DisA', w: '62px', num: true, cell: (l) => fa(l.disA) },
-  { label: 'Amount', w: '82px', num: true, cell: (l) => fa(l.amount) },
-  { label: 'SGST%', w: '54px', num: true, cell: (l) => f2(l.sgstP) },
-  { label: 'SGST', w: '66px', num: true, cell: (l) => fa(l.sgstA) },
-  { label: 'CGST%', w: '54px', num: true, cell: (l) => f2(l.cgstP) },
-  { label: 'CGST', w: '66px', num: true, cell: (l) => fa(l.cgstA) },
-  { label: 'IGST%', w: '54px', num: true, cell: (l) => f2(l.igstP) },
-  { label: 'IGST', w: '66px', num: true, cell: (l) => fa(l.igstA) },
-  { label: 'HSN Code', w: '78px', cell: (l) => l.hsnNo ?? '' },
+  { label: 'Rate', w: '92px', num: true, cell: (l) => faIN(l.rate) },
+  { label: 'DisP', w: '56px', num: true, cell: (l) => f2(l.disP) },
+  { label: 'DisA', w: '84px', num: true, cell: (l) => faIN(l.disA) },
+  { label: 'Amount', w: '108px', num: true, cell: (l) => faIN(l.amount) },
+  { label: 'SGST%', w: '62px', num: true, cell: (l) => f2(l.sgstP) },
+  { label: 'SGST', w: '96px', num: true, cell: (l) => faIN(l.sgstA) },
+  { label: 'CGST%', w: '62px', num: true, cell: (l) => f2(l.cgstP) },
+  { label: 'CGST', w: '96px', num: true, cell: (l) => faIN(l.cgstA) },
+  { label: 'IGST%', w: '62px', num: true, cell: (l) => f2(l.igstP) },
+  { label: 'IGST', w: '96px', num: true, cell: (l) => faIN(l.igstA) },
+  { label: 'HSN Code', w: '80px', cell: (l) => l.hsnNo ?? '' },
 ];
 const COLS_NAME_FIRST = [SNO, NAME, CODE, ...AMOUNTS];
 /** Only the tax that applies (user's request, 2026-11-13): IGST on an inter-state bill, else

@@ -24,7 +24,7 @@ import { api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { SerialPickDialog } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
-import { fa, fq } from '../../format.ts';
+import { fa, faIN, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
@@ -36,6 +36,8 @@ import {
   NumBox,
   ReadOnly,
   Total,
+  TotalsBar,
+  GrandTotal,
   TransactionPage,
   boxClass,
   dmy,
@@ -286,9 +288,8 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
 
   // Item Name or Item Code first, as the Admin set it.
   const codeFirst = preferences().itemEntry === 'code';
-  const head =
-    'px-2 py-1.5 text-left font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground';
-  const cell = 'px-2 py-1 text-sm';
+  const head = 'px-2 py-2 text-left text-[13px] font-medium text-muted-foreground';
+  const cell = 'px-2 py-1.5 text-[14px]';
   const numCell = `${cell} text-right font-mono tabular-nums`;
 
   return (
@@ -298,11 +299,12 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
         chips={<>{editing && <Chip tone="warn">Editing {editing}</Chip>}</>}
       >
         <div
-          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2"
+          className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2.5"
           onKeyDown={(e) => enterToNext(e)}
         >
           {/* ── Header ── */}
-          <div className="grid grid-cols-6 gap-x-2.5 gap-y-1.5 border border-border bg-card px-3 py-2 max-lg:grid-cols-3 max-md:grid-cols-2">
+          {/* No box round the header: space and the rule below group it (2026-12-05). */}
+          <div className="grid grid-cols-6 gap-x-3.5 gap-y-2 max-lg:grid-cols-3 max-md:grid-cols-2">
             <Cell label="Return No." required>
               <ReadOnly text={returnNo} strong />
             </Cell>
@@ -368,7 +370,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
           </div>
 
           {/* ── Items of the bill ── */}
-          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-1.5 border border-border bg-accent/40 px-3 py-2">
+          <div className="flex min-h-0 flex-1 max-lg:flex-none flex-col gap-2 bg-accent/40 px-4 py-2.5 max-md:px-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h2 className="m-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text">
                 Returned Item Detail
@@ -385,9 +387,9 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                 </button>
               )}
             </div>
-            <div className="min-h-0 flex-1 max-lg:flex-none overflow-auto border border-border bg-card">
+            <div className="min-h-0 flex-1 max-lg:flex-none overflow-auto border border-border/70 bg-card">
               <table className="w-full min-w-[1060px] border-collapse">
-                <thead className="sticky top-0 bg-card">
+                <thead className="sticky top-0 z-10 bg-muted">
                   <tr className="border-b border-border">
                     <th className={`${head} w-[44px]`}>SNo.</th>
                     {codeFirst && <th className={`${head} w-[90px]`}>Code</th>}
@@ -431,7 +433,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                     return (
                       <tr
                         key={l.lineNo}
-                        className={`border-b border-border ${q > 0 ? 'bg-accent/60' : ''}`}
+                        className={`border-b border-border/50 ${q > 0 ? 'bg-accent/60' : 'even:bg-muted/30'}`}
                       >
                         <td className={cell}>{i + 1}</td>
                         {codeFirst && <td className={`${cell} font-mono text-xs`}>{l.itemCode}</td>}
@@ -510,11 +512,11 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
                             />
                           )}
                         </td>
-                        <td className={numCell}>{fa(l.rate)}</td>
+                        <td className={numCell}>{faIN(l.rate)}</td>
                         <td className={numCell}>{disc > 0 ? f2(disc) : ''}</td>
-                        <td className={numCell}>{r ? fa(r.amount) : ''}</td>
+                        <td className={numCell}>{r ? faIN(r.amount) : ''}</td>
                         <td className={numCell}>{f2(l.sgstP + l.cgstP + l.igstP)}</td>
-                        <td className={`${numCell} font-semibold`}>{r ? fa(r.lineTotal) : ''}</td>
+                        <td className={`${numCell} font-semibold`}>{r ? faIN(r.lineTotal) : ''}</td>
                       </tr>
                     );
                   })}
@@ -523,28 +525,23 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
             </div>
 
             {/* Totals */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border border-border bg-card px-3 py-1">
-              <Total label="Qty" value={fq(t.qty)} />
-              <Total label="Sub Total" value={fa(t.subTotal)} />
-              {/* Only the tax that applies (user's request, 2026-11-13). */}
-              {bill?.interState ? (
-                <Total label="IGST" value={fa(t.igst)} />
-              ) : (
-                <>
-                  <Total label="SGST" value={fa(t.sgst)} />
-                  <Total label="CGST" value={fa(t.cgst)} />
-                </>
-              )}
-              {t.billDisc > 0 && <Total label="Bill Discount" value={fa(-t.billDisc)} />}
-              {t.roundOff !== 0 && <Total label="Round Off" value={fa(t.roundOff)} />}
-              <span className="flex-1" />
-              <span className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-muted-foreground">Net Amount</span>
-                <span className="border-[1.5px] border-foreground bg-background px-3 py-0.5 font-mono text-lg font-bold">
-                  {fa(t.net)}
-                </span>
-              </span>
-            </div>
+            <TotalsBar grand={<GrandTotal label="Net Amount" value={faIN(t.net)} inline />}>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <Total label="Qty" value={fq(t.qty)} />
+                <Total label="Sub Total" value={faIN(t.subTotal)} />
+                {/* Only the tax that applies (user's request, 2026-11-13). */}
+                {bill?.interState ? (
+                  <Total label="IGST" value={faIN(t.igst)} />
+                ) : (
+                  <>
+                    <Total label="SGST" value={faIN(t.sgst)} />
+                    <Total label="CGST" value={faIN(t.cgst)} />
+                  </>
+                )}
+                {t.billDisc > 0 && <Total label="Bill Discount" value={faIN(-t.billDisc)} />}
+                {t.roundOff !== 0 && <Total label="Round Off" value={fa(t.roundOff)} />}
+              </div>
+            </TotalsBar>
           </div>
         </div>
 
@@ -559,14 +556,17 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
           <button type="button" onClick={() => void fresh()} className={BAR_BTN}>
             New Return
           </button>
-          <button
-            type="button"
-            disabled={!editing || !canEdit}
-            onClick={() => setConfirm(true)}
-            className={`${BAR_BTN} border-destructive text-destructive`}
-          >
-            Cancel Return
-          </button>
+          {/* Only on a saved return brought back; there's nothing to cancel on a new one. */}
+          {editing && (
+            <button
+              type="button"
+              disabled={!canEdit}
+              onClick={() => setConfirm(true)}
+              className={`${BAR_BTN} border-destructive text-destructive`}
+            >
+              Cancel Return
+            </button>
+          )}
           <span className="flex-1 max-sm:hidden" />
           <button
             type="button"

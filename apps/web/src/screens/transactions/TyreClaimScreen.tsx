@@ -360,7 +360,9 @@ export function TyreClaimScreen() {
       onChange={(d) => set({ [key]: d })}
     />
   );
-  const section = 'flex flex-col gap-1.5 border border-border bg-card px-3 py-2';
+  // Tinted panels without a border, and more room between fields (2026-12-05, "the bill pages
+  // look congested").
+  const section = 'flex flex-col gap-2 bg-accent/40 px-4 py-2.5 max-md:px-3';
   const heading = 'm-0 font-mono text-xs font-medium uppercase tracking-[0.12em] text-primary-text';
 
   return (
@@ -374,11 +376,9 @@ export function TyreClaimScreen() {
           </>
         }
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto">
           {/* ── The claim ── */}
-          <div
-            className={`${section} grid grid-cols-[1fr_1fr_3fr_2fr_2fr] gap-x-2.5 max-lg:grid-cols-3 max-md:grid-cols-2`}
-          >
+          <div className="grid grid-cols-[1fr_minmax(150px,1.2fr)_3fr_2fr_2fr] gap-x-3.5 gap-y-2 max-lg:grid-cols-3 max-md:grid-cols-2">
             <Cell id="tc-no" label="Claim No." required>
               {editing ? (
                 <ReadOnly text={f.claimNo} strong />
@@ -428,7 +428,7 @@ export function TyreClaimScreen() {
           {/* ── The old tyre ── */}
           <div className={section}>
             <h2 className={heading}>Claimed Tyre</h2>
-            <div className="grid grid-cols-4 gap-x-2.5 gap-y-1.5 max-lg:grid-cols-2">
+            <div className="grid grid-cols-4 gap-x-3.5 gap-y-2 max-lg:grid-cols-2">
               <Cell id="tc-tyreSize" label="Tyre Size">
                 {text('tyreSize')}
               </Cell>
@@ -521,7 +521,7 @@ export function TyreClaimScreen() {
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-4 gap-x-2.5 gap-y-1.5 max-lg:grid-cols-2">
+            <div className="grid grid-cols-4 gap-x-3.5 gap-y-2 max-lg:grid-cols-2">
               <Cell id="tc-claimAmount" label="Claim Amount (incl. GST)">
                 <NumBox
                   id="tc-claimAmount"
@@ -546,7 +546,7 @@ export function TyreClaimScreen() {
               </Cell>
             </div>
             {f.given && (
-              <div className="grid grid-cols-[3fr_2fr_2fr_2fr_auto_2fr] items-end gap-x-2.5 gap-y-1.5 max-lg:grid-cols-2">
+              <div className="grid grid-cols-[3fr_2fr_2fr_2fr_auto_2fr] items-end gap-x-3.5 gap-y-2 max-lg:grid-cols-2">
                 <Cell id="tc-item" label="Tyre Given" required className="max-lg:col-span-2">
                   <Lookup<Item>
                     id="tc-item"
@@ -702,14 +702,17 @@ export function TyreClaimScreen() {
               Undo Receive
             </button>
           )}
-          <button
-            type="button"
-            disabled={!editing || status !== 'Pending' || !canEdit}
-            onClick={() => setConfirm(true)}
-            className={`${BAR_BTN} border-destructive text-destructive`}
-          >
-            Cancel Claim
-          </button>
+          {/* Only on a saved claim brought back; there's nothing to cancel on a new one. */}
+          {editing && (
+            <button
+              type="button"
+              disabled={status !== 'Pending' || !canEdit}
+              onClick={() => setConfirm(true)}
+              className={`${BAR_BTN} border-destructive text-destructive`}
+            >
+              Cancel Claim
+            </button>
+          )}
           <span className="flex-1 max-sm:hidden" />
           <button
             type="button"
