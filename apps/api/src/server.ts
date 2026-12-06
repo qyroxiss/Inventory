@@ -2,12 +2,15 @@
 //   DATABASE_URL set   -> Postgres (production on the VPS)
 //   otherwise          -> PGlite in ./.data/pglite (local development, no install needed)
 
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { createAccountAuth } from '@qi/auth';
 import { parseOwnerEmails } from '@qi/core';
 import { openDatabase } from '@qi/db';
+import { Hono, type Context } from 'hono';
 import { createApp } from './app.ts';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -68,12 +71,33 @@ const app = createApp({
   secureCookies: baseURL.startsWith('https://'),
 });
 
+// On the VPS (CloudPanel Node.js site, 2026-12-06) this one server also sends the website:
+// WEB_DIST is the built apps/web/dist. /api goes to the app as before; any other path is a file
+// from WEB_DIST, or index.html for an app page such as /sales. On Vercel the platform did this.
+const webDist = process.env.WEB_DIST ? resolve(process.env.WEB_DIST) : undefined;
+if (webDist && !existsSync(join(webDist, 'index.html')))
+  throw new Error(`WEB_DIST has no index.html (${webDist}). Run "pnpm build" first.`);
+// Vite puts a content hash in every file name under assets/, so those never change; index.html
+// must always be fetched fresh so a new deploy is picked up.
+const cacheHeader = (path: string, c: Context) =>
+  c.header(
+    'Cache-Control',
+    /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache',
+  );
+const site = webDist
+  ? new Hono()
+      .all('/api/*', (c) => app.fetch(c.req.raw, c.env))
+      .all('/healthz', (c) => app.fetch(c.req.raw, c.env))
+      .use('*', serveStatic({ root: webDist, onFound: cacheHeader }))
+      .get('*', serveStatic({ root: webDist, path: 'index.html', onFound: cacheHeader }))
+  : app;
+
 // Windows can only kill a background process outright, which leaves the PGlite folder unusable.
 // So with a local PGlite folder (never with DATABASE_URL), `POST /__dev/stop` from this same
 // machine closes the database and exits cleanly.
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 type NodeEnv = { incoming?: { socket?: { remoteAddress?: string } } };
-const fetch: typeof app.fetch = dataDir
+const fetch: typeof site.fetch = dataDir
   ? (req, env, ...rest) => {
       const url = new URL(req.url);
       const local = LOOPBACK.has(
@@ -83,12 +107,14 @@ const fetch: typeof app.fetch = dataDir
         setTimeout(shutdown, 50);
         return new Response('stopping\n');
       }
-      return app.fetch(req, env, ...rest);
+      return site.fetch(req, env, ...rest);
     }
-  : app.fetch;
+  : site.fetch;
 
-serve({ fetch, port });
+// HOST=127.0.0.1 on the VPS: only Nginx (CloudPanel) on the same machine can reach the port.
+serve({ fetch, port, hostname: process.env.HOST });
 console.log(
   `api listening on ${baseURL} (${process.env.DATABASE_URL ? 'Postgres' : `PGlite at ${dataDir}`})` +
+    (webDist ? ` - website from ${webDist}` : '') +
     (localAccount ? ' - account layer off (LOCAL_ACCOUNT=1)' : ''),
 );

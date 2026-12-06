@@ -37,6 +37,14 @@ export default tseslint.config(
       },
     },
   },
+  // PM2's settings file is CommonJS.
+  {
+    files: ['ecosystem.config.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { module: 'writable', __dirname: 'readonly' },
+    },
+  },
   restrict(
     ['packages/core/src/**'],
     ['node:*', 'fs', 'path', '@qi/*', 'react', 'drizzle-orm*', 'hono*'],
