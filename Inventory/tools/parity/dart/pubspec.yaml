@@ -10,7 +10,7 @@ dependencies:
     sdk: flutter
   # Read-only reference to the original app. Nothing in it is modified.
   mda_inventory:
-    path: ../../../../MDA-Inventory
+    path: ../../../../../MDA-Inventory
 
 dev_dependencies:
   flutter_test:

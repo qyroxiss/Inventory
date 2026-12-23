@@ -1,25 +1,9 @@
 node_modules/
-dist/
-.turbo/
-coverage/
-*.log
 .env
 .env.*
 !.env.example
 CREDENTIALS.local.md
 
-# PGlite / local data
-.data/
-tools/spike-pglite/data/
-
-# Dart parity exporter
-tools/parity/dart/.dart_tool/
-tools/parity/dart/build/
-tools/parity/dart/pubspec.lock
-tools/parity/dart/.flutter-plugins-dependencies
-
-# Vercel CLI
-.vercel/
-
-# End-to-end screenshots
-tools/e2e/shots/
+# Customers' bills are never committed
+/Inventory_new/*.pdf
+/Inventory_new/*.PDF
