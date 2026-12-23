@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+CREDENTIALS.local.md
+
+# Customers' bills are never committed
+/Inventory_new/*.pdf
+/Inventory_new/*.PDF
