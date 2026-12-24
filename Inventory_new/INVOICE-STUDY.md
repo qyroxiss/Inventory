@@ -1,6 +1,6 @@
 # What the two sample invoices tell us
 
-Studied 2026-12-21. The two bills (kept by the owner, not in this repository):
+Studied 2026-12-21. Files in this folder:
 - `SRI DURGA 21ASDInvoice.PDF`: **R.L. Associates, Kanpur → Shri Durga Enterprises**, bill A001074,
   21-12-2026. 20 lines of packaged food (FunFoods cakes, brownies, spreads, mayonnaise, pasta
   sauce, waffles), all **GST 5%**, ₹31,549. Credit sale.

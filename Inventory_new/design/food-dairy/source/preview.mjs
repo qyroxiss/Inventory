@@ -46,7 +46,7 @@ function shoot(name, w, h, patch, out) {
     if (w < 500) { const f = join(dir, 'frame.html'); writeFileSync(f, `<body style="margin:0"><iframe src="page.html" style="display:block;width:${w}px;height:${h}px;border:0"></iframe>`); page = f; }
     execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--virtual-time-budget=6000', `--user-data-dir=${join(dir, 'profile')}`, `--window-size=${w < 500 ? 500 : w},${h}`, `--screenshot=${out}`, pathToFileURL(page).href], { stdio: 'ignore' });
     console.log(out);
-  } finally { try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} }
+  } finally { try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Windows may still hold the folder; it is temporary */ } }
 }
 
 const [name, w, h, patch, out] = process.argv.slice(2);

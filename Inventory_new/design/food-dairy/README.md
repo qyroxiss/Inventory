@@ -1,10 +1,16 @@
 # Food & Dairy design: handover
 
 **Status, 24 Dec 2026:** the look, the Dashboard and the Sales Invoice are approved by the owner
-("perfect"), for computer and phone. No app code has been changed yet.
+("perfect"), for computer and phone, and **built into the app** in `Inventory_new/`. A customer whose
+industry is Food & Dairy sees it after the usual sign-in.
 
-**Next:** design Purchase Invoice, Stock Item, one report and the printed bill in the same style.
-Show them for approval, and only then put the theme into the app.
+- **Built from the approved drawings:** menu, top bar, Dashboard, Sales Invoice.
+- **Built in the same style, not drawn first:** Purchase Invoice (the same three steps) and the section
+  pages. The owner hasn't approved these two yet.
+- **Still today's layout, inside the new frame:** every other screen, each with its plain-word line.
+- **Next:** the owner's comments on the built screens, then Stock Item, one report and the printed bill.
+
+The app's version is `apps/web/src/food/`; how it fits together is in [the main README](../../README.md).
 
 Start by opening [open-in-browser/dashboard.html](open-in-browser/dashboard.html) in a browser: it is
 clickable, and New Sale opens the bill. Or look at [screenshots/dashboard.png](screenshots/dashboard.png)
@@ -91,9 +97,9 @@ this work from a different Claude account, so don't rely on the old account's pa
   account. If you are signed in to that account, read the live files before replacing any, send only
   changed ones, and add to its `canvas.json` instead of overwriting it.
 
-## Where the design differs from today's app
+## Where the design differs from the Tyre look
 
-The options are the same. These are layout choices to keep when building:
+The options are the same. These are layout choices:
 
 - **Menu:** a section opens a panel with cards and plain-word lines, instead of a separate page.
 - **Dashboard:** Quick Actions are picture tiles, New Sale is green, and the date sits on the right.
@@ -104,18 +110,14 @@ The options are the same. These are layout choices to keep when building:
     drop-down, as in the app;
   - the table puts code and HSN under the item name, and each percentage under its amount;
   - saving shows a "Bill saved" popup with Sale Print and New Bill.
-- **Scale:** the app shrinks everything to 85% (`--ui-scale`). The design is drawn at full size, so
-  decide the scale when building.
-
-**Not drawn yet:** the Other Details, + New, Quick find, Change Year and Logout popups; the Serial No.
-boxes; IGST columns; editing or cancelling a saved bill. Until they are, use the app's current ones.
+**Never drawn:** the Other Details, + New, Quick find, Change Year and Logout popups; the Serial No.
+boxes; IGST columns; editing or cancelling a saved bill. The app uses its usual popups for these, and
+the bill screens fit the rest into the same three steps.
 
 All figures, shops, items and codes in the design are samples. Shri Durga's real items aren't used.
 
 ## Questions still open
 
-- One app with an industry setting, or a separate copy? The plan assumes **one app**, because a
-  separate copy would need its own login. The owner hasn't confirmed this in words.
 - How does Shri Durga sell: a salesman and van, or shops calling and walking in?
 - Have they agreed to a trial or a date?
 

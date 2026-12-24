@@ -1,0 +1,59 @@
+# End-to-end walk-through
+
+A real browser goes through the whole app on a **fresh** database:
+1. The owner signs up.
+2. A company is created, which also creates its current year.
+3. Book login as admin/admin, then the forced password change.
+4. Ledgers, a stock item and a sale type are created.
+5. A purchase and a credit sale with 10 % off before tax are saved.
+6. The Trial Balance must agree, and Outstanding must show the sale.
+7. Tyre dealer features (`tyre-steps.mjs`):
+   - A tyre with Serial No. and its opening serial numbers, and a Service item.
+   - A purchase whose description lines are the serial numbers.
+   - A sale that ticks one serial number.
+   - A tyre claim that gives a tyre from stock and receives the company's tyre.
+   - Claim Register, Serial No. Status, and the Company Settings tab.
+8. Super Admin (`owner-steps.mjs`):
+   - A customer account on a plan, then its renewal with a payment.
+   - A higher login limit and an extra login.
+   - Login as customer and Exit.
+   - The Plans, Payments and Dashboard tabs, and Activity.
+   - Two-step login turned on, then signing in with the code.
+
+With `E2E_LOOK=food` the owner first creates a **Food & Dairy** customer, who signs in on the same page.
+Steps 2–7 then run as that customer on the Food & Dairy look, followed by `food-steps.mjs` (its
+dashboard, menu, Quick find, the bill's − and +, a saved bill, the phone menu) instead of step 8.
+
+The steps are in `steps.mjs`, `tyre-steps.mjs`, `food-steps.mjs` and `owner-steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
+
+## Run it
+
+You need Docker, and Playwright's Chromium under `%LOCALAPPDATA%\ms-playwright`. Otherwise, set `CHROME_PATH` to a Chrome executable.
+
+```sh
+# 1. A throwaway Postgres
+docker run -d --name qi-pg-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=qi_e2e -p 55432:5432 postgres:16-alpine
+
+# 2. The API against it (from apps/api)
+DATABASE_URL=postgres://postgres:test@localhost:55432/qi_e2e OWNER_EMAILS=e2e@example.com \
+  PORT=3002 TRUSTED_ORIGINS=http://localhost:5174 APP_SECRET=<any 32+ chars> npx tsx src/server.ts
+
+# 3. The web app (from apps/web)
+API_PORT=3002 npx vite --port 5174 --strictPort
+
+# 4. The walk-through (from tools/e2e)
+npm install
+node flow.mjs
+E2E_LOOK=food node flow.mjs   # the Food & Dairy look; needs a fresh database too
+```
+
+Without Docker, leave out step 1 and start the API with `PGLITE_DIR=<an empty folder>` in place of
+`DATABASE_URL`. Use a new empty folder for each run.
+
+To run it again, start from an empty database:
+
+```sh
+docker exec qi-pg-test psql -U postgres -c "drop database qi_e2e with (force);" -c "create database qi_e2e;"
+```
+
+Then restart the API, so it applies the migrations.

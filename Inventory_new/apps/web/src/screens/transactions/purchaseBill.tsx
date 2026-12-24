@@ -1,0 +1,803 @@
+// The Purchase Invoice's working parts, shared by every look of the screen (split out of
+// PurchaseInvoiceScreen.tsx on 2026-12-24, unchanged): the bill being typed, its sums, Add, Save,
+// reopening and cancelling, and the popups. The layouts are PurchaseInvoiceScreen.tsx (the usual
+// one) and food/FoodPurchaseInvoice.tsx. A change here reaches both.
+//
+// Every figure is worked out as you type with MDA's own maths (@qi/core purcLine / purcTotals); the
+// server works it out again on save. The State beside the supplier decides CGST + SGST or IGST: it
+// shows the supplier's ledger State and cannot be edited on the bill (user's request, 2026-11-09).
+//
+// Changed from MDA at the user's request (2026-10-11): one Location for the whole bill sits in
+// the header; Order No./Date/Type, Goods Rec No, Rec. Date, Narration and Transporter moved into
+// the optional "Other Details" popup.
+//
+// Kept as MDA has it: Enter walks the fields in order, starting on Supply With; picking an item
+// jumps to Quantity; Add returns to the item. After the supplier, Enter reaches Other Details
+// (Enter opens it, Enter walks its boxes, the last one closes it and goes to the item).
+// Supply With, No., Location, the supplier and at least one item are compulsory (2026-11-09).
+// Item Name or Item Code comes first, in the boxes and the grid, as Company Settings says.
+// A cancelled bill opens for reference only and its Save collides with its own number (Q-50).
+
+import {
+  GST_STATES,
+  cleanSerial,
+  f2,
+  isInterState,
+  purcLine,
+  purcTotals,
+  purchaseMessages as pm,
+  serialMessages,
+  stateCodeOfName,
+  type PurcLine,
+} from '@qi/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useCanEdit } from '../../access.tsx';
+import { api, unwrap, type OkBody } from '../../api.ts';
+import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
+import { serialNav } from '../../components/Serials.tsx';
+import { toast } from '../../components/Toast.tsx';
+import { fa, fq } from '../../format.ts';
+import { preferences } from '../../prefs.ts';
+import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
+import { PrintInvoice } from './print.tsx';
+import { PurchaseList } from './PurchaseList.tsx';
+import { Cell, boxClass, dmy, focusNav, useOnce } from './shared.tsx';
+
+type Setup = OkBody<Awaited<ReturnType<typeof api.api.purchases.setup.$get>>>;
+export type Supplier = Setup['suppliers'][number];
+export type Item = Setup['items'][number];
+export type Godown = Setup['godowns'][number];
+type ListRow = OkBody<Awaited<ReturnType<typeof api.api.purchases.$get>>>[number];
+
+/** Each box's place in the Enter order. A screen brings its own, in the order it draws them. */
+export type PurchaseNav = Record<
+  | 'billDate'
+  | 'supplyWith'
+  | 'suppInvNo'
+  | 'suppInvDate'
+  | 'location'
+  | 'supplier'
+  | 'other'
+  | 'item'
+  | 'qty'
+  | 'rate'
+  | 'discPct'
+  | 'discAmt'
+  | 'add',
+  number
+>;
+const HEADER = [
+  'billDate',
+  'supplyWith',
+  'suppInvNo',
+  'suppInvDate',
+  'location',
+  'supplier',
+  'other',
+] as const;
+
+/** The next header box after `from` in this screen's own Enter order. */
+const after = (nav: PurchaseNav, from: (typeof HEADER)[number]) =>
+  Math.min(...HEADER.map((k) => nav[k]).filter((n) => n > nav[from]));
+
+/** A supplier's State as the bill shows it: the ledger's State, else the state of its code. */
+const stateOf = (s: Supplier) => s.state.trim() || GST_STATES[s.stateCode] || '';
+
+export type Header = {
+  billNo: string;
+  billDate: string;
+  supplyWith: string;
+  suppInvNo: string;
+  suppInvDate: string;
+  orderNo: string;
+  orderDate: string;
+  orderType: string;
+  goodsRecNo: string;
+  recDate: string;
+  transporter: string;
+  narration: string;
+  location: string;
+  supplier: Supplier | null;
+  state: string;
+  interState: boolean;
+  /** Added straight to the net, without GST. */
+  freight: string;
+};
+
+type Entry = {
+  item: Item | null;
+  qty: string;
+  rate: string;
+  discPct: string;
+  discAmt: string;
+  /** Which discount box was typed in; the other one is worked out from it. */
+  discBy: 'pct' | 'amt';
+  /** Up to four description lines for this item; a serial-numbered item's serial numbers, one
+   *  per piece (2026-12-02). */
+  desc: string[];
+  /** Index being re-edited, null when adding. */
+  line: number | null;
+};
+const blankEntry = (): Entry => ({
+  item: null,
+  qty: fq(0),
+  rate: fa(0),
+  discPct: '0.00',
+  discAmt: fa(0),
+  discBy: 'pct',
+  desc: ['', '', '', ''],
+  line: null,
+});
+export const num = (s: string) => Number(s) || 0;
+/** The Other Details popup's boxes, in Enter order. */
+const OTHER_IDS = [
+  'pi-orderNo',
+  'pi-orderDate',
+  'pi-orderType',
+  'pi-goodsRecNo',
+  'pi-recDate',
+  'pi-transporter',
+  'pi-narration',
+];
+
+/** The header boxes Save insists on (with at least one item). */
+export type MustFill = 'supplyWith' | 'suppInvNo' | 'location' | 'supplier';
+
+/** Everything a Purchase Invoice screen does apart from its layout; null while it loads. */
+export function usePurchaseBill({
+  nav: NAV,
+  start,
+  onSaved,
+}: {
+  nav: PurchaseNav;
+  /** The box the cursor starts on. */
+  start: (typeof HEADER)[number];
+  /** Shows the saved bill in the screen's own way, instead of the usual message. */
+  onSaved?: (bill: { billNo: string; name: string; net: number; isNew: boolean }) => void;
+}) {
+  // Role Permissions: on a View only page nothing can be saved, changed or cancelled.
+  const canEdit = useCanEdit();
+  const once = useOnce();
+  // A cancelled document is shown for reference only: no Save until New.
+  const [shownCancelled, setShownCancelled] = useState(false);
+  const queryClient = useQueryClient();
+  const me = useQuery({ queryKey: ['book-me'], queryFn: () => unwrap(api.api.book.me.$get()) });
+  const setup = useQuery({
+    queryKey: ['purchase-setup'],
+    queryFn: () => unwrap(api.api.purchases.setup.$get()),
+    // The next bill number and the masters are read fresh each time the page opens (`_load`).
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const data = setup.data;
+
+  const blankHeader = (billNo: string): Header => ({
+    billNo,
+    billDate: defaultVoucherDate(me.data?.fyFrom, me.data?.fyTo),
+    supplyWith: '',
+    suppInvNo: '',
+    suppInvDate: '',
+    orderNo: '',
+    orderDate: '',
+    orderType: '',
+    goodsRecNo: '',
+    recDate: '',
+    transporter: '',
+    narration: '',
+    location: '',
+    supplier: null,
+    state: '',
+    interState: false,
+    freight: fa(0),
+  });
+
+  const [h, setH] = useState<Header | null>(null);
+  const [lines, setLines] = useState<PurcLine[]>([]);
+  const [entry, setEntry] = useState<Entry>(blankEntry);
+  // Item Code or Item Name first, as the Admin set it in Company Settings.
+  const codeFirst = () => preferences().itemEntry === 'code';
+  const [byCode, setByCode] = useState(codeFirst);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<MustFill, boolean>>>({});
+  const [saving, setSaving] = useState(false);
+  const [list, setList] = useState<ListRow[] | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
+  /** The bill last saved here, offered first by Purchase Print. */
+  const [lastSaved, setLastSaved] = useState('');
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
+  /** Add was pressed with serial boxes empty: they turn red (2026-12-03). */
+  const [serialError, setSerialError] = useState(false);
+  const started = useRef(false);
+
+  // First load: a fresh bill, the cursor on Supply With, and MDA's warning when there's no
+  // supplier to buy from.
+  useEffect(() => {
+    if (!data || !me.data || started.current) return;
+    started.current = true;
+    setH(blankHeader(data.billNo));
+    focusNav(NAV[start]);
+    if (!data.suppliers.length) toast(pm.noSuppliers, 'error');
+  }, [data, me.data]);
+
+  if (!data || !me.data || !h) {
+    return null;
+  }
+
+  const set = (patch: Partial<Header>) => setH((x) => ({ ...x!, ...patch }));
+  const setE = (patch: Partial<Entry>) => setEntry((x) => ({ ...x, ...patch }));
+  // The lookups show each item's Unit, GST % and Rate beside it.
+  // Inactive items can't go on a new line (2026-11-14); old lines keep their stored name.
+  const itemRefs = data.items
+    .filter((i) => i.isActive)
+    .map((i) => ({
+      ...i,
+      extra: [i.unit, `GST ${i.gstRate}%`, i.purRate > 0 ? `₹${fa(i.purRate)}` : '']
+        .filter(Boolean)
+        .join('  ·  '),
+    }));
+  const gstRateOf = (code: string) => data.items.find((i) => i.code === code)?.gstRate ?? 0;
+  const totals = purcTotals(lines, num(h.freight));
+
+  // The entry row's discount: the box typed in wins, the other shows what it comes to.
+  const disP = entry.discBy === 'pct' ? num(entry.discPct) : 0;
+  const disA = entry.discBy === 'amt' ? num(entry.discAmt) : 0;
+  const gross = num(entry.qty) * num(entry.rate);
+  const shownPct =
+    entry.discBy === 'pct' ? entry.discPct : gross > 0 ? f2((disA / gross) * 100) : '0.00';
+  const shownAmt = entry.discBy === 'amt' ? entry.discAmt : fa(Math.round(gross * disP) / 100);
+  const descCount = entry.desc.filter((d) => d.trim()).length;
+  // Serial No. (2026-12-02): a serial-numbered item's description lines are its serial numbers,
+  // as many as the quantity.
+  const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
+  const pieces = Math.max(0, Math.floor(num(entry.qty)));
+
+  // The entry row's Tax and Amount, as typed.
+  const entryLine = entry.item
+    ? purcLine({
+        itemCode: entry.item.code,
+        itemName: entry.item.name,
+        qty: num(entry.qty),
+        rate: num(entry.rate),
+        disP,
+        disA,
+        gstRate: entry.item.gstRate,
+        interState: h.interState,
+      })
+    : null;
+  const entryTax = entryLine ? entryLine.sgstA + entryLine.cgstA + entryLine.igstA : 0;
+
+  /** A new State can change the tax split, so every line is recomputed with the item master's
+   *  current rate (`_onSupplierChanged` → `_recomputeAllLines`). Blank counts as the company's
+   *  own state. */
+  const applyState = (state: string, supplier: Supplier | null) => {
+    const inter = isInterState(data.companyStateCode, stateCodeOfName(state));
+    set({ supplier, state, interState: inter });
+    setLines((ls) =>
+      ls.map((l) =>
+        purcLine({
+          ...l,
+          disA: l.disP > 0 ? 0 : l.disA,
+          gstRate: gstRateOf(l.itemCode),
+          interState: inter,
+          desc: l.desc,
+        }),
+      ),
+    );
+  };
+
+  const onSupplier = (s: Supplier) => {
+    applyState(stateOf(s), s);
+    setErrors((e) => ({ ...e, supplier: false }));
+    focusNav(after(NAV, 'supplier'));
+  };
+
+  const onItem = (it: Item) => {
+    // The purchase rate travels with the item and fills an empty Rate.
+    setEntry((x) => ({
+      ...x,
+      item: it,
+      rate: it.purRate > 0 && num(x.rate) === 0 ? fa(it.purRate) : x.rate,
+    }));
+    focusNav(NAV.qty);
+  };
+
+  const clearEntry = () => {
+    setEntry(blankEntry());
+    setSerialError(false);
+  };
+
+  const addLine = () => {
+    if (!entry.item) {
+      toast(pm.selectItemFirst, 'error');
+      return focusNav(NAV.item);
+    }
+    if (num(entry.qty) <= 0) {
+      toast(pm.qtyZero, 'error');
+      return focusNav(NAV.qty);
+    }
+    if (!h.supplier) {
+      toast(pm.supplierFirst, 'error');
+      return focusNav(NAV.supplier);
+    }
+    // Serial No. (2026-12-03): every box below the entry row filled, none twice, or the line
+    // isn't added and the first empty box gets the cursor.
+    const boxes = Array.from({ length: pieces }, (_, k) => cleanSerial(entry.desc[k] ?? ''));
+    const serials = boxes.filter(Boolean);
+    if (serialMode) {
+      if (!Number.isInteger(num(entry.qty))) {
+        toast(serialMessages.wholeQty(entry.item.name), 'error');
+        return focusNav(NAV.qty);
+      }
+      const blank = boxes.findIndex((x) => !x);
+      if (blank >= 0) {
+        setSerialError(true);
+        toast(serialMessages.missing(entry.item.name, pieces - serials.length, pieces), 'error');
+        return focusNav(serialNav(NAV.discAmt, 0));
+      }
+      const onOther = new Set(
+        lines.flatMap((l, i) => (i === entry.line ? [] : (l.desc ?? []).map(cleanSerial))),
+      );
+      const twice = serials.find((x, k) => onOther.has(x) || serials.indexOf(x) !== k);
+      if (twice) {
+        setSerialError(true);
+        toast(serialMessages.repeated(twice), 'error');
+        return focusNav(serialNav(NAV.discAmt, 0));
+      }
+    }
+    const line = purcLine({
+      itemCode: entry.item.code,
+      itemName: entry.item.name,
+      hsnNo: entry.item.hsnNo,
+      unit: entry.item.unit,
+      location: h.location.trim() || null,
+      qty: num(entry.qty),
+      rate: num(entry.rate),
+      disP,
+      disA,
+      gstRate: entry.item.gstRate,
+      interState: h.interState,
+      desc: serialMode
+        ? serials
+        : descCount
+          ? entry.desc.slice(0, 4).map((d) => d.trim())
+          : undefined,
+    });
+    setLines((ls) =>
+      entry.line !== null ? ls.map((l, i) => (i === entry.line ? line : l)) : [...ls, line],
+    );
+    clearEntry();
+    focusNav(NAV.item);
+  };
+
+  const editLine = (i: number) => {
+    const l = lines[i]!;
+    // The item may have left the master since the bill was entered; the line's own details
+    // stand in for it.
+    const it = data.items.find((x) => x.code === l.itemCode) ?? {
+      code: l.itemCode,
+      name: l.itemName,
+      unit: l.unit,
+      hsnNo: l.hsnNo,
+      gstRate: l.sgstP + l.cgstP + l.igstP,
+      purRate: 0,
+      isActive: false,
+      serialNo: false,
+      isService: false,
+    };
+    setEntry({
+      item: it,
+      qty: fq(l.qty),
+      rate: fa(l.rate),
+      discPct: f2(l.disP),
+      discAmt: fa(l.disA),
+      discBy: l.disP > 0 ? 'pct' : 'amt',
+      desc: (l.desc?.length ?? 0) > 4 ? [...l.desc!] : [0, 1, 2, 3].map((k) => l.desc?.[k] ?? ''),
+      line: i,
+    });
+    focusNav(NAV.qty);
+  };
+
+  const removeLine = (i: number) => {
+    setLines((ls) => ls.filter((_, k) => k !== i));
+    if (entry.line === i) setE({ line: null });
+  };
+
+  const newBill = async () => {
+    setShownCancelled(false);
+    const { billNo } = await unwrap(api.api.purchases.next.$get());
+    // Masters added meanwhile (another tab) show up on the fresh bill.
+    void setup.refetch();
+    setH(blankHeader(billNo));
+    setLines([]);
+    setEditing(null);
+    setErrors({});
+    setByCode(codeFirst());
+    clearEntry();
+    focusNav(NAV[start]);
+  };
+
+  const save = async () => {
+    // The compulsory boxes turn red; the first one missing gets the cursor and its message.
+    const missing: [MustFill, boolean, string, number][] = [
+      ['supplyWith', !h.supplyWith.trim(), pm.supplyWithRequired, NAV.supplyWith],
+      ['suppInvNo', !h.suppInvNo.trim(), pm.suppInvNoRequired, NAV.suppInvNo],
+      ['location', !h.location.trim(), pm.locationRequired, NAV.location],
+      ['supplier', !h.supplier, pm.supplierRequired, NAV.supplier],
+    ];
+    const bad = missing.filter(([, m]) => m);
+    setErrors(Object.fromEntries(bad.map(([k]) => [k, true])));
+    if (bad.length) {
+      toast(bad[0]![2], 'error');
+      return focusNav(bad[0]![3]);
+    }
+    if (!lines.length) {
+      toast(pm.noItems, 'error');
+      return focusNav(NAV.item);
+    }
+    if (saving || !h.supplier) return;
+    setSaving(true);
+    const body = {
+      billNo: h.billNo,
+      billDate: h.billDate,
+      suppCode: h.supplier.code,
+      suppInvNo: h.suppInvNo,
+      suppInvDate: h.suppInvDate,
+      supplyWith: h.supplyWith,
+      orderNo: h.orderNo,
+      orderDate: h.orderDate || null,
+      orderType: h.orderType,
+      goodsRecNo: h.goodsRecNo,
+      recDate: h.recDate,
+      transporter: h.transporter,
+      narration: h.narration,
+      state: h.state,
+      interState: h.interState,
+      freight: num(h.freight),
+      lines: lines.map((l) => ({
+        itemCode: l.itemCode,
+        itemName: l.itemName,
+        hsnNo: l.hsnNo,
+        unit: l.unit,
+        // One Location for the whole bill.
+        location: h.location.trim() || null,
+        qty: l.qty,
+        rate: l.rate,
+        disP: l.disP,
+        disA: l.disA,
+        gstRate: l.sgstP + l.cgstP + l.igstP,
+        desc: l.desc,
+      })),
+    };
+    try {
+      if (editing === null) await unwrap(api.api.purchases.$post({ json: body }));
+      else await unwrap(api.api.purchases.$put({ json: body }));
+      const isNew = editing === null;
+      if (onSaved) onSaved({ billNo: h.billNo, name: h.supplier.name, net: totals.net, isNew });
+      else toast(isNew ? pm.saved(h.billNo, totals.net) : pm.updated(h.billNo));
+      setLastSaved(h.billNo);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      await newBill();
+    } catch (err) {
+      toast(errorText(err), 'error');
+      // The number was taken meanwhile (another user or tab): take the next free one, so the
+      // message's "Save again" works.
+      if (editing === null && numberTaken(err)) {
+        const next = await unwrap(api.api.purchases.next.$get()).catch(() => null);
+        if (next) setH((x) => (x ? { ...x, billNo: next.billNo } : x));
+      }
+    }
+    setSaving(false);
+  };
+
+  const showAll = async () => {
+    try {
+      setList(await unwrap(api.api.purchases.$get()));
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
+
+  const loadBill = async (billNo: string) => {
+    setList(null);
+    const { bill } = await unwrap(api.api.purchases.bill.$get({ query: { no: billNo } }));
+    if (!bill) return;
+    const cancelled = bill.status === 'Cancelled';
+    const supplier = data.suppliers.find((s) => s.code === bill.suppCode) ?? {
+      code: bill.suppCode,
+      name: bill.suppName,
+      state: '',
+      stateCode: '',
+      gstin: '',
+    };
+    setH({
+      billNo: bill.billNo,
+      billDate: bill.billDate,
+      supplyWith: bill.supplyWith,
+      suppInvNo: bill.suppInvNo,
+      suppInvDate: bill.suppInvDate,
+      orderNo: bill.orderNo,
+      orderDate: bill.orderDate ?? '',
+      orderType: bill.orderType,
+      goodsRecNo: bill.goodsRecNo,
+      recDate: bill.recDate,
+      transporter: bill.transporter,
+      narration: bill.narration,
+      location: bill.lines.find((l) => l.location)?.location ?? '',
+      supplier,
+      // Bills saved before the State box existed show the supplier's.
+      state: bill.state || stateOf(supplier),
+      interState: bill.isInterState,
+      freight: fa(bill.freight),
+    });
+    setLines(bill.lines);
+    // A cancelled bill opens for reference only: saving would re-post it.
+    setEditing(cancelled ? null : bill.billNo);
+    setShownCancelled(cancelled);
+    setErrors({});
+    clearEntry();
+    if (cancelled) toast(pm.shownCancelled(bill.billNo), 'error');
+  };
+
+  const cancelBill = async () => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await unwrap(api.api.purchases.cancel.$post({ json: { billNo: editing } }));
+      toast(pm.cancelled(h.billNo));
+      setConfirm(false);
+      await newBill();
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+    setConfirm(false);
+    setSaving(false);
+  };
+
+  // Filled boxes in the popup, shown on its button so nothing entered there goes unseen.
+  const otherCount = [
+    h.orderNo,
+    h.orderDate,
+    h.orderType,
+    h.goodsRecNo,
+    h.recDate,
+    h.narration,
+    h.transporter,
+  ].filter((v) => v.trim()).length;
+  const openOther = () => {
+    setOtherOpen(true);
+    // The cursor starts on the popup's first box.
+    setTimeout(() => document.getElementById(OTHER_IDS[0]!)?.focus(), 50);
+  };
+
+  return {
+    canEdit,
+    once,
+    shownCancelled,
+    fyFrom: me.data.fyFrom,
+    fyTo: me.data.fyTo,
+    data,
+    setup,
+    h,
+    set,
+    lines,
+    entry,
+    setE,
+    byCode,
+    setByCode,
+    codeFirst,
+    errors,
+    setErrors,
+    editing,
+    saving,
+    list,
+    setList,
+    confirm,
+    setConfirm,
+    printOpen,
+    setPrintOpen,
+    lastSaved,
+    otherOpen,
+    setOtherOpen,
+    otherCount,
+    openOther,
+    descOpen,
+    setDescOpen,
+    descCount,
+    serialError,
+    serialMode,
+    pieces,
+    itemRefs,
+    totals,
+    entryLine,
+    entryTax,
+    shownPct,
+    shownAmt,
+    onSupplier,
+    onItem,
+    addLine,
+    editLine,
+    removeLine,
+    newBill,
+    save,
+    showAll,
+    loadBill,
+    cancelBill,
+    /** The screen's Enter order, for the popups that hand the cursor back. */
+    nav: NAV,
+  };
+}
+export type PurchaseBill = NonNullable<ReturnType<typeof usePurchaseBill>>;
+
+/** A plain text box of the header or of Other Details; red while Save is waiting for it. */
+export function PurchaseText({
+  s: { h, set, errors, setErrors },
+  id,
+  nav,
+  hint,
+}: {
+  s: PurchaseBill;
+  id: keyof Header & string;
+  nav?: number;
+  hint?: string;
+}) {
+  return (
+    <input
+      id={`pi-${id}`}
+      data-nav={nav}
+      value={h[id] as string}
+      placeholder={hint}
+      autoComplete="off"
+      onChange={(e) => {
+        set({ [id]: e.target.value });
+        if (errors[id as MustFill]) setErrors((x) => ({ ...x, [id]: false }));
+      }}
+      className={boxClass(errors[id as MustFill])}
+    />
+  );
+}
+
+/** The popups every Purchase Invoice screen opens: print, all purchases, an item's description
+ *  lines, Other Details, cancel. */
+export function PurchasePopups({ s }: { s: PurchaseBill }) {
+  const { h, set, entry, setE, editing, lastSaved, saving, serialMode, nav } = s;
+  const { list, setList, confirm, setConfirm, printOpen, setPrintOpen, loadBill, cancelBill } = s;
+  const { otherOpen, setOtherOpen, descOpen, setDescOpen } = s;
+  return (
+    <>
+      <PrintInvoice
+        kind="purchase"
+        open={printOpen}
+        defaultNo={editing ?? lastSaved}
+        onDone={() => setPrintOpen(false)}
+      />
+      <PurchaseList
+        open={!!list}
+        rows={list ?? []}
+        onPick={(r) =>
+          void loadBill(r.billNo).catch((err: unknown) => toast(errorText(err), 'error'))
+        }
+        onClose={() => setList(null)}
+      />
+      <Dialog
+        open={descOpen && !serialMode}
+        onClose={() => setDescOpen(false)}
+        title={['Item', 'Description']}
+        className="w-[520px]"
+      >
+        <div className="flex flex-col gap-3 px-[26px] pb-[22px] pt-[14px]">
+          {entry.item && <p className="m-0 text-sm font-semibold">{entry.item.name}</p>}
+          {[0, 1, 2, 3].map((k) => (
+            <Cell key={k} id={`pi-desc-${k}`} label={`Description ${k + 1}`}>
+              <input
+                id={`pi-desc-${k}`}
+                autoFocus={k === 0}
+                value={entry.desc[k]}
+                autoComplete="off"
+                onChange={(e) =>
+                  setE({ desc: entry.desc.map((d, i) => (i === k ? e.target.value : d)) })
+                }
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  if (k < 3) document.getElementById(`pi-desc-${k + 1}`)?.focus();
+                  else setDescOpen(false);
+                }}
+                className={boxClass()}
+              />
+            </Cell>
+          ))}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setDescOpen(false);
+                focusNav(nav.qty);
+              }}
+              className="flex h-11 cursor-pointer items-center bg-primary px-5 text-[15px] font-semibold text-primary-foreground"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </Dialog>
+      <Dialog
+        open={otherOpen}
+        onClose={() => setOtherOpen(false)}
+        title={['Other', 'Details']}
+        className="w-[560px]"
+      >
+        <div className="flex flex-col gap-3 px-[26px] pb-[22px] pt-[14px]">
+          <div
+            className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 max-sm:grid-cols-1"
+            // Enter walks the seven boxes; on the last one it closes and goes to the item.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey) return;
+              const i = OTHER_IDS.indexOf((e.target as HTMLElement).id);
+              if (i < 0) return;
+              e.preventDefault();
+              if (i < OTHER_IDS.length - 1) document.getElementById(OTHER_IDS[i + 1]!)?.focus();
+              else {
+                setOtherOpen(false);
+                focusNav(nav.item);
+              }
+            }}
+          >
+            <Cell id="pi-orderNo" label="Order No.">
+              <PurchaseText s={s} id="orderNo" />
+            </Cell>
+            <Cell id="pi-orderDate" label="Order Date">
+              <DateBox
+                id="pi-orderDate"
+                value={h.orderDate}
+                placeholder="Select date"
+                format={dmy}
+                className={boxClass()}
+                onChange={(orderDate) => set({ orderDate })}
+              />
+            </Cell>
+            <Cell id="pi-orderType" label="Order Type">
+              <PurchaseText s={s} id="orderType" />
+            </Cell>
+            <Cell id="pi-goodsRecNo" label="Goods Rec No">
+              <PurchaseText s={s} id="goodsRecNo" />
+            </Cell>
+            <Cell id="pi-recDate" label="Rec. Date">
+              <PurchaseText s={s} id="recDate" />
+            </Cell>
+            <Cell id="pi-transporter" label="Transporter">
+              <PurchaseText s={s} id="transporter" />
+            </Cell>
+            <Cell id="pi-narration" label="Narration" className="col-span-2 max-sm:col-span-1">
+              <PurchaseText s={s} id="narration" hint="Optional" />
+            </Cell>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setOtherOpen(false);
+                focusNav(nav.item);
+              }}
+              className="flex h-11 cursor-pointer items-center bg-primary px-5 text-[15px] font-semibold text-primary-foreground"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </Dialog>
+      <ConfirmDelete
+        open={confirm}
+        title={['Cancel', 'Purchase']}
+        text={pm.cancelConfirm(h.billNo)}
+        confirmLabel="Cancel bill"
+        cancelLabel="Keep it"
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => void cancelBill()}
+        busy={saving}
+      />
+    </>
+  );
+}

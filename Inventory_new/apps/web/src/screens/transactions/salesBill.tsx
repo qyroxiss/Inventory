@@ -1,0 +1,785 @@
+// The Sales Invoice's working parts, shared by every look of the screen (split out of
+// SalesInvoiceScreen.tsx on 2026-12-24, unchanged): the bill being typed, its sums, Add, Save,
+// reopening and cancelling, and the popups. The layouts are SalesInvoiceScreen.tsx (the usual
+// one) and food/FoodSalesInvoice.tsx. A change here reaches both.
+//
+// Figures are worked out as you type with MDA's maths (@qi/core saleLine / saleTotals); the server works them out again and checks the stock.
+//
+// Kept as MDA has it:
+//   - The page opens on Sale Type, set to the first type; changing it on a new bill renumbers
+//     the bill under that type's prefix.
+//   - The customer is picked from Sundry Debtors; picking fills the address block, which stays
+//     editable for a one-off delivery address. An item jumps to Required Qty; Add returns to the
+//     item.
+//   - A cancelled bill opens for reference only and its Save collides with its own number.
+//
+// Changed 2026-11-14 (user's request: every option must work):
+//   - Location is picked from Godown (when there are any) and applies to every line on save.
+//   - A cash sale picks its Cash or Bank account, and can be to a walk-in customer: a typed
+//     name, with the State chosen here and the GST No. in Other Details.
+//   - Other Details has a Narration; Sale Type and Name say what's missing, not just turn red.
+//
+// Changed at the user's request (2026-10-11): the State sits beside the Name and decides CGST +
+// SGST or IGST. Since 2026-11-13 it can't be edited here: it comes from the customer's ledger,
+// and picking a customer recomputes every line.
+// Changed at the user's request (2026-11-09), as on the Purchase Invoice: Mobile, Address, Area,
+// City and GST No. moved into the "Other Details" popup beside GST. Picking a customer still
+// fills them. Enter: Name → Other Details (Enter opens it and walks its boxes; the last
+// one closes it and goes to the item).
+
+import {
+  GST_STATES,
+  f2,
+  isInterState,
+  saleLine,
+  saleMessages as sm,
+  saleTotals,
+  serialMessages,
+  stateCodeOfName,
+  type SaleLine as CoreLine,
+} from '@qi/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useCanEdit } from '../../access.tsx';
+import { api, unwrap, type OkBody } from '../../api.ts';
+import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
+import { serialNav, type SerialChoice } from '../../components/Serials.tsx';
+import { toast } from '../../components/Toast.tsx';
+import { fa, fq } from '../../format.ts';
+import { preferences } from '../../prefs.ts';
+import { defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
+import { PrintInvoice } from './print.tsx';
+import { SaleList } from './SaleList.tsx';
+import { Cell, boxClass, focusNav, useOnce } from './shared.tsx';
+
+type Setup = OkBody<Awaited<ReturnType<typeof api.api.sales.setup.$get>>>;
+/** A line with the serial numbers sold on it (2026-12-02). */
+export type SaleLine = CoreLine & { serials?: string[] };
+export type Customer = Setup['customers'][number];
+export type Item = Setup['items'][number];
+export type SaleType = Setup['saleTypes'][number];
+type ListRow = OkBody<Awaited<ReturnType<typeof api.api.sales.$get>>>[number];
+
+/** Each box's place in the Enter order. A screen brings its own, in the order it draws them. */
+export type SaleNav = Record<
+  | 'saleType'
+  | 'billDate'
+  | 'location'
+  | 'customer'
+  | 'other'
+  | 'item'
+  | 'qty'
+  | 'rate'
+  | 'discPct'
+  | 'discAmt'
+  | 'add'
+  | 'billDiscPct'
+  | 'billDiscAmt'
+  | 'save',
+  number
+>;
+const HEADER = ['saleType', 'billDate', 'location', 'customer', 'other'] as const;
+
+/** The next header box after `from` in this screen's own Enter order. */
+const after = (nav: SaleNav, from: (typeof HEADER)[number]) =>
+  Math.min(...HEADER.map((k) => nav[k]).filter((n) => n > nav[from]));
+
+/** The Other Details popup's boxes, in Enter order. */
+const OTHER = [
+  ['mobile', 'Mobile'],
+  ['address', 'Address'],
+  ['area', 'Area'],
+  ['city', 'City'],
+  ['gstNo', 'GST No'],
+  ['narration', 'Narration'],
+] as const;
+
+type Header = {
+  billNo: string;
+  billDate: string;
+  saleType: SaleType | null;
+  isCash: boolean;
+  customer: Customer | null;
+  /** What's printed: the picked customer's name, or the stored one on a reopened bill. */
+  custName: string;
+  area: string;
+  city: string;
+  address: string;
+  state: string;
+  mobile: string;
+  gstNo: string;
+  location: string;
+  interState: boolean;
+  billDiscPct: string;
+  billDiscAmt: string;
+  /** A cash sale's Cash or Bank ledger. */
+  cashAccount: string;
+  narration: string;
+};
+
+type Entry = {
+  item: Item | null;
+  qty: string;
+  rate: string;
+  discPct: string;
+  discAmt: string;
+  /** Which discount box was typed in; the other one is worked out from it. */
+  discBy: 'pct' | 'amt';
+  line: number | null;
+  /** A serial-numbered item's pieces, ticked from those in stock; the quantity follows. */
+  serials: string[];
+};
+const blankEntry = (): Entry => ({
+  item: null,
+  qty: fq(0),
+  rate: fa(0),
+  discPct: '0.00',
+  discAmt: fa(0),
+  discBy: 'pct',
+  line: null,
+  serials: [],
+});
+export const num = (s: string) => Number(s) || 0;
+/** Every state by name, for a walk-in customer's State. */
+export const STATE_NAMES = [...new Set(Object.values(GST_STATES))].sort();
+const nextNo = async (prefix?: string) =>
+  (await unwrap(api.api.sales.next.$get({ query: prefix ? { prefix } : {} }))).billNo;
+
+/** Everything a Sales Invoice screen does apart from its layout; null while it loads. */
+export function useSalesBill({
+  nav: NAV,
+  start,
+  onSaved,
+}: {
+  nav: SaleNav;
+  /** The box the cursor starts on. */
+  start: (typeof HEADER)[number];
+  /** Shows the saved bill in the screen's own way, instead of the usual message. */
+  onSaved?: (bill: { billNo: string; name: string; net: number; isNew: boolean }) => void;
+}) {
+  // Role Permissions: on a View only page nothing can be saved, changed or cancelled.
+  const canEdit = useCanEdit();
+  const once = useOnce();
+  // A cancelled document is shown for reference only: no Save until New.
+  const [shownCancelled, setShownCancelled] = useState(false);
+  const queryClient = useQueryClient();
+  const me = useQuery({ queryKey: ['book-me'], queryFn: () => unwrap(api.api.book.me.$get()) });
+  const setup = useQuery({
+    queryKey: ['sale-setup'],
+    queryFn: () => unwrap(api.api.sales.setup.$get()),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const data = setup.data;
+
+  const [h, setH] = useState<Header | null>(null);
+  const [lines, setLines] = useState<SaleLine[]>([]);
+  const [entry, setEntry] = useState<Entry>(blankEntry);
+  // Item Code or Item Name first, as the Admin set it in Company Settings.
+  const codeFirst = () => preferences().itemEntry === 'code';
+  const [byCode, setByCode] = useState(codeFirst);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ saleType?: boolean; customer?: boolean }>({});
+  const [saving, setSaving] = useState(false);
+  const [list, setList] = useState<ListRow[] | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
+  /** The bill last saved here, offered first by Sale Print. */
+  const [lastSaved, setLastSaved] = useState('');
+  const started = useRef(false);
+  // Serial No. (2026-12-03): the item's serial numbers in stock, offered in each box below the
+  // entry row; the boxes turn red when Add finds one empty.
+  const [stock, setStock] = useState<SerialChoice[]>([]);
+  const [serialError, setSerialError] = useState(false);
+  // An Add waiting on the stock check (2026-12-03).
+  const checking = useRef(false);
+
+  const firstType = () => data?.saleTypes[0] ?? null;
+  const blankHeader = (billNo: string): Header => ({
+    billNo,
+    billDate: defaultVoucherDate(me.data?.fyFrom, me.data?.fyTo),
+    saleType: firstType(),
+    isCash: true,
+    customer: null,
+    custName: '',
+    area: '',
+    city: '',
+    address: '',
+    state: '',
+    mobile: '',
+    gstNo: '',
+    location: '',
+    interState: false,
+    billDiscPct: '0.00',
+    billDiscAmt: fa(0),
+    cashAccount: data?.cashAccounts[0]?.code ?? '',
+    narration: '',
+  });
+
+  useEffect(() => {
+    if (!data || !me.data || started.current) return;
+    started.current = true;
+    void nextNo(firstType()?.prefix).then((no) => {
+      setH(blankHeader(no));
+      focusNav(NAV[start]);
+      if (!data.saleTypes.length) toast(sm.noSaleTypes, 'error');
+    });
+  }, [data, me.data]);
+
+  if (!data || !me.data || !h) {
+    return null;
+  }
+
+  const set = (patch: Partial<Header>) => setH((x) => ({ ...x!, ...patch }));
+  const setE = (patch: Partial<Entry>) => setEntry((x) => ({ ...x, ...patch }));
+  // The lookups show each item's Unit, GST % and Rate beside it.
+  // Inactive items can't go on a new line (2026-11-14); old lines keep their stored name.
+  const itemRefs = data.items
+    .filter((i) => i.isActive)
+    .map((i) => ({
+      ...i,
+      extra: [i.unit, `GST ${i.gstRate}%`, i.saleRate > 0 ? `₹${fa(i.saleRate)}` : '']
+        .filter(Boolean)
+        .join('  ·  '),
+    }));
+  const gstRateOf = (code: string) => data.items.find((i) => i.code === code)?.gstRate ?? 0;
+  const totals = saleTotals(lines, num(h.billDiscPct), num(h.billDiscAmt));
+  // The entry row's discount: the box typed in wins, the other shows what it comes to.
+  const disP = entry.discBy === 'pct' ? num(entry.discPct) : 0;
+  const disA = entry.discBy === 'amt' ? num(entry.discAmt) : 0;
+  const gross = num(entry.qty) * num(entry.rate);
+  const shownPct =
+    entry.discBy === 'pct' ? entry.discPct : gross > 0 ? f2((disA / gross) * 100) : '0.00';
+  const shownAmt = entry.discBy === 'amt' ? entry.discAmt : fa(Math.round(gross * disP) / 100);
+  const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
+  const pieces = Math.max(0, Math.floor(num(entry.qty)));
+  /** The item's serial numbers in stock in the bill's godown, less those already on the bill's
+   *  other lines: what the Serial No. boxes offer. Sold ones never come back here. */
+  const loadSerials = async (it: Item | null = entry.item, line = entry.line) => {
+    if (!it) return;
+    try {
+      const rows = await unwrap(
+        api.api.serials['in-stock'].$get({
+          query: { item: it.code, ...(h.location.trim() ? { godown: h.location.trim() } : {}) },
+        }),
+      );
+      const taken = new Set(lines.flatMap((l, i) => (i === line ? [] : (l.serials ?? []))));
+      setStock(
+        rows
+          .filter((r) => !taken.has(r.serial))
+          .map((r) => ({
+            serial: r.serial,
+            note: [r.godown, r.inKind === 'OP' ? 'Opening' : r.inRef].filter(Boolean).join(' · '),
+          })),
+      );
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
+  const entryLine = entry.item
+    ? saleLine({
+        itemCode: entry.item.code,
+        itemName: entry.item.name,
+        qty: num(entry.qty),
+        rate: num(entry.rate),
+        disP,
+        disA,
+        gstRate: entry.item.gstRate,
+        interState: h.interState,
+      })
+    : null;
+
+  /** Only a new bill renumbers; an existing one keeps the number it was saved under. */
+  const onSaleType = async (t: SaleType) => {
+    set({ saleType: t });
+    setErrors((e) => ({ ...e, saleType: false }));
+    if (editing === null) {
+      const billNo = await nextNo(t.prefix);
+      set({ billNo });
+    }
+    focusNav(after(NAV, 'saleType'));
+  };
+
+  /** A new State can change the supply type, so every line is recomputed. Blank counts as the
+   *  company's own state. */
+  const applyState = (state: string) => {
+    const inter = isInterState(data.companyStateCode, stateCodeOfName(state));
+    set({ state, interState: inter });
+    setLines((ls) =>
+      ls.map((l) => ({
+        ...saleLine({
+          ...l,
+          disA: l.disP > 0 ? 0 : l.disA,
+          gstRate: gstRateOf(l.itemCode),
+          interState: inter,
+        }),
+        serials: l.serials,
+      })),
+    );
+  };
+
+  /** The address block comes from the ledger, the State too (else the state of its code). */
+  const onCustomer = (c: Customer) => {
+    set({
+      customer: c,
+      custName: c.name,
+      address: c.address,
+      city: c.city,
+      mobile: c.mobile,
+      gstNo: c.gstNo,
+    });
+    applyState(c.state.trim() || GST_STATES[c.stateCode] || '');
+    setErrors((e) => ({ ...e, customer: false }));
+    focusNav(after(NAV, 'customer'));
+  };
+
+  const onItem = (it: Item) => {
+    setEntry((x) => ({
+      ...x,
+      item: it,
+      rate: it.saleRate > 0 && num(x.rate) === 0 ? fa(it.saleRate) : x.rate,
+      serials: x.item?.code === it.code ? x.serials : [],
+    }));
+    // A serial-numbered item fetches its serial numbers in stock for the boxes.
+    if (data.serialBilling && it.serialNo && !it.isService) void loadSerials(it, entry.line);
+    focusNav(NAV.qty);
+  };
+
+  const addLine = async () => {
+    if (checking.current) return;
+    if (!entry.item) {
+      toast(sm.selectItemFirst, 'error');
+      return focusNav(NAV.item);
+    }
+    if (num(entry.qty) <= 0) {
+      toast(sm.qtyZero, 'error');
+      return focusNav(NAV.qty);
+    }
+    // Serial No. (2026-12-03): one picked per piece, or the line isn't added.
+    const boxes = Array.from({ length: pieces }, (_, k) => entry.serials[k] ?? '');
+    if (serialMode) {
+      if (!Number.isInteger(num(entry.qty))) {
+        toast(serialMessages.wholeQty(entry.item.name), 'error');
+        return focusNav(NAV.qty);
+      }
+      const blank = boxes.findIndex((x) => !x);
+      if (blank >= 0) {
+        setSerialError(true);
+        toast(
+          serialMessages.missing(entry.item.name, boxes.filter((x) => !x).length, pieces),
+          'error',
+        );
+        return focusNav(serialNav(NAV.discAmt, 0));
+      }
+    }
+    // Stock in hand (user's request, 2026-12-03): unless Company Settings allows negative stock,
+    // the line isn't added beyond it, counting the bill's other lines of the item. Serial pieces
+    // are picked from stock already; services carry none.
+    if (!preferences().allowNegativeStock && !serialMode && !entry.item.isService) {
+      const item = entry.item;
+      checking.current = true;
+      try {
+        const r = await unwrap(
+          api.api.stock.check.$post({
+            json: {
+              lines: [
+                ...lines
+                  .filter((l, i) => i !== entry.line && l.itemCode === item.code)
+                  .map((l) => ({
+                    itemCode: l.itemCode,
+                    itemName: l.itemName,
+                    qty: l.qty,
+                    location: l.location,
+                  })),
+                {
+                  itemCode: item.code,
+                  itemName: item.name,
+                  qty: num(entry.qty),
+                  location: h.location.trim() || null,
+                },
+              ],
+              date: h.billDate || undefined,
+              saleBillNo: editing ?? undefined,
+            },
+          }),
+        );
+        if (r.message) {
+          toast(r.message, 'error');
+          return focusNav(NAV.qty);
+        }
+      } catch (err) {
+        toast(errorText(err), 'error');
+        return;
+      } finally {
+        checking.current = false;
+      }
+    }
+    const line: SaleLine = saleLine({
+      itemCode: entry.item.code,
+      itemName: entry.item.name,
+      hsnNo: entry.item.hsnNo,
+      unit: entry.item.unit,
+      location: h.location.trim() || null,
+      qty: num(entry.qty),
+      rate: num(entry.rate),
+      disP,
+      disA,
+      gstRate: entry.item.gstRate,
+      interState: h.interState,
+    });
+    if (serialMode) line.serials = boxes;
+    setLines((ls) =>
+      entry.line !== null ? ls.map((l, i) => (i === entry.line ? line : l)) : [...ls, line],
+    );
+    setEntry(blankEntry());
+    setSerialError(false);
+    focusNav(NAV.item);
+  };
+
+  const editLine = (i: number) => {
+    const l = lines[i]!;
+    const it = data.items.find((x) => x.code === l.itemCode) ?? {
+      code: l.itemCode,
+      name: l.itemName,
+      unit: l.unit,
+      hsnNo: l.hsnNo,
+      gstRate: l.sgstP + l.cgstP + l.igstP,
+      saleRate: 0,
+      isActive: false,
+      serialNo: (l.serials?.length ?? 0) > 0,
+      isService: false,
+    };
+    setEntry({
+      item: it,
+      qty: fq(l.qty),
+      rate: fa(l.rate),
+      discPct: f2(l.disP),
+      discAmt: fa(l.disA),
+      discBy: l.disP > 0 ? 'pct' : 'amt',
+      line: i,
+      serials: l.serials ?? [],
+    });
+    setSerialError(false);
+    if (data.serialBilling && it.serialNo && !it.isService) void loadSerials(it, i);
+    focusNav(NAV.qty);
+  };
+
+  const removeLine = (i: number) => {
+    setLines((ls) => ls.filter((_, k) => k !== i));
+    if (entry.line === i) setE({ line: null });
+  };
+
+  const newBill = async () => {
+    setShownCancelled(false);
+    const billNo = await nextNo(firstType()?.prefix);
+    // Masters added meanwhile (another tab) show up on the fresh bill.
+    void setup.refetch();
+    setH(blankHeader(billNo));
+    setLines([]);
+    setEditing(null);
+    setErrors({});
+    setByCode(codeFirst());
+    setEntry(blankEntry());
+    focusNav(NAV[start]);
+  };
+
+  const save = async () => {
+    // The form's validators: Sale Type and the customer turn red.
+    const e = { saleType: !h.saleType, customer: !h.custName.trim() };
+    setErrors(e);
+    // The message too, not just the red box (MDA's text was hidden: Q-22).
+    if (e.saleType) toast(sm.saleTypeRequired, 'error');
+    else if (e.customer) toast(sm.customerRequired, 'error');
+    if (e.saleType || e.customer || saving) return;
+    setSaving(true);
+    const body = {
+      billNo: h.billNo,
+      billDate: h.billDate,
+      saleType: h.saleType?.name ?? null,
+      isCash: h.isCash,
+      custCode: h.customer?.code ?? null,
+      custName: h.custName,
+      address: h.address,
+      area: h.area,
+      city: h.city,
+      state: h.state,
+      stateCode: stateCodeOfName(h.state) || null,
+      mobile: h.mobile,
+      gstNo: h.gstNo,
+      location: h.location,
+      billDiscPct: num(h.billDiscPct),
+      billDiscAmt: num(h.billDiscAmt),
+      interState: h.interState,
+      cashAccount: h.isCash ? h.cashAccount || null : null,
+      narration: h.narration,
+      lines: lines.map((l) => ({
+        itemCode: l.itemCode,
+        itemName: l.itemName,
+        hsnNo: l.hsnNo,
+        unit: l.unit,
+        // The bill's Location applies to every line (MDA stamped it as each line was added).
+        location: h.location.trim() || null,
+        qty: l.qty,
+        rate: l.rate,
+        disP: l.disP,
+        disA: l.disA,
+        gstRate: l.sgstP + l.cgstP + l.igstP,
+        ...(l.serials?.length ? { serials: l.serials } : {}),
+      })),
+    };
+    try {
+      if (editing === null) await unwrap(api.api.sales.$post({ json: body }));
+      else await unwrap(api.api.sales.$put({ json: body }));
+      const isNew = editing === null;
+      if (onSaved) onSaved({ billNo: h.billNo, name: h.custName, net: totals.net, isNew });
+      else toast(isNew ? sm.saved(h.billNo, totals.net) : sm.updated(h.billNo));
+      setLastSaved(h.billNo);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      await newBill();
+    } catch (err) {
+      toast(errorText(err), 'error');
+      // The number was taken meanwhile (another user or tab): take the next free one, so the
+      // message's "Save again" works.
+      if (editing === null && numberTaken(err)) {
+        const billNo = await nextNo(h.billNo.replace(/\d+$/, '') || undefined).catch(() => '');
+        if (billNo) setH((x) => (x ? { ...x, billNo } : x));
+      }
+    }
+    setSaving(false);
+  };
+
+  const showAll = async () => {
+    try {
+      setList(await unwrap(api.api.sales.$get()));
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
+
+  const loadBill = async (billNo: string) => {
+    setList(null);
+    const { bill } = await unwrap(api.api.sales.bill.$get({ query: { no: billNo } }));
+    if (!bill) return;
+    const cancelled = bill.status === 'Cancelled';
+    setH({
+      billNo: bill.billNo,
+      billDate: bill.billDate,
+      saleType: data.saleTypes.find((t) => t.name === bill.saleType) ?? null,
+      isCash: bill.payMode !== 'Credit',
+      // A customer no longer listed (inactive, or moved) keeps its link (MDA dropped it: Q-53).
+      customer:
+        data.customers.find((c) => c.code === bill.custCode) ??
+        (bill.custCode
+          ? {
+              code: bill.custCode,
+              name: bill.custName,
+              address: bill.address,
+              city: bill.city,
+              state: bill.state,
+              stateCode: stateCodeOfName(bill.state),
+              mobile: bill.mobile,
+              gstNo: bill.gstNo,
+            }
+          : null),
+      custName: bill.custName,
+      area: bill.area,
+      city: bill.city,
+      address: bill.address,
+      state: bill.state,
+      mobile: bill.mobile,
+      gstNo: bill.gstNo,
+      location: bill.location,
+      interState: bill.isInterState,
+      billDiscPct: f2(bill.billDiscPct),
+      billDiscAmt: fa(bill.billDiscAmt),
+      cashAccount: bill.cashAccount,
+      narration: bill.narration,
+    });
+    setLines(bill.lines);
+    setEditing(cancelled ? null : bill.billNo);
+    setShownCancelled(cancelled);
+    setErrors({});
+    setEntry(blankEntry());
+    if (cancelled) toast(sm.shownCancelled(bill.billNo), 'error');
+  };
+
+  const cancelBill = async () => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await unwrap(api.api.sales.cancel.$post({ json: { billNo: editing } }));
+      toast(sm.cancelled(h.billNo));
+      setConfirm(false);
+      await newBill();
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+    setConfirm(false);
+    setSaving(false);
+  };
+
+  // Filled boxes in the popup, shown on its button so nothing there goes unseen.
+  const otherCount = OTHER.filter(([k]) => h[k].trim()).length;
+  const openOther = () => {
+    setOtherOpen(true);
+    // The cursor starts on the popup's first box.
+    setTimeout(() => document.getElementById(`si-${OTHER[0][0]}`)?.focus(), 50);
+  };
+  const closeOther = () => {
+    setOtherOpen(false);
+    focusNav(NAV.item);
+  };
+
+  return {
+    canEdit,
+    once,
+    shownCancelled,
+    fyFrom: me.data.fyFrom,
+    fyTo: me.data.fyTo,
+    data,
+    setup,
+    h,
+    set,
+    lines,
+    entry,
+    setE,
+    byCode,
+    setByCode,
+    errors,
+    setErrors,
+    editing,
+    saving,
+    list,
+    setList,
+    confirm,
+    setConfirm,
+    printOpen,
+    setPrintOpen,
+    lastSaved,
+    otherOpen,
+    setOtherOpen,
+    otherCount,
+    openOther,
+    closeOther,
+    stock,
+    serialError,
+    serialMode,
+    pieces,
+    itemRefs,
+    totals,
+    entryLine,
+    shownPct,
+    shownAmt,
+    applyState,
+    onSaleType,
+    onCustomer,
+    onItem,
+    addLine,
+    editLine,
+    removeLine,
+    newBill,
+    save,
+    showAll,
+    loadBill,
+    cancelBill,
+  };
+}
+export type SalesBill = NonNullable<ReturnType<typeof useSalesBill>>;
+
+/** A plain text box of the header or of Other Details. */
+export function SaleText({
+  s: { h, set },
+  id,
+  nav,
+}: {
+  s: SalesBill;
+  id: 'area' | 'city' | 'address' | 'mobile' | 'gstNo' | 'location' | 'narration';
+  nav?: number;
+}) {
+  return (
+    <input
+      id={`si-${id}`}
+      data-nav={nav}
+      value={h[id]}
+      autoComplete="off"
+      onChange={(e) => set({ [id]: e.target.value })}
+      className={boxClass()}
+    />
+  );
+}
+
+/** The popups every Sales Invoice screen opens: print, Other Details, all sales, cancel. */
+export function SalesPopups({ s }: { s: SalesBill }) {
+  const { h, editing, lastSaved, saving, list, setList, confirm, setConfirm } = s;
+  const { printOpen, setPrintOpen, otherOpen, setOtherOpen, closeOther, loadBill, cancelBill } = s;
+  return (
+    <>
+      <PrintInvoice
+        kind="sale"
+        open={printOpen}
+        defaultNo={editing ?? lastSaved}
+        onDone={() => setPrintOpen(false)}
+      />
+      <Dialog
+        open={otherOpen}
+        onClose={() => setOtherOpen(false)}
+        title={['Other', 'Details']}
+        className="w-[560px]"
+      >
+        <div className="flex flex-col gap-3 px-[26px] pb-[22px] pt-[14px]">
+          <div
+            className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 max-sm:grid-cols-1"
+            // Enter walks the boxes; on the last one it closes and goes to the item.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey) return;
+              const i = OTHER.findIndex(([k]) => `si-${k}` === (e.target as HTMLElement).id);
+              if (i < 0) return;
+              e.preventDefault();
+              if (i < OTHER.length - 1) document.getElementById(`si-${OTHER[i + 1]![0]}`)?.focus();
+              else closeOther();
+            }}
+          >
+            {OTHER.map(([k, label]) => (
+              <Cell
+                key={k}
+                id={`si-${k}`}
+                label={label}
+                className={k === 'address' ? 'col-span-2 max-sm:col-span-1' : undefined}
+              >
+                <SaleText s={s} id={k} />
+              </Cell>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={closeOther}
+              className="flex h-11 cursor-pointer items-center bg-primary px-5 text-[15px] font-semibold text-primary-foreground"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </Dialog>
+      <SaleList
+        open={!!list}
+        rows={list ?? []}
+        onPick={(r) =>
+          void loadBill(r.billNo).catch((err: unknown) => toast(errorText(err), 'error'))
+        }
+        onClose={() => setList(null)}
+      />
+      <ConfirmDelete
+        open={confirm}
+        title={['Cancel', 'Sale']}
+        text={sm.cancelConfirm(h.billNo)}
+        confirmLabel="Cancel bill"
+        cancelLabel="Keep it"
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => void cancelBill()}
+        busy={saving}
+      />
+    </>
+  );
+}

@@ -7,7 +7,7 @@ Compiled 2026-12-24 from:
   no longer on disk.
 
 **Read this first** if you are a new developer or a new Claude session joining the project. The
-technical detail lives in the other files under `../Inventory/docs/` (every `docs/…` path below is there); this file explains _why_ things are the
+technical detail lives in the other files under `docs/` of the `qyroxiss/Inventory` code repo (every `docs/…` path below is there); this file explains _why_ things are the
 way they are and what the owner has asked for.
 
 > Secrets are **not** in this file or anywhere in the repo. Database passwords, `APP_SECRET`,
@@ -222,6 +222,15 @@ Indian traders. It is a TypeScript rebuild of the company's older Flutter + SQLi
   fonts, with food and dairy drawings, plain-word lines and a three-step bill. Dashboard and Sales
   Invoice are approved, for computer and phone.
 - Everything needed to continue is in [design/food-dairy/README.md](design/food-dairy/README.md).
+- The same day the owner said to **start building**: "Keep all the options logic like the inventory
+  software with the latest design we have made for the new Inventory." Built in `Inventory_new/` as one
+  app with an industry on each customer account. How it is arranged: [README.md](README.md).
+- **A folder for every customer** (24 Dec): the owner wants each customer's data cut off from every other
+  account's. Separate databases were built first; the owner then chose **one database,
+  `qyroxis_inventory`, with a folder inside it named after each company they create**, holding all its
+  data. Built and tested on Postgres 17 for every new account, whatever its industry; accounts made
+  before stay in the main folder (`public`). The website-serving code from `vps-migration` was brought
+  into `Inventory_new/` at the same time. Running it: [docs/VPS.md](docs/VPS.md).
 
 ## 4. Where things stand (24 Dec 2026)
 
@@ -234,15 +243,15 @@ Indian traders. It is a TypeScript rebuild of the company's older Flutter + SQLi
 | Desktop (Tauri)                                                                                                       | Decided, not started                                                                                  |
 | Mobile app                                                                                                            | Not started                                                                                           |
 | Industry platform (P1–P8)                                                                                             | Planned; waiting on the owner's 3 decisions                                                           |
-| Food & Dairy design                                                                                                   | Look, Dashboard and Sales Invoice approved; Purchase Invoice, Stock Item, a report and the printed bill are next |
-| Food & Dairy pack                                                                                                     | Planned; waiting on more customer info (their sales bill, item list, how they sell, current software) |
+| Food & Dairy look                                                                                                     | Built in `Inventory_new/`: frame, menu, Dashboard, Sales Invoice and Purchase Invoice. The other screens work inside the new frame with today's layout. Not on the live site |
+| Food & Dairy features                                                                                                  | Planned; waiting on more customer info (their sales bill, item list, how they sell, current software) |
 
 ### Open questions for the owner
 
-1. Is the industry set per customer or per company?
+1. ~~Is the industry set per customer or per company?~~ Per customer (24 Dec).
 2. May the customer's Admin switch modules off within what was given?
 3. Pricing by industry, or by module?
-4. Merge `vps-migration` into `main`?
+4. ~~Merge `vps-migration` into `main`?~~ Its code is in `Inventory_new/` since 24 Dec.
 5. Is it OK to start P1 (module switches)?
 
 ### Open items carried from earlier
@@ -254,8 +263,7 @@ Indian traders. It is a TypeScript rebuild of the company's older Flutter + SQLi
 
 ## 5. Running it locally
 
-See `README.md`. In short: `pnpm install`, then `pnpm dev`. The local database is PGlite in
-`.data/pglite`.
+See [README.md](README.md). The local database is PGlite in `.data/pglite`.
 
 - On Windows, ReadOnly folder attributes used to break PGlite; `packages/db/src/client.ts` now
   clears them.

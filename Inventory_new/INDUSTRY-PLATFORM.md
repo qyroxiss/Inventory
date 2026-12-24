@@ -92,7 +92,8 @@ the Super Admin did not give.
 2. **Turning off never deletes data.** If a module is switched off, its data stays and comes
    back when it is switched on, like the Serial No. rule today.
 3. **One database design for all.** Every module's tables exist for everyone and stay empty
-   where unused. No separate database per industry, so one update reaches all customers.
+   where unused. Since 24 Dec 2026 each new **customer** has their own folder in the database with that
+   same design, and one update still reaches all of them ([docs/VPS.md](docs/VPS.md)).
 4. **Pack changes flow to customers.** If the Super Admin improves the Dairy pack, every dairy
    customer gets it, except the switches set for that customer alone.
 5. **Changing a customer's industry** after they have entered data is allowed only by the Super

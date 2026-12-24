@@ -1,0 +1,1 @@
+ALTER TABLE "auth_user" ADD COLUMN "industry" text DEFAULT 'tyre' NOT NULL;
