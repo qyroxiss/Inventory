@@ -316,6 +316,7 @@ type Line = {
   cgstA: number;
   igstP: number;
   igstA: number;
+  lineTotal: number;
 };
 
 type Col<T> = {
@@ -324,6 +325,10 @@ type Col<T> = {
   /** Its own column only where the table is wide enough; else it's with another one: the code and
    *  the HSN under the name, a percent under its amount (.fd-table in food.css). */
   wide?: boolean;
+  /** Left out where the table is too narrow for every column. */
+  spare?: boolean;
+  /** The line's full amount: a row of its own on a phone's card. */
+  grand?: boolean;
   cell: (line: T) => ReactNode;
 };
 
@@ -362,8 +367,7 @@ export function BillLines<T extends Line>({
       num: true,
       cell: (l) => (
         <>
-          {faIN(amount(l))}
-          {under(pct(l))}
+          {faIN(amount(l))} {under(pct(l))}
         </>
       ),
     },
@@ -382,12 +386,12 @@ export function BillLines<T extends Line>({
       num: true,
       cell: (l) => (
         <>
-          {faIN(l.disA)}
-          {l.disP > 0 && under(l.disP)}
+          {faIN(l.disA)} {l.disP > 0 && under(l.disP)}
         </>
       ),
     },
-    { label: 'Amount', num: true, cell: (l) => <b>{faIN(l.amount)}</b> },
+    // Before tax. The first to go where the columns don't all fit; Total Amt always shows.
+    { label: 'Amount', num: true, spare: true, cell: (l) => faIN(l.amount) },
     ...(interState
       ? tax(
           'IGST',
@@ -406,9 +410,11 @@ export function BillLines<T extends Line>({
             (l) => l.cgstA,
           ),
         ]),
+    { label: 'Total Amt', num: true, grand: true, cell: (l) => <b>{faIN(l.lineTotal)}</b> },
     ...(hsn ? [{ label: 'HSN Code', wide: true, cell: (l: T) => l.hsnNo } as Col<T>] : []),
   ];
-  const cls = (c: Col<T>) => `${c.num ? 'num' : ''} ${c.wide ? 'wide' : ''}`;
+  const cls = (c: Col<T>) =>
+    `${c.num ? 'num' : ''} ${c.wide ? 'wide' : ''} ${c.spare ? 'spare' : ''} ${c.grand ? 'grand' : ''}`;
   return (
     <div className="fd-lines">
       <table className="fd-table">

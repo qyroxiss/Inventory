@@ -1,9 +1,9 @@
 // Sales Invoice in the Food & Dairy look (design/food-dairy). Every box, button and rule is the
 // usual screen's: they share screens/transactions/salesBill.tsx, and the boxes keep the same ids.
-// Arranged as the owner asked (2026-12-24): Sale Type, Bill No, Date and Other Details on the
-// first line, the customer on the second; Location (filled with the first godown) and Cash / Bank
-// A/c inside Other Details; the quantity on the entry's second line; Tax beside Amount. State and
-// GST aren't shown: a customer in the company's own state gets CGST + SGST, any other IGST.
+// Arranged as the owner asked (2026-12-24): Sale Type, Bill No, Date and Cash / Credit on the first
+// line, the customer and Other Details on the second; Location (filled with the first godown) and
+// Cash / Bank A/c inside Other Details; the quantity on the entry's second line; Tax beside Amount.
+// State and GST aren't shown: a customer in the company's own state gets CGST + SGST, any other IGST.
 
 import { CUSTOMER_GROUP, round2, saleMessages as sm } from '@qi/core';
 import { useState } from 'react';
@@ -138,13 +138,22 @@ export function FoodSalesInvoice() {
                     }}
                   />
                 </Field>
-                <CountButton
-                  label="Other Details…"
-                  count={s.otherCount}
-                  nav={NAV.other}
-                  onClick={s.openOther}
-                  className="h-[42px] flex-[0_0_auto] max-lg:flex-[1_0_100%]"
-                />
+                <div role="radiogroup" aria-label="Payment" className="flex flex-[2_1_262px] gap-2">
+                  <Pick
+                    id="si-cash"
+                    label="Cash"
+                    help="paid now"
+                    on={h.isCash}
+                    onPick={() => set({ isCash: true })}
+                  />
+                  <Pick
+                    id="si-credit"
+                    label="Credit"
+                    help="pay later"
+                    on={!h.isCash}
+                    onPick={() => set({ isCash: false })}
+                  />
+                </div>
               </div>
 
               <div className="fd-row gap-x-2.5">
@@ -183,22 +192,13 @@ export function FoodSalesInvoice() {
                     }
                   />
                 </span>
-                <div role="radiogroup" aria-label="Payment" className="flex flex-[2_1_270px] gap-2">
-                  <Pick
-                    id="si-cash"
-                    label="Cash"
-                    help="paid now"
-                    on={h.isCash}
-                    onPick={() => set({ isCash: true })}
-                  />
-                  <Pick
-                    id="si-credit"
-                    label="Credit"
-                    help="pay later"
-                    on={!h.isCash}
-                    onPick={() => set({ isCash: false })}
-                  />
-                </div>
+                <CountButton
+                  label="Other Details…"
+                  count={s.otherCount}
+                  nav={NAV.other}
+                  onClick={s.openOther}
+                  className="h-[42px] flex-[0_0_auto] max-lg:flex-[1_0_100%]"
+                />
               </div>
             </div>
 

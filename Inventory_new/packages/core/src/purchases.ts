@@ -77,12 +77,12 @@ export function gstCompute(p: {
   const gross = round2(p.qty * p.rate);
   const discount = discPct > 0 ? round2((gross * discPct) / 100) : round2(p.discAmt ?? 0);
   const taxable = round2(gross - discount);
-  const gstAmount = round2((taxable * (p.gstRate ?? 0)) / 100);
   const cess = round2((taxable * (p.cessRate ?? 0)) / 100);
-  const igst = p.interState ? gstAmount : 0;
-  // Halve the total GST so the two halves add back to the same figure; SGST takes the odd paisa.
-  const cgst = p.interState ? 0 : round2(gstAmount / 2);
-  const sgst = p.interState ? 0 : round2(gstAmount - cgst);
+  const igst = p.interState ? round2((taxable * (p.gstRate ?? 0)) / 100) : 0;
+  // Each is half the rate on the same value, so they are always equal (2026-12-24, at the owner's
+  // request; MDA halved the total and SGST took the odd paisa).
+  const cgst = p.interState ? 0 : round2((taxable * (p.gstRate ?? 0)) / 200);
+  const sgst = cgst;
   return { taxable, cgst, sgst, igst, cess, total: round2(taxable + cgst + sgst + igst + cess) };
 }
 

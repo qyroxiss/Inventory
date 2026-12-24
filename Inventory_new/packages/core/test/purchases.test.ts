@@ -55,9 +55,22 @@ describe('GST', () => {
     expect(gstRateNumber('')).toBe(0);
     expect(gstRateNumber(null)).toBe(0);
   });
-  test('SGST takes the odd paisa', () => {
+  test('CGST and SGST are each worked out at half the rate, so they are always the same', () => {
     const s = gstCompute({ qty: 1, rate: 10.05, gstRate: 18, interState: false });
-    expect([s.taxable, s.cgst, s.sgst, s.total]).toEqual([10.05, 0.91, 0.9, 11.86]);
+    // 9% of 10.05 is 0.9045 on each side.
+    expect([s.taxable, s.cgst, s.sgst, s.total]).toEqual([10.05, 0.9, 0.9, 11.85]);
+    // The owner's bill: 545 at 10.00, GST 0.25%.
+    const owner = gstCompute({ qty: 545, rate: 10, gstRate: 0.25, interState: false });
+    expect([owner.cgst, owner.sgst, owner.total]).toEqual([6.81, 6.81, 5463.62]);
+    for (const gstRate of [0.25, 1.5, 3, 5, 6, 9, 12, 18, 28])
+      for (let paise = 1; paise <= 3000; paise += 7) {
+        const x = gstCompute({ qty: 1, rate: paise / 100, gstRate, interState: false });
+        expect(x.cgst).toBe(x.sgst);
+      }
+  });
+  test('IGST is worked out on the whole rate', () => {
+    const s = gstCompute({ qty: 545, rate: 10, gstRate: 0.25, interState: true });
+    expect([s.igst, s.cgst, s.sgst, s.total]).toEqual([13.63, 0, 0, 5463.63]);
   });
   test('a percentage discount wins over an amount', () => {
     expect(

@@ -120,10 +120,10 @@ The options are the same. These are layout choices:
 **The bills** (owner's request, 24 Dec 2026):
 
 - No step numbers, no questions ("Who is buying?") and no plain-word line beside the heading.
-- Sales, first line: Sale Type, Bill No, Date, Other Details. Second line: Name with + New, and Cash or
-  Credit. Location, Cash / Bank A/c and a walk-in customer's State are in Other Details.
-- Purchase, first line: Purchase No., Purchase Date, Other Details. Second line: Supplier Name with + New.
-  Supply With, No., Date and Location are in Other Details. Supply With and No. stay compulsory: if one is
+- Sales, first line: Sale Type, Bill No, Date, and Cash or Credit. Second line: Name with + New, then
+  Other Details. Location, Cash / Bank A/c and a walk-in customer's State are in Other Details.
+- Purchase, first line: Purchase No., Purchase Date. Second line: Supplier Name with + New, then Other
+  Details. Supply With, No., Date and Location are in Other Details. Supply With and No. stay compulsory: if one is
   empty, Save opens Other Details at that box.
 - Location is optional and starts with the first godown in the list.
 - State and GST aren't shown. The rule is unchanged: same state as the company, CGST + SGST; another
@@ -131,6 +131,9 @@ The options are the same. These are layout choices:
 - The item goes on one line of boxes; Quantity, Rate, discount, Tax and Amount on the next.
 - The item table is always there, headings too, with every column of the usual screen. In a narrow space
   the code and HSN go under the name and each percentage under its amount; on a phone, cards.
+- After the taxes, Total Amt: the line's full amount. Where the columns don't all fit, Amount (before tax)
+  is the one left out, never Total Amt.
+- CGST and SGST are always the same figure (the rule is in docs/LOGIC-SPEC.md, section 5).
 - The totals stay in a panel on the right, − and + stay beside the quantity, and saving shows a "Bill
   saved" popup with the print button and New Bill.
 

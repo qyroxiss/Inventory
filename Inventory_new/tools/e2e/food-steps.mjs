@@ -160,9 +160,15 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
     await p.getByRole('button', { name: 'One less' }).click();
     if ((await p.locator('#si-qty').inputValue()) !== '2.000')
       throw new Error(`qty ${await p.locator('#si-qty').inputValue()}`);
-    await p.locator('#si-rate').fill('100');
+    // 9% of 200.50 is 18.045: both halves round to 18.05.
+    await p.locator('#si-rate').fill('100.25');
     const entry = await p.locator('.fd-entry').innerText();
-    if (!/Tax\s+36\.00/.test(entry)) throw new Error(`no tax of 36.00 beside the rate: ${entry}`);
+    if (!/Tax\s+36\.10/.test(entry)) throw new Error(`no tax of 36.10 beside the rate: ${entry}`);
+    // Other Details is after the name, on its line.
+    const name = await p.locator('#si-customer').boundingBox();
+    const other = await p.getByRole('button', { name: /^Other Details/ }).boundingBox();
+    if (other.x < name.x + name.width || Math.abs(other.y - name.y) > 4)
+      throw new Error(`Other Details at ${other.x},${other.y}, the name at ${name.x},${name.y}`);
     // The table shows before anything is in it, and it's as wide as the boxes above.
     const table = p.locator('.fd-table');
     for (const add of [false, true]) {
@@ -173,6 +179,10 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
     }
     const row = p.getByRole('row').filter({ hasText: 'Basmati Rice' });
     await row.waitFor({ timeout: 5000 });
+    const cell = async (label) =>
+      (await row.locator(`td[data-label="${label}"]`).innerText()).split(/\s/)[0];
+    const line = [await cell('SGST'), await cell('CGST'), await cell('Total Amt')].join(' ');
+    if (line !== '18.05 18.05 236.60') throw new Error(`SGST, CGST and Total Amt: ${line}`);
     await shot('42-food-sale');
     await row.click();
     await p.getByText('Editing line 1').waitFor({ timeout: 5000 });

@@ -672,6 +672,7 @@ html.food.dark {
 
   /* The bill's items: a table while there's room, cards on a phone. */
   .fd-lines {
+    position: relative;
     flex: 1 0 auto;
     border: 1px solid var(--field-border);
     background: var(--card);
@@ -975,7 +976,7 @@ html.food.dark {
   .fd-table .wide {
     display: none;
   }
-  @container (min-width: 900px) {
+  @container (min-width: 1200px) {
     .fd-table .wide {
       display: table-cell;
     }
@@ -983,7 +984,30 @@ html.food.dark {
       display: none;
     }
   }
+  /* Less room: closer columns, and Amount (before tax) gives its place to Total Amt. */
+  @container (min-width: 621px) and (max-width: 879px) {
+    .fd-table .spare {
+      display: none;
+    }
+    .fd-table:not(.entries, .fd-grid) :is(th, td) {
+      padding-inline: 6px;
+    }
+  }
+  @container (min-width: 621px) and (max-width: 779px) {
+    .fd-table:not(.entries, .fd-grid) :is(th, td) {
+      padding-inline: 5px;
+    }
+    .fd-table:not(.entries, .fd-grid) tbody .num {
+      font-size: 13px;
+    }
+    .fd-table:not(.entries, .fd-grid) .name {
+      min-width: 128px;
+    }
+  }
   @container (max-width: 620px) {
+    .fd-table .grand {
+      grid-column: 1 / -1;
+    }
     .fd-table.entries .name,
     .fd-table.entries .note {
       grid-column: 1 / -1;

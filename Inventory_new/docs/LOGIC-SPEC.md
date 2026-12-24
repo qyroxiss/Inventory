@@ -169,14 +169,15 @@ isInterState(c, p) = c.trim() && p.trim() && c.trim() != p.trim()   // either un
 gross     = round2(qty * rate)
 discount  = discPct > 0 ? round2(gross * discPct / 100) : round2(discAmt)
 taxable   = round2(gross - discount)
-gstAmount = round2(taxable * gstRate / 100)
 cess      = round2(taxable * cessRate / 100)            // always 0 today; sale/purchase never pass cessRate
-igst      = inter ? gstAmount : 0
-cgst      = inter ? 0 : round2(gstAmount / 2)
-sgst      = inter ? 0 : round2(gstAmount - cgst)        // SGST takes the odd paisa
+igst      = inter ? round2(taxable * gstRate / 100) : 0
+cgst      = inter ? 0 : round2(taxable * gstRate / 200)
+sgst      = cgst                                        // always equal (see below)
 lineTotal = round2(taxable + cgst + sgst + igst + cess)
 roundOff(net) = round2(roundHalfAwayFromZero(net) - net)
 ```
+
+**Changed in the rebuild (2026-12-24, at the owner's request):** CGST and SGST are each worked out at half the rate, so they are always equal. MDA halved the rounded total and SGST took the odd paisa (6.82 and 6.81). Bills saved before this keep their figures until they are updated.
 
 **Stored line values** (`SaleLine.compute` / `PurcLine.compute`):
 - `half = round2(gstRate / 2)`

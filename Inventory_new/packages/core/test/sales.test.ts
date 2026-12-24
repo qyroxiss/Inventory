@@ -12,6 +12,14 @@ describe('bill discount before tax', () => {
     expect(t).toMatchObject({ subTotal: 1000, billDisc: 0, cgst: 90, sgst: 90, net: 1180 });
   });
 
+  test('CGST and SGST are the same, with or without a bill discount', () => {
+    const lines = [line('A', 1, 10.05, 18), line('B', 3, 33.35, 5)];
+    for (const t of [saleTotals(lines), saleTotals(lines, 3)]) {
+      expect(t.cgst).toBe(t.sgst);
+      for (const l of t.taxed) expect(l.cgstA).toBe(l.sgstA);
+    }
+  });
+
   test('a % discount lowers the taxable value, so GST is on the reduced amount', () => {
     const t = saleTotals([line('A', 2, 500, 18)], 10);
     // 1000 - 10% = 900 taxable; 9% + 9% of 900 = 81 + 81.

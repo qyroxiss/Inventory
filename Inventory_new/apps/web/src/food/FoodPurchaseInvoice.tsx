@@ -1,13 +1,13 @@
 // Purchase Invoice in the Food & Dairy look, on the same pattern as its Sales Invoice. Every box,
 // button and rule is the usual screen's: they share screens/transactions/purchaseBill.tsx, and the
 // boxes keep the same ids.
-// Arranged as the owner asked (2026-12-24): Purchase No., Purchase Date and Other Details on the
-// first line, the supplier on the second; Supply With, No., Date and Location inside Other
+// Arranged as the owner asked (2026-12-24): Purchase No. and Purchase Date on the first line, the
+// supplier and Other Details on the second; Supply With, No., Date and Location inside Other
 // Details, where Save opens it at an empty compulsory one; Location is filled with the first
 // godown and can be left blank; the quantity is on the entry's second line. State and GST aren't
 // shown, as on the sale: a supplier in the company's own state is CGST + SGST, any other IGST.
 
-import { SUPPLIER_GROUP, purchaseMessages as pm } from '@qi/core';
+import { SUPPLIER_GROUP, purchaseMessages as pm, round2 } from '@qi/core';
 import { useState } from 'react';
 import { NewItemButton, NewLedgerButton } from '../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../components/Serials.tsx';
@@ -126,16 +126,6 @@ export function FoodPurchaseInvoice() {
                     }}
                   />
                 </Field>
-                {/* Supply With and No. (compulsory), Date, Location, then the order's details. */}
-                <CountButton
-                  label="Other Details…"
-                  count={s.otherCount}
-                  nav={NAV.other}
-                  onClick={s.openOther}
-                  required={!h.supplyWith.trim() || !h.suppInvNo.trim()}
-                  error={errors.supplyWith || errors.suppInvNo}
-                  className="h-[42px] flex-[0_0_auto] max-lg:flex-[1_0_100%]"
-                />
               </div>
 
               <div className="fd-row gap-x-2.5">
@@ -162,6 +152,16 @@ export function FoodPurchaseInvoice() {
                     }
                   />
                 </span>
+                {/* Supply With and No. (compulsory), Date, Location, then the order's details. */}
+                <CountButton
+                  label="Other Details…"
+                  count={s.otherCount}
+                  nav={NAV.other}
+                  onClick={s.openOther}
+                  required={!h.supplyWith.trim() || !h.suppInvNo.trim()}
+                  error={errors.supplyWith || errors.suppInvNo}
+                  className="h-[42px] flex-[0_0_auto] max-lg:flex-[1_0_100%]"
+                />
               </div>
             </div>
 
@@ -303,6 +303,7 @@ export function FoodPurchaseInvoice() {
               h.interState && ['IGST', faIN(totals.igst)],
               !h.interState && ['SGST', faIN(totals.sgst)],
               !h.interState && ['CGST', faIN(totals.cgst)],
+              ['Total', faIN(round2(totals.subTotal + totals.cgst + totals.sgst + totals.igst))],
               totals.roundOff !== 0 && ['Round Off', fa(totals.roundOff)],
             ]}
             boxes={
