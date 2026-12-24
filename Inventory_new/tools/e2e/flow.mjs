@@ -76,9 +76,9 @@ const billSaved = async (name) => {
 };
 await signUp({ p, check, go, EMAIL, PASS });
 if (FOOD) await foodCustomer({ p, check, go, shot });
-await steps({ p, check, go, message, billSaved, BOOK_PASS, shot });
+await steps({ p, check, go, message, billSaved, BOOK_PASS, shot, FOOD });
 await tyreSteps({ p, check, go, message, billSaved, shot, FOOD });
-if (FOOD) await foodSteps({ p, check, go, shot });
+if (FOOD) await foodSteps({ p, check, go, message, billSaved, shot });
 else await ownerSteps({ p, check, go, shot, EMAIL, PASS });
 
 await browser.close();

@@ -20,6 +20,9 @@ import {
 } from '@tanstack/react-router';
 import { api } from './api.ts';
 import { FoodDashboard } from './food/FoodDashboard.tsx';
+import { FoodCashBank } from './food/FoodCashBank.tsx';
+import { FoodJournal } from './food/FoodJournal.tsx';
+import { FoodNote } from './food/FoodNote.tsx';
 import { FoodPurchaseInvoice } from './food/FoodPurchaseInvoice.tsx';
 import { FoodSalesInvoice } from './food/FoodSalesInvoice.tsx';
 import { FoodSection } from './food/FoodSection.tsx';
@@ -243,11 +246,35 @@ const saleTypeRoute = createRoute({
 // Accounting Vouchers: MDA's one page with five tabs; each tab has the menu item's own address.
 const voucherRoute = (path: string, component: () => React.JSX.Element) =>
   createRoute({ getParentRoute: () => appRoute, path, component });
-const receiptRoute = voucherRoute('receipt', () => <CashBankTab key="receipt" kind="receipt" />);
-const paymentRoute = voucherRoute('payment', () => <CashBankTab key="payment" kind="payment" />);
-const journalRoute = voucherRoute('journal-voucher', () => <JournalTab />);
-const debitNoteRoute = voucherRoute('debit-note', () => <NoteTab key="debit" kind="debit" />);
-const creditNoteRoute = voucherRoute('credit-note', () => <NoteTab key="credit" kind="credit" />);
+const receiptRoute = voucherRoute(
+  'receipt',
+  byIndustry(
+    () => <CashBankTab key="receipt" kind="receipt" />,
+    () => <FoodCashBank key="receipt" kind="receipt" />,
+  ),
+);
+const paymentRoute = voucherRoute(
+  'payment',
+  byIndustry(
+    () => <CashBankTab key="payment" kind="payment" />,
+    () => <FoodCashBank key="payment" kind="payment" />,
+  ),
+);
+const journalRoute = voucherRoute('journal-voucher', byIndustry(JournalTab, FoodJournal));
+const debitNoteRoute = voucherRoute(
+  'debit-note',
+  byIndustry(
+    () => <NoteTab key="debit" kind="debit" />,
+    () => <FoodNote key="debit" kind="debit" />,
+  ),
+);
+const creditNoteRoute = voucherRoute(
+  'credit-note',
+  byIndustry(
+    () => <NoteTab key="credit" kind="credit" />,
+    () => <FoodNote key="credit" kind="credit" />,
+  ),
+);
 
 const purchaseInvoiceRoute = createRoute({
   getParentRoute: () => appRoute,

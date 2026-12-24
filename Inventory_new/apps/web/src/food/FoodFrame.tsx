@@ -6,7 +6,7 @@
 // 2026-12-24).
 
 import { brand, industryLabel, permissionMessages } from '@qi/core';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAccess } from '../access.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -147,6 +147,7 @@ export function FoodSidebar({
   const opener = useRef<HTMLButtonElement | null>(null);
   // Closing the drawer, or going to another page, closes the section opened in it.
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   useEffect(() => setShown(null), [open, hidden, pathname]);
   // The rows follow one another only when the menu is brought back, not on every page load.
   const first = useRef(hidden);
@@ -190,6 +191,7 @@ export function FoodSidebar({
       .map((g) => ({ ...g, items: g.items.filter((l) => access.view(l)) }))
       .filter((g) => g.items.length),
   })).filter((s) => (s.label === 'Dashboard' ? access.view('Dashboard') : s.groups.length));
+  const onSectionPage = pathname.startsWith('/app/section/');
   const drawn = useLinger(shown, ROLL_UP_MS);
   const current = sections.find((s) => s.label === drawn);
   const half = Math.ceil(brand.appName.length / 2);
@@ -251,6 +253,8 @@ export function FoodSidebar({
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {sections.map((s, i) => {
             const isHere = s.label === here.section;
+            // One row at a time: the section opened beside the menu, else the page's own.
+            const on = shown ? shown === s.label : isHere;
             const inner = (
               <>
                 <span aria-hidden="true" className="no font-mono">
@@ -263,7 +267,7 @@ export function FoodSidebar({
                 </span>
               </>
             );
-            const cls = `fd-nav ${isHere || shown === s.label ? 'on' : ''}`;
+            const cls = `fd-nav ${on ? 'on' : ''}`;
             return s.label === 'Dashboard' ? (
               <Link
                 key={s.label}
@@ -279,9 +283,20 @@ export function FoodSidebar({
               <button
                 key={s.label}
                 type="button"
-                aria-expanded={shown === s.label}
+                aria-expanded={onSectionPage ? undefined : shown === s.label}
                 aria-current={isHere ? 'true' : undefined}
                 onClick={(e) => {
+                  // On a section's page another section takes its place, instead of opening on top
+                  // of it (owner, 2026-12-24). Over a bill or any other page it still opens beside
+                  // the menu, so what's typed there stays.
+                  if (onSectionPage) {
+                    onClose();
+                    void navigate({
+                      to: '/app/section/$section',
+                      params: { section: slug(s.label) },
+                    });
+                    return;
+                  }
                   opener.current = e.currentTarget;
                   setShown((x) => (x === s.label ? null : s.label));
                 }}
@@ -393,7 +408,7 @@ export function FoodHeader({
         title={menuHidden ? 'Bring the menu back' : 'Hide the menu and give the page more room'}
         className="fd-btn light h-10 w-[98px] flex-none gap-2.5 px-0 text-sm max-lg:hidden"
       >
-        <span aria-hidden="true" className="fd-lines">
+        <span aria-hidden="true" className="fd-burger">
           <i />
           <i />
           <i />

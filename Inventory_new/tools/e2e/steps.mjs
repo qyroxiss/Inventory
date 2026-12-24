@@ -10,7 +10,10 @@ export async function signUp({ p, check, go, EMAIL, PASS }) {
     await p.locator('#new-email').fill(EMAIL);
     await p.locator('#new-pass').fill(PASS);
     await p.locator('#new-confirm').fill(PASS);
-    await p.getByRole('button', { name: /Create Account/ }).last().click();
+    await p
+      .getByRole('button', { name: /Create Account/ })
+      .last()
+      .click();
     await p.getByText('New Company', { exact: true }).first().waitFor({ timeout: 15_000 });
   });
 
@@ -22,7 +25,7 @@ export async function signUp({ p, check, go, EMAIL, PASS }) {
 }
 
 /** @param {{ p: import('playwright-core').Page, check: Function, go: Function, message: Function, billSaved: Function, BOOK_PASS: string, shot: Function }} t */
-export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot }) {
+export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot, FOOD }) {
   const label = (text) => p.getByLabel(text, { exact: true });
 
   await check('a new company gets the current year at once', async () => {
@@ -39,7 +42,10 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot 
   });
 
   await check('book login: admin/admin, then the forced password change', async () => {
-    await p.locator('[aria-label="Financial year"] button', { hasText: /\d{4}-\d{4}/ }).first().click();
+    await p
+      .locator('[aria-label="Financial year"] button', { hasText: /\d{4}-\d{4}/ })
+      .first()
+      .click();
     await label('User Name').fill('admin');
     await label('Password').fill('admin');
     await label('Password').press('Enter');
@@ -54,7 +60,11 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot 
     const ledger = async (name, under) => {
       await go('/app/ledger-creation');
       await p.locator('#ledger-name').fill(name);
-      for (const [id, v] of [['ledger-city', 'Pune'], ['ledger-state', 'Maharashtra'], ['ledger-under', under]]) {
+      for (const [id, v] of [
+        ['ledger-city', 'Pune'],
+        ['ledger-state', 'Maharashtra'],
+        ['ledger-under', under],
+      ]) {
         const box = p.locator(`#${id}`);
         await box.click();
         await box.fill(v);
@@ -74,7 +84,10 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot 
     await go('/app/stock-item');
     await p.locator('#si-code').fill('RICE');
     await p.locator('#si-name').fill('Basmati Rice');
-    for (const [id, v] of [['si-unit', 'Kgs'], ['si-tax', 'Taxable']]) {
+    for (const [id, v] of [
+      ['si-unit', 'Kgs'],
+      ['si-tax', 'Taxable'],
+    ]) {
       const box = p.locator(`#${id}`);
       await box.click();
       await box.fill(v);
@@ -110,10 +123,7 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot 
       await p.waitForTimeout(400);
       await box.press('Enter');
     };
-    await p.locator('#pi-supplyWith').fill('Invoice');
-    await p.locator('#pi-suppInvNo').fill('INV-77');
-    // A fresh book has no godowns, so Location is typed.
-    await p.locator('#pi-location').fill('Main');
+    await supplierBill({ p, FOOD }, 'INV-77');
     await pick('#pi-supplier', 'Bharat');
     await pick('#pi-item', 'Basmati');
     await p.locator('#pi-qty').fill('20');
@@ -153,7 +163,9 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot 
     const me = await api('/api/book/me');
     const tb = await api(`/api/reports/trial-balance?to=${me.fyTo}`);
     if (tb.difference !== 0 || tb.debit !== tb.credit)
-      throw new Error(`trial balance off: ${JSON.stringify({ d: tb.debit, c: tb.credit, diff: tb.difference })}`);
+      throw new Error(
+        `trial balance off: ${JSON.stringify({ d: tb.debit, c: tb.credit, diff: tb.difference })}`,
+      );
     const out = await api(`/api/reports/outstanding?to=${me.fyTo}`);
     const rows = Array.isArray(out) ? out : (out.rows ?? out.bills ?? []);
     const sale = rows.find((r) => r.accName === 'Acme Traders');
@@ -161,4 +173,15 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot 
     await go('/app/trial-balance');
     await shot('09-trial-balance');
   });
+}
+
+/** The supplier's own bill on a purchase: on the page itself, or inside Other Details on the Food &
+ *  Dairy look, where Location may stay empty. */
+export async function supplierBill({ p, FOOD }, no) {
+  if (FOOD) await p.getByRole('button', { name: /^Other Details/ }).click();
+  await p.locator('#pi-supplyWith').fill('Invoice');
+  await p.locator('#pi-suppInvNo').fill(no);
+  // A fresh book has no godowns, so Location is typed.
+  if (!FOOD) return p.locator('#pi-location').fill('Main');
+  await p.locator('dialog[open]').getByRole('button', { name: 'Done', exact: true }).click();
 }

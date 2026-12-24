@@ -30,8 +30,17 @@ export async function foodCustomer({ p, check, go, shot }) {
   });
 }
 
-/** @param {{ p: import('playwright-core').Page, check: Function, go: Function, shot: Function }} t */
-export async function foodSteps({ p, check, go, shot }) {
+/** @param {{ p: import('playwright-core').Page, check: Function, go: Function, message: Function, billSaved: Function, shot: Function }} t */
+export async function foodSteps({ p, check, go, message, billSaved, shot }) {
+  const dialog = () => p.locator('dialog[open]').last();
+  /** Types in a bill's box that suggests, and takes the match. */
+  const pick = async (sel, text) => {
+    const box = p.locator(sel);
+    await box.click();
+    await box.fill(text);
+    await p.waitForTimeout(400);
+    await box.press('Enter');
+  };
   const menu = p.getByRole('navigation', { name: 'Navigation' });
 
   await check('dashboard: six tiles, four figures, and the page does not scroll', async () => {
@@ -112,6 +121,21 @@ export async function foodSteps({ p, check, go, shot }) {
     },
   );
 
+  await check(
+    'menu: on a section page, another section opens in its place, one at a time',
+    async () => {
+      await go('/app/section/masters');
+      await menu.getByRole('button', { name: /^Transactions / }).click();
+      await p.waitForURL('**/app/section/transactions', { timeout: 10_000 });
+      await p.waitForTimeout(500);
+      if (await menu.getByRole('region').count())
+        throw new Error('its cards also opened over the page');
+      const on = await menu.locator('.fd-nav.on b').allInnerTexts();
+      if (on.join() !== 'Transactions') throw new Error(`marked in the menu: ${on}`);
+      await shot('41d-food-section-switch');
+    },
+  );
+
   await check('Quick find also searches the plain words', async () => {
     await go('/app');
     await p.keyboard.press('Control+k');
@@ -137,7 +161,16 @@ export async function foodSteps({ p, check, go, shot }) {
     if ((await p.locator('#si-qty').inputValue()) !== '2.000')
       throw new Error(`qty ${await p.locator('#si-qty').inputValue()}`);
     await p.locator('#si-rate').fill('100');
-    await p.getByRole('button', { name: /^Add$/ }).click();
+    const entry = await p.locator('.fd-entry').innerText();
+    if (!/Tax\s+36\.00/.test(entry)) throw new Error(`no tax of 36.00 beside the rate: ${entry}`);
+    // The table shows before anything is in it, and it's as wide as the boxes above.
+    const table = p.locator('.fd-table');
+    for (const add of [false, true]) {
+      if (add) await p.getByRole('button', { name: /^Add$/ }).click();
+      await p.getByRole('columnheader', { name: 'SGST', exact: true }).waitFor({ timeout: 5000 });
+      const w = (await table.boundingBox()).width;
+      if (w < 600) throw new Error(`the item table is ${w}px wide`);
+    }
     const row = p.getByRole('row').filter({ hasText: 'Basmati Rice' });
     await row.waitFor({ timeout: 5000 });
     await shot('42-food-sale');
@@ -148,7 +181,229 @@ export async function foodSteps({ p, check, go, shot }) {
     await p.getByText('No items yet.').waitFor({ timeout: 5000 });
   });
 
+  await check(
+    'sale: taking out a line above the one being changed keeps the change on its line',
+    async () => {
+      for (const qty of ['1', '2', '3']) {
+        await pick('#si-item', 'Basmati');
+        await p.locator('#si-qty').fill(qty);
+        await p.locator('#si-rate').fill('100');
+        await p.getByRole('button', { name: /^Add$/ }).click();
+        // Add asks for the stock in hand first, then puts the line in.
+        await p.getByRole('button', { name: `Edit line ${qty}` }).waitFor({ timeout: 5000 });
+      }
+      await p.getByRole('button', { name: 'Edit line 2' }).click();
+      await p.getByRole('button', { name: 'Remove line 1' }).click();
+      await p.locator('#si-qty').fill('7');
+      await p.getByRole('button', { name: /^Update$/ }).click();
+      // It asks for the stock in hand first.
+      await p.getByText('Editing line 1').waitFor({ state: 'detached', timeout: 5000 });
+      const qtys = await p.locator('.fd-table td[data-label="Qty."]').allInnerTexts();
+      if (qtys.join() !== '7.000,3.000') throw new Error(`quantities ${qtys}`);
+      await p.getByRole('button', { name: 'New Bill', exact: true }).click();
+    },
+  );
+
+  await check(
+    'purchase: Location fills in by itself, and Save asks for No. in Other Details',
+    async () => {
+      await go('/app/godown');
+      await p.locator('#master-name').fill('Main Godown');
+      await p.getByRole('button', { name: /^Save/ }).first().click();
+      const m = await message();
+      if (!/saved/i.test(m)) throw new Error(m);
+      await go('/app/purchase-invoice');
+      await pick('#pi-supplier', 'Bharat');
+      await pick('#pi-item', 'Basmati');
+      await p.locator('#pi-qty').fill('4');
+      await p.locator('#pi-rate').fill('50');
+      await p.getByRole('button', { name: /^Add$/ }).click();
+      await p.getByRole('button', { name: /^Save$/ }).click();
+      // Says what's missing, then opens the popup at that box.
+      const missing = await message();
+      if (!/Supply With is required/.test(missing)) throw new Error(missing);
+      await p.locator('#pi-supplyWith').waitFor({ timeout: 10_000 });
+      await p.waitForTimeout(200);
+      const at = await p.evaluate(() => document.activeElement?.id);
+      if (at !== 'pi-supplyWith') throw new Error(`the cursor is on "${at}"`);
+      const place = await p.locator('#pi-location option:checked').innerText();
+      if (place !== 'Main Godown') throw new Error(`Location is "${place}"`);
+      await shot('43b-food-purchase-other');
+      await p.locator('#pi-supplyWith').fill('Invoice');
+      await p.locator('#pi-suppInvNo').fill('INV-104');
+      await dialog().getByRole('button', { name: 'Done', exact: true }).click();
+      await p.getByRole('button', { name: /^Save$/ }).click();
+      await billSaved('43c-food-purchase');
+    },
+  );
+
+  await check(
+    'vouchers: each page says which it is, and the list at its right opens the others',
+    async () => {
+      await go('/app/receipt');
+      const others = p.getByRole('navigation', { name: 'Accounting Vouchers' });
+      for (const [name, title] of [
+        ['Payment', 'Payment Voucher'],
+        ['Journal Voucher', 'Journal Voucher'],
+        ['Debit Note', 'Debit Note'],
+        ['Credit Note', 'Credit Note'],
+        ['Receipt', 'Receipt Voucher'],
+      ]) {
+        await others.getByRole('link', { name: new RegExp(`^${name}`) }).click();
+        await p
+          .getByRole('heading', { level: 1, name: title, exact: true })
+          .waitFor({ timeout: 5000 });
+        const at = await others.locator('[aria-current="page"] b').innerText();
+        if (at !== name) throw new Error(`${title}: "${at}" is marked`);
+      }
+    },
+  );
+
+  await check(
+    'receipt: three entries added, saved under one number, opened, changed and printed',
+    async () => {
+      await go('/app/receipt');
+      // The first cash sale makes this account; without one, + New does, and picks it here.
+      const cash = p.locator('#cb-account option', { hasText: /^Cash$/ });
+      if (await cash.count()) await p.locator('#cb-account').selectOption({ label: 'Cash' });
+      else {
+        await p.getByRole('button', { name: 'New ledger' }).first().click();
+        await p.locator('#ledger-name').fill('Cash');
+        await pick('#ledger-city', 'Pune');
+        await pick('#ledger-state', 'Maharashtra');
+        await p.locator('#ledger-pincode').fill('411001');
+        await p.getByRole('button', { name: /Save Ledger/ }).click();
+        const m = await message();
+        if (!/saved/i.test(m)) throw new Error(m);
+        await cash.waitFor({ state: 'attached', timeout: 5000 });
+        const picked = await p.locator('#cb-account option:checked').innerText();
+        if (picked !== 'Cash') throw new Error(`picked "${picked}"`);
+      }
+      const add = async (name, amount, note) => {
+        await p.locator('#cb-party').selectOption({ label: name });
+        await p.locator('#cb-amount').fill(amount);
+        await p.locator('#cb-narration').fill(note);
+        await p.getByRole('button', { name: '+ Add', exact: true }).click();
+      };
+      await add('Acme Traders', '100', 'Bill 1');
+      await add('Bharat Suppliers', '250.50', 'Refund');
+      await add('Acme Traders', '50', '');
+      const foot = p.locator('.fd-foot');
+      if (!/3 entries\s+Total ₹400\.50/.test(await foot.innerText()))
+        throw new Error(await foot.innerText());
+      await shot('48-food-receipt');
+      await p.getByRole('button', { name: /^Save/ }).click();
+      let m = await message();
+      if (!/saved/i.test(m)) throw new Error(m);
+      await p.getByText('No entries yet.').waitFor({ timeout: 5000 });
+
+      await p.getByRole('button', { name: 'View', exact: true }).click();
+      await shot('48b-food-receipt-list');
+      await dialog()
+        .getByRole('button', { name: /Acme Traders \+ 1 more/ })
+        .click();
+      await p.getByText('Editing RCP-001').waitFor({ timeout: 5000 });
+      await p.getByRole('button', { name: 'Edit entry 2' }).click();
+      if ((await p.locator('#cb-narration').inputValue()) !== 'Refund')
+        throw new Error('narration lost');
+      await p.locator('#cb-amount').fill('300');
+      // Saved straight away: what's in the boxes counts without pressing its own Update first.
+      await p
+        .getByRole('button', { name: /^Update/ })
+        .last()
+        .click();
+      m = await message();
+      if (!/updated/i.test(m)) throw new Error(m);
+
+      await p.getByRole('button', { name: 'Print', exact: true }).click();
+      await p.locator('#print-no').fill('RCP-001');
+      await p.getByRole('button', { name: 'Preview', exact: true }).click();
+      const cell = dialog().getByRole('cell', { name: 'BHARAT SUPPLIERS' });
+      await cell.waitFor({ timeout: 5000 });
+      await shot('48c-food-receipt-print');
+      const sheet = await dialog().innerText();
+      if (!/300\.00/.test(sheet) || !/450\.00/.test(sheet)) throw new Error(sheet);
+      await dialog().getByRole('button', { name: 'Close', exact: true }).click();
+    },
+  );
+
+  await check(
+    'payment: one entry saves without Add; a cancelled one opens to look at only',
+    async () => {
+      await go('/app/payment');
+      await p.locator('#cb-account').selectOption({ label: 'Cash' });
+      await p.locator('#cb-party').selectOption({ label: 'Bharat Suppliers' });
+      await p.locator('#cb-amount').fill('75');
+      await p.getByRole('button', { name: /^Save/ }).click();
+      let m = await message();
+      if (!/saved/i.test(m)) throw new Error(m);
+      const open = async () => {
+        await p.getByRole('button', { name: 'View', exact: true }).click();
+        await dialog()
+          .getByRole('button', { name: /^PAY-001/ })
+          .click();
+      };
+      await open();
+      await p.getByRole('button', { name: 'Remove', exact: true }).click();
+      await dialog().getByRole('button', { name: 'Cancel voucher' }).click();
+      await p.getByText('Payment PAY-001 cancelled').waitFor({ timeout: 10_000 });
+      m = await message();
+      if (!/cancelled/i.test(m)) throw new Error(m);
+      await open();
+      await p.getByText('PAY-001 is cancelled').waitFor({ timeout: 5000 });
+      if (await p.getByRole('button', { name: /^Save/ }).isEnabled()) throw new Error('Save is on');
+    },
+  );
+
+  await check('journal, debit and credit note: their grids add, remove and save', async () => {
+    const account = (n) => p.getByLabel(`Ledger account ${n}`, { exact: true });
+    const amount = (n) => p.getByLabel(`Amount ${n}`, { exact: true });
+    await go('/app/journal-voucher');
+    await p.getByRole('button', { name: '+ Add Entry' }).click();
+    await account(1).selectOption({ label: 'Bharat Suppliers' });
+    await amount(1).fill('60');
+    await account(3).selectOption({ label: 'Acme Traders' });
+    await amount(3).fill('60');
+    await p.getByRole('group', { name: 'Dr or Cr 3' }).getByRole('button', { name: 'Cr' }).click();
+    await p.getByRole('button', { name: 'Remove entry' }).nth(1).click();
+    await p.getByText('Balanced ✓').waitFor({ timeout: 5000 });
+    await shot('49-food-journal');
+    await p.getByRole('button', { name: /^Save Voucher/ }).click();
+    let m = await message();
+    if (!/saved/i.test(m)) throw new Error(m);
+    for (const [slug, party, word] of [
+      ['debit-note', 'Bharat Suppliers', 'Debit Note'],
+      ['credit-note', 'Acme Traders', 'Credit Note'],
+    ]) {
+      await go(`/app/${slug}`);
+      await p.getByRole('button', { name: `Save ${word}` }).click();
+      // Nothing filled: each empty box says so, in the grid too.
+      await p.locator('.fd-grid small').first().waitFor({ timeout: 5000 });
+      await p.locator('#nt-party').selectOption({ label: party });
+      await p.locator('#nt-reason').selectOption({ index: 1 });
+      await p.getByRole('button', { name: '+ Add Item' }).click();
+      for (const n of [1, 2]) {
+        await account(n).selectOption({ index: n });
+        await amount(n).fill('12.50');
+      }
+      await shot(`49-food-${slug}`);
+      await p.getByRole('button', { name: `Save ${word}` }).click();
+      m = await message();
+      if (!/saved/i.test(m)) throw new Error(m);
+    }
+    const origin = new URL(p.url()).origin;
+    const me = await (await p.request.get(`${origin}/api/book/me`)).json();
+    const tb = await (
+      await p.request.get(`${origin}/api/reports/trial-balance?to=${me.fyTo}`)
+    ).json();
+    // Opening stock sits on the items, not on a ledger, so it is the only gap there may be.
+    const openingStock = tb.rows.find((r) => r.accName === 'Opening Stock')?.debit ?? 0;
+    if (tb.difference !== openingStock)
+      throw new Error(`trial balance off by ${tb.difference}, opening stock ${openingStock}`);
+  });
+
   await check('a saved bill opens again, and Update says so', async () => {
+    await go('/app/sales-invoice');
     await p.getByRole('button', { name: 'Show All Sale' }).click();
     await shot('43-food-all-sales');
     await p
@@ -174,6 +429,8 @@ export async function foodSteps({ p, check, go, shot }) {
         ['dashboard', '/app'],
         ['section', '/app/section/reports'],
         ['receipt', '/app/receipt'],
+        ['journal', '/app/journal-voucher'],
+        ['credit-note', '/app/credit-note'],
         ['report', '/app/stock-summary'],
       ]) {
         await go(path);

@@ -2,10 +2,19 @@
 // read from the open book. "Today" is the day in India, so a server running on UTC still
 // agrees with the user's calendar.
 
-import { VCHR_KINDS, ago, round2, weekLabels, type DashboardData, type RecentTx } from '@qi/core';
+import {
+  VCHR_KINDS,
+  ago,
+  round2,
+  weekLabels,
+  withMore,
+  type DashboardData,
+  type RecentTx,
+} from '@qi/core';
 import { and, desc, eq, gte, inArray, lte, schema, sql, type Db } from '@qi/db';
 import { groupFamilyCodes } from './groups.ts';
 import { noteSettles, stockValues } from './reports.ts';
+import { moreParties } from './vouchers.ts';
 
 const { billRefs, ledgers, purchases, sales, voucherLines, vouchers } = schema;
 
@@ -188,6 +197,7 @@ async function recentVouchers(db: Db, bookId: string, at: Date): Promise<RecentT
       net: vouchers.netAmount,
       createdAt: vouchers.createdAt,
       partyName: ledgers.accName,
+      more: moreParties,
       custName: sql<
         string | null
       >`(select s.cust_name from ${sales} s where s.voucher_id = ${vouchers.id} limit 1)`,
@@ -210,7 +220,7 @@ async function recentVouchers(db: Db, bookId: string, at: Date): Promise<RecentT
     const created = r.createdAt ? localStamp(inIndia(new Date(r.createdAt))) : null;
     return {
       type: label,
-      party: party || '—',
+      party: party ? withMore(party, r.more) : '—',
       amount: Number(r.net),
       isIn,
       when: ago(created, r.date, at),

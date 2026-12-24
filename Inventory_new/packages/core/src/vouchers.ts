@@ -148,6 +148,9 @@ export const voucherMessages = {
   noPayments: (filter: string) =>
     `No ${filter === 'All' ? '' : `${filter.toLowerCase()} `}payment vouchers found.`,
   noVouchers: 'No vouchers found',
+  /** The usual look has room for one party (a customer moved there from Food & Dairy). */
+  manyParties: (what: string, no: string, n: number) =>
+    `${what} ${no} has ${n} entries. It can be viewed, printed or cancelled here, but not changed.`,
 };
 
 /** MDA's on-screen total: whole rupees without decimals, otherwise two places. */
@@ -184,6 +187,42 @@ export const paymentDraft = (bank: boolean, accCr: string, accDr: string, amount
   ],
   bills: [{ accCode: accDr, billNo: vchrNo, refType: 'On Account', amount }],
 }); // prettier-ignore
+
+export type CashRow = { accCode: string; amount: number; narration: string };
+
+/** Receipt or Payment for one party, or for many under one number (owner, 2026-12-24, Food &
+ *  Dairy): one Cash / Bank line for the total, then a line and an "On Account" reference for each
+ *  row. One row is exactly receiptDraft / paymentDraft. With many, every line keeps its own
+ *  narration and the voucher carries them all, so searching and the cash book still find them. */
+export function cashBankDraft(
+  receipt: boolean,
+  bank: boolean,
+  account: string,
+  rows: CashRow[],
+  vchrNo: string,
+): VoucherDraft & { narration: string } {
+  const first = rows[0]!;
+  const one = (receipt ? receiptDraft : paymentDraft)(bank, account, first.accCode, first.amount, vchrNo);
+  if (rows.length === 1) return { ...one, narration: first.narration };
+  const total = sum(rows.map((r) => r.amount));
+  const cash = { accCode: account, dr: receipt ? total : 0, cr: receipt ? 0 : total };
+  const parties = rows.map((r) => ({
+    accCode: r.accCode,
+    dr: receipt ? 0 : r.amount,
+    cr: receipt ? r.amount : 0,
+    narration: r.narration,
+  }));
+  return {
+    ...one,
+    lines: receipt ? [cash, ...parties] : [...parties, cash],
+    bills: rows.map((r) => ({ accCode: r.accCode, billNo: vchrNo, refType: 'On Account', amount: r.amount })),
+    narration: [...new Set(rows.map((r) => r.narration).filter(Boolean))].join('; '),
+  };
+} // prettier-ignore
+
+/** "Gupta Kirana Store + 2 more": a Receipt or Payment with several parties, by its first. */
+export const withMore = (name: string, more: number) =>
+  more > 0 ? `${name} + ${more} more` : name;
 
 /** Journal: free Dr/Cr lines, no party, no bill reference. */
 export const journalDraft = (lines: { accCode: string; debit: boolean; amount: number }[]): VoucherDraft => ({

@@ -19,6 +19,13 @@
   }
 }
 
+/* ── Background ── A touch darker than the theme file's #f1eee6, behind every page of the book, so
+   the paper stands out more (owner, 2026-12-24). Table heads and locked boxes keep in step. */
+html.food:not(.dark) {
+  --background: #ebe7dd;
+  --muted: #ebe7dd;
+}
+
 /* ── Drawings ── */
 html.food {
   --art-ink: #1c1b18;
@@ -145,13 +152,13 @@ html.food.dark {
   }
 
   /* The Hide / Menu button: three lines that turn into an arrow while the menu is out. */
-  .fd-lines {
+  .fd-burger {
     position: relative;
     flex: none;
     width: 18px;
     height: 14px;
   }
-  .fd-lines i {
+  .fd-burger i {
     position: absolute;
     left: 0;
     width: 18px;
@@ -162,20 +169,20 @@ html.food.dark {
       transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
       width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .fd-lines i:nth-child(1) {
+  .fd-burger i:nth-child(1) {
     top: 0;
   }
-  .fd-lines i:nth-child(2) {
+  .fd-burger i:nth-child(2) {
     top: 6px;
   }
-  .fd-lines i:nth-child(3) {
+  .fd-burger i:nth-child(3) {
     top: 12px;
   }
-  [aria-expanded='true'] > .fd-lines i:nth-child(1) {
+  [aria-expanded='true'] > .fd-burger i:nth-child(1) {
     width: 10px;
     transform: translateY(6px) rotate(-42deg);
   }
-  [aria-expanded='true'] > .fd-lines i:nth-child(3) {
+  [aria-expanded='true'] > .fd-burger i:nth-child(3) {
     width: 10px;
     transform: translateY(-6px) rotate(42deg);
   }
@@ -568,23 +575,15 @@ html.food.dark {
     width: 1px;
     background: var(--ledger-margin);
   }
-  /* The step's number, in the page's red margin. */
-  .fd-no {
-    position: absolute;
-    left: -60px;
-    top: -4px;
-    width: 36px;
-    text-align: center;
-    font-family: var(--font-serif);
-    font-size: 38px;
-    line-height: 1;
-    color: var(--primary-text);
-  }
   .fd-row {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     gap: 10px 14px;
+  }
+  /* A box here may have a message under it, so the row lines up at the top. */
+  .fd-row.top {
+    align-items: flex-start;
   }
   .fd-label {
     font-size: 14px;
@@ -602,12 +601,24 @@ html.food.dark {
     background: var(--background);
     font-size: 16px;
   }
+  /* --n is how many characters the figure has, each 0.6em wide in this font. */
+  .fd-figure {
+    container-type: inline-size;
+    justify-content: flex-end;
+    font-family: var(--font-mono);
+  }
+  .fd-figure span {
+    font-size: min(1em, calc(100cqi / (var(--n) * 0.61)));
+  }
   .fd-entry {
     display: flex;
     flex-direction: column;
     gap: 9px;
-    padding: 9px 16px 13px;
+    padding: 9px 12px 13px;
     background: color-mix(in srgb, var(--accent) 62%, transparent);
+  }
+  .fd-entry .fd-label {
+    font-size: 13.5px;
   }
   .fd-pick {
     display: flex;
@@ -661,43 +672,50 @@ html.food.dark {
 
   /* The bill's items: a table while there's room, cards on a phone. */
   .fd-lines {
+    flex: 1 0 auto;
+    border: 1px solid var(--field-border);
+    background: var(--card);
     container-type: inline-size;
     /* Only if a bill of crores still outgrows the page. */
     overflow-x: auto;
   }
   .fd-table {
     width: 100%;
-    border: 1px solid var(--border);
     border-collapse: separate;
     border-spacing: 0;
-    background: var(--card);
   }
   .fd-table th,
   .fd-table td {
-    padding: 4px 7px;
+    padding: 5px 7px;
     border-bottom: 1px solid var(--border);
     font-size: 14px;
     font-weight: 400;
     line-height: 1.25;
     text-align: left;
   }
+  .fd-table tr > * + * {
+    border-left: 1px solid var(--border);
+  }
   .fd-table thead th {
-    padding: 5px 7px;
+    padding: 7px;
+    border-bottom-color: var(--field-border);
     background: var(--background);
     color: var(--muted-foreground);
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
     white-space: nowrap;
   }
-  .fd-table tbody tr:last-child > * {
-    border-bottom: 0;
-  }
-  .fd-table tbody tr:hover,
+  .fd-table tbody tr:not(.none):hover,
   .fd-table tbody tr.on {
     background: var(--accent);
   }
+  .fd-table .none td {
+    padding: 22px 12px;
+    text-align: center;
+    font-size: 15px;
+    color: var(--muted-foreground);
+  }
   .fd-table .num {
-    padding-inline: 5px;
     text-align: right;
   }
   .fd-table tbody .num {
@@ -706,7 +724,7 @@ html.food.dark {
     font-variant-numeric: tabular-nums;
   }
   .fd-table .name {
-    min-width: 150px;
+    min-width: 140px;
   }
   .fd-table b {
     font-weight: 600;
@@ -716,6 +734,215 @@ html.food.dark {
     font-size: 12.5px;
     color: var(--muted-foreground);
   }
+  .fd-table .acts {
+    width: 1px;
+    padding: 0 4px;
+  }
+  .fd-table .acts > div {
+    display: flex;
+    justify-content: flex-end;
+  }
+  /* The figures at the foot of a voucher's entries, at the bottom of the grid however few. */
+  .fd-lines:has(> .fd-foot) {
+    display: flex;
+    flex-direction: column;
+    min-height: 150px;
+  }
+  .fd-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 26px;
+    margin-top: auto;
+    padding: 8px 14px;
+    border-top: 1px solid var(--field-border);
+    background: var(--background);
+    font-size: 15px;
+  }
+  .fd-foot b {
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+  .fd-foot .count {
+    margin-right: auto;
+    color: var(--muted-foreground);
+  }
+  .fd-table.entries .name {
+    width: 34%;
+  }
+  .fd-table.entries .note {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  /* A grid typed in directly (Journal, Debit and Credit Note): the cells are the boxes. */
+  .fd-grid {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .fd-grid th {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--field-border);
+    background: var(--background);
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .fd-grid td {
+    padding: 0;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .fd-grid tr > * + * {
+    border-left: 1px solid var(--border);
+  }
+  .fd-grid tbody tr:not(.more):focus-within {
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .fd-grid .sno {
+    width: 52px;
+    text-align: center;
+  }
+  .fd-grid td.sno {
+    height: 36px;
+    vertical-align: middle;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    color: var(--muted-foreground);
+  }
+  .fd-grid th.amt {
+    width: 26%;
+    text-align: right;
+  }
+  .fd-grid .amt input {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 15px;
+  }
+  .fd-grid .acc > div,
+  .fd-grid .side > div {
+    display: flex;
+  }
+  .fd-grid .acc > div > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .fd-grid td small {
+    display: block;
+    padding: 0 10px 4px;
+  }
+  .fd-grid .side button {
+    flex: 1;
+    height: 36px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .fd-grid .side button + button {
+    border-left: 1px solid var(--border);
+  }
+  .fd-grid .side button:hover {
+    background: var(--accent);
+  }
+  .fd-grid .side button[aria-pressed='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .fd-grid .del button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 36px;
+    font-size: 15px;
+    color: var(--destructive);
+    cursor: pointer;
+  }
+  .fd-grid .del button:hover:not(:disabled) {
+    background: var(--destructive-bg);
+  }
+  .fd-grid .del button:disabled {
+    color: var(--ledger-faint);
+    cursor: not-allowed;
+  }
+  .fd-grid .more button {
+    width: 100%;
+    height: 38px;
+    padding: 0 14px;
+    text-align: left;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--primary-text);
+    cursor: pointer;
+  }
+  .fd-grid .more button:hover {
+    background: var(--accent);
+  }
+
+  /* The five vouchers at the right of the open one; a row of tabs above it on a tablet or phone. */
+  .fd-others {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    width: 236px;
+  }
+  .fd-others a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 62px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .fd-others a:hover {
+    border-color: var(--foreground);
+    box-shadow: 4px 4px 0 var(--accent);
+  }
+  .fd-others a[aria-current='page'] {
+    border-color: var(--primary-text);
+    box-shadow: inset 4px 0 0 var(--primary-text);
+    background: var(--accent);
+  }
+  .fd-others b {
+    display: block;
+    font-size: 15.5px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .fd-others small {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.25;
+    color: var(--muted-foreground);
+  }
+  .fd-others .go {
+    font-size: 17px;
+    color: var(--primary-text);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fd-others a:hover .go {
+    transform: translateX(4px);
+  }
+  .fd-others a[aria-current='page'] .go {
+    visibility: hidden;
+  }
+
   .fd-link {
     min-height: 34px;
     padding: 0 5px;
@@ -729,10 +956,82 @@ html.food.dark {
   .fd-link:hover {
     text-decoration-color: currentColor;
   }
+  .fd-act {
+    display: grid;
+    place-items: center;
+    min-width: 32px;
+    min-height: 34px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fd-act:hover {
+    background: var(--background);
+  }
+  .fd-act .word {
+    display: none;
+  }
+  /* Room for every column of its own, or the code, HSN and percents tucked under others. */
+  .fd-table .wide {
+    display: none;
+  }
+  @container (min-width: 900px) {
+    .fd-table .wide {
+      display: table-cell;
+    }
+    .fd-table .tuck {
+      display: none;
+    }
+  }
   @container (max-width: 620px) {
-    .fd-table {
+    .fd-table.entries .name,
+    .fd-table.entries .note {
+      grid-column: 1 / -1;
+      width: auto;
+    }
+    /* A typed-in row: the account across, the rest beside each other under it. */
+    .fd-grid {
+      table-layout: auto;
+    }
+    .fd-grid thead,
+    .fd-grid .sno {
+      display: none;
+    }
+    .fd-grid,
+    .fd-grid tbody {
+      display: block;
+    }
+    .fd-grid tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) 44px;
+      border-bottom: 1px solid var(--field-border);
+    }
+    .fd-grid tbody tr > td {
       border: 0;
-      background: none;
+    }
+    .fd-grid tr > .acc,
+    .fd-grid tr.more > td {
+      grid-column: 1 / -1;
+      border-bottom: 1px solid var(--border);
+    }
+    .fd-grid tr > .side {
+      width: 116px;
+      border-right: 1px solid var(--border);
+    }
+    /* A note has no Dr / Cr: the amount takes its place. */
+    .fd-grid tr:not(:has(.side)) > .amt {
+      grid-column: 1 / 3;
+    }
+    .fd-grid tr > .del {
+      border-left: 1px solid var(--border);
+    }
+    .fd-grid .side button,
+    .fd-grid .del button,
+    .fd-grid .more button {
+      height: 44px;
+    }
+    .fd-foot {
+      padding: 10px 14px;
     }
     .fd-table thead {
       display: none;
@@ -745,13 +1044,14 @@ html.food.dark {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
-      margin-bottom: 12px;
       padding: 14px;
-      border: 1px solid var(--border);
-      border-bottom: 4px double var(--foreground);
-      background: var(--card);
+      border-bottom: 1px solid var(--field-border);
     }
-    .fd-table tbody tr > * {
+    .fd-table tr:last-child {
+      border-bottom: 0;
+    }
+    .fd-table tbody tr > *,
+    .fd-table tbody .none td {
       min-width: 0;
       padding: 0;
       border: 0;
@@ -760,8 +1060,10 @@ html.food.dark {
       display: none;
     }
     .fd-table .name,
+    .fd-table .none td,
     .fd-table .acts {
       grid-column: 1 / -1;
+      width: auto;
     }
     .fd-table .num {
       text-align: left;
@@ -777,11 +1079,19 @@ html.food.dark {
       margin-left: 4px;
       font-size: 11.5px;
     }
-    .fd-table .fd-link {
+    .fd-table .acts > div {
+      gap: 8px;
+    }
+    .fd-act {
       flex: 1;
       min-height: 44px;
       border: 1px solid var(--border);
-      text-decoration: none;
+    }
+    .fd-act .sign {
+      display: none;
+    }
+    .fd-act .word {
+      display: inline;
     }
   }
 
@@ -842,10 +1152,30 @@ html.food.dark {
     .fd-sheet > .fd-margin {
       display: none;
     }
-    .fd-no {
+    .fd-others {
       position: static;
+      order: -1;
+      align-self: stretch;
+      flex-direction: row;
+      gap: 6px;
       width: auto;
-      font-size: 32px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .fd-others a {
+      flex: none;
+      min-height: 44px;
+      padding: 0 14px;
+    }
+    .fd-others a[aria-current='page'] {
+      box-shadow: inset 0 -3px 0 var(--primary-text);
+    }
+    .fd-others b {
+      font-size: 14.5px;
+    }
+    .fd-others small,
+    .fd-others .go {
+      display: none;
     }
     .fd-total {
       position: static;
@@ -855,11 +1185,12 @@ html.food.dark {
   @media (prefers-reduced-motion: reduce) {
     .fd-side,
     .fd-side *,
-    .fd-lines i {
+    .fd-burger i {
       transition: none !important;
       animation: none !important;
     }
-    .fd-tile .pic {
+    .fd-tile .pic,
+    .fd-others .go {
       transition: none;
     }
     .fd-tile:hover .pic {
@@ -875,10 +1206,68 @@ html.food.dark {
     height: 42px;
     font-size: 16px;
   }
+  .fd-sheet .fd-entry .field-box,
+  .fd-sheet .fd-entry .fd-ro {
+    padding-inline: 8px;
+  }
+  /* Quantity to Amount on one line: room for figures of a lakh and more. */
+  .fd-sheet .fd-nums {
+    column-gap: 6px;
+  }
+  .fd-sheet .fd-nums .field-box,
+  .fd-sheet .fd-nums .fd-ro {
+    padding-inline: 6px;
+  }
+  .fd-sheet .fd-nums .fd-ro {
+    font-size: 15px;
+  }
+  @media screen and (min-width: 1024px) {
+    .fd-sheet .fd-nums .field-box {
+      font-size: 15px;
+    }
+  }
   .fd-sheet .fd-small .field-box,
   .fd-sheet .fd-small .fd-ro {
     height: 38px;
     font-size: 15px;
+  }
+  .fd-sheet textarea.field-box {
+    height: 52px;
+    line-height: 1.35;
+  }
+  /* Smaller boxes on the vouchers with a grid (owner, 2026-12-24); full size to tap on a phone. */
+  @media screen and (min-width: 1024px) {
+    .fd-sheet .fd-tight .field-box,
+    .fd-sheet .fd-tight .fd-ro,
+    .fd-sheet .fd-tight button.border-foreground {
+      height: 36px;
+      font-size: 15px;
+    }
+  }
+  /* In a grid the cell's lines are the box's, so only the one typed in or wrong is outlined. */
+  .fd-sheet .fd-grid .field-box {
+    height: 36px;
+    border-color: transparent;
+    background-color: transparent;
+    font-size: 15px;
+    &:focus,
+    &:focus-within {
+      border-color: var(--input);
+      box-shadow: none;
+    }
+  }
+  .fd-grid .acc button {
+    height: 36px;
+    border: 0;
+    border-left: 1px solid var(--border);
+    font-size: 13.5px;
+    color: var(--primary-text);
+  }
+  @media screen and (max-width: 1023px) {
+    .fd-sheet .fd-grid .field-box,
+    .fd-grid .acc button {
+      height: 44px;
+    }
   }
   @media screen and (min-width: 1024px) {
     main:has(.fd-sheet) {

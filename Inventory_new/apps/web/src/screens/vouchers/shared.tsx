@@ -48,7 +48,7 @@ export function useVoucherData() {
 /** A group and every sub group under it, at any depth. */
 export function groupFamily(groups: { grpCode: string; parentGrp: string }[], grp: string) {
   const family = new Set([grp]);
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     for (const g of groups)
       if (!family.has(g.grpCode) && family.has(g.parentGrp)) {
@@ -167,6 +167,7 @@ export const SectionLabel = ({ children }: { children: ReactNode }) => (
 /** A plain drop-down, as MDA's DropdownButtonFormField (not type-to-search). */
 export function Select({
   id,
+  label,
   value,
   options,
   placeholder,
@@ -174,6 +175,8 @@ export function Select({
   onChange,
 }: {
   id?: string;
+  /** Its name for a screen reader, where no label is on the page (a grid's cell). */
+  label?: string;
   value: string;
   options: { value: string; label: string }[];
   placeholder: string;
@@ -183,6 +186,7 @@ export function Select({
   return (
     <select
       id={id}
+      aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={`${inputClass(error)} cursor-pointer ${value ? '' : 'text-muted-foreground'}`}
@@ -209,11 +213,14 @@ export const ledgerOptions = (list: Ledger[], current = '') =>
 /** An amount box: "₹" in front, digits and '.' only (MDA's input formatter). */
 export function AmountBox({
   id,
+  label,
   value,
   error,
   onChange,
 }: {
   id?: string;
+  /** Its name for a screen reader, where no label is on the page (a grid's cell). */
+  label?: string;
   value: string;
   error?: string;
   onChange: (v: string) => void;
@@ -225,6 +232,7 @@ export function AmountBox({
       </span>
       <input
         id={id}
+        aria-label={label}
         value={value}
         inputMode="decimal"
         placeholder="0.00"

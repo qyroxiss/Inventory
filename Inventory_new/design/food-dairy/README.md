@@ -5,8 +5,11 @@
 industry is Food & Dairy sees it after the usual sign-in.
 
 - **Built from the approved drawings:** menu, top bar, Dashboard, Sales Invoice.
-- **Built in the same style, not drawn first:** Purchase Invoice (the same three steps) and the section
-  pages. The owner hasn't approved these two yet.
+- **Built in the same style, not drawn first:** Purchase Invoice, the section pages and the five
+  Accounting Vouchers pages.
+- **Changed since the drawings:** the owner went through the bills and vouchers on the live site and asked
+  for changes the same day (see "The bills" and "The vouchers" below). Where the drawings, screenshots or
+  `source/` differ from these, the app is right.
 - **Still today's layout, inside the new frame:** every other screen, each with its plain-word line.
 - **Next:** the owner's comments on the built screens, then Stock Item, one report and the printed bill.
 
@@ -43,7 +46,7 @@ The general working rules (plan first, no commit or push without consent, wordin
   a shelf. Another industry would change the drawings and that label, not the colours.
 - **What makes it easy:**
   - a plain-word line under every menu item ("Outstanding: Who still has to pay");
-  - long forms split into numbered questions, with the number in the page margin;
+  - no questions or step numbers on the bills: the first version had them and the owner had them removed;
   - one big green button for the main action;
   - words on buttons, not symbols alone;
   - information that can't be edited shown as plain text where possible, not as another box.
@@ -102,6 +105,8 @@ this work from a different Claude account, so don't rely on the old account's pa
 The options are the same. These are layout choices:
 
 - **Menu:** a section opens a panel with cards and plain-word lines, instead of a separate page.
+- **Background:** `#ebe7dd` inside a company, a touch darker than the drawings' `#f1eee6` (owner's
+  request, 24 Dec 2026). It is set in `apps/web/src/food/food.css`; dark mode is unchanged.
 - **Hiding the menu** (owner's request, 24 Dec 2026, not in the drawings): on a computer, Hide in the top
   bar slides the side menu away and the page takes its room; the same button, now Menu, slides it
   back. The choice is remembered on that computer. First tried as a menu over a dimmed page: the
@@ -110,16 +115,36 @@ The options are the same. These are layout choices:
   section's cards follow one another, and the green runs in from the left on a row. All of it is off
   when the computer or phone asks for less motion.
 - **Dashboard:** Quick Actions are picture tiles, New Sale is green, and the date sits on the right.
-- **Sales Invoice:**
-  - three steps, with the totals in a panel on the right;
-  - − and + beside the quantity, and "Edit" / "Remove" as words;
-  - State and GST are plain text. For a buyer who isn't a saved customer, State must stay a
-    drop-down, as in the app;
-  - the table puts code and HSN under the item name, and each percentage under its amount;
-  - saving shows a "Bill saved" popup with Sale Print and New Bill.
+- **A section's page:** clicking another section in the menu opens that one in its place, never both.
+
+**The bills** (owner's request, 24 Dec 2026):
+
+- No step numbers, no questions ("Who is buying?") and no plain-word line beside the heading.
+- Sales, first line: Sale Type, Bill No, Date, Other Details. Second line: Name with + New, and Cash or
+  Credit. Location, Cash / Bank A/c and a walk-in customer's State are in Other Details.
+- Purchase, first line: Purchase No., Purchase Date, Other Details. Second line: Supplier Name with + New.
+  Supply With, No., Date and Location are in Other Details. Supply With and No. stay compulsory: if one is
+  empty, Save opens Other Details at that box.
+- Location is optional and starts with the first godown in the list.
+- State and GST aren't shown. The rule is unchanged: same state as the company, CGST + SGST; another
+  state, IGST.
+- The item goes on one line of boxes; Quantity, Rate, discount, Tax and Amount on the next.
+- The item table is always there, headings too, with every column of the usual screen. In a narrow space
+  the code and HSN go under the name and each percentage under its amount; on a phone, cards.
+- The totals stay in a panel on the right, − and + stay beside the quantity, and saving shows a "Bill
+  saved" popup with the print button and New Bill.
+
+**The vouchers** (owner's request, 24 Dec 2026):
+
+- The heading is the open voucher's own name. The other vouchers are listed at the right of the page, or
+  as tabs above it on a tablet or phone.
+- Receipt and Payment: Add, under Narration, puts the entry in the list below; Save writes them all under
+  **one voucher number**, so printing or cancelling it covers every party in it. One entry can be saved
+  without Add. The usual look opens such a voucher to look at, print or cancel, not to change.
+- Journal Voucher, Debit Note and Credit Note: smaller boxes, and the entries are a grid typed in directly.
+
 **Never drawn:** the Other Details, + New, Quick find, Change Year and Logout popups; the Serial No.
-boxes; IGST columns; editing or cancelling a saved bill. The app uses its usual popups for these, and
-the bill screens fit the rest into the same three steps.
+boxes; IGST columns; editing or cancelling a saved bill. The app uses its usual popups for these.
 
 All figures, shops, items and codes in the design are samples. Shri Durga's real items aren't used.
 

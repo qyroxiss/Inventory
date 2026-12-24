@@ -183,7 +183,7 @@ export function PrintVoucher({
 
 const sheetTitle = (v: Printed) =>
   (
-    {
+    ({
       RCP: 'Cash Receipt',
       BNK: 'Bank Receipt',
       PAY: 'Cash Payment',
@@ -191,7 +191,7 @@ const sheetTitle = (v: Printed) =>
       JNL: 'Journal Voucher',
       DRN: 'Debit Note',
       CRN: 'Credit Note',
-    } as Record<string, string>
+    }) as Record<string, string>
   )[v.vchrType] ?? v.vchrType;
 
 const join = (parts: (string | null | undefined)[], sep: string) =>
@@ -232,6 +232,9 @@ function Sheet({ v }: { v: Printed }) {
   // Bank vouchers print "By Bank" (MDA printed "By Cash" on bank payments: Q-47).
   const bank = v.vchrType === 'BNK' || v.vchrType === 'BPAY';
   const amountLabel = bank ? 'By Bank' : 'By Cash';
+  // Several parties under one number (2026-12-24): a table of them instead of one party's details.
+  const entries = v.lines.filter((l) => (receipt ? l.cr : l.dr) > 0);
+  const cell = 'border border-neutral-900 px-2 py-1.5';
   const row = (label: string, value: string, strong = false) => (
     <div className="flex gap-2 py-[5px] text-[10.5pt]">
       <span className="w-[150px] flex-none text-[9.5pt] text-neutral-600">{label}</span>
@@ -271,19 +274,57 @@ function Sheet({ v }: { v: Printed }) {
               </span>
             )}
           </div>
-          {row(
-            receipt ? 'Received On Account Of' : 'Payment Made On Account Of',
-            (p?.accName ?? '').toUpperCase(),
-            true,
+          {entries.length > 1 ? (
+            <>
+              <table className="my-2 w-full border-collapse text-[10pt]">
+                <thead>
+                  <tr className="bg-neutral-100 text-left">
+                    <th className={`${cell} w-[46px]`}>SNo.</th>
+                    <th className={cell}>{receipt ? 'Received From' : 'Paid To'}</th>
+                    <th className={cell}>On Account Of</th>
+                    <th className={`${cell} w-[120px] text-right`}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((l, i) => (
+                    <tr key={l.lineNo}>
+                      <td className={cell}>{i + 1}</td>
+                      <td className={`${cell} font-bold`}>
+                        {(l.accName ?? l.accCode).toUpperCase()}
+                      </td>
+                      <td className={cell}>{l.narration}</td>
+                      <td className={`${cell} text-right`}>{fa(receipt ? l.cr : l.dr)}</td>
+                    </tr>
+                  ))}
+                  <tr className="font-bold">
+                    <td className={`${cell} text-right`} colSpan={3}>
+                      Total
+                    </td>
+                    <td className={`${cell} text-right`}>{fa(v.amount)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {row('A Sum Of', amountInWords(v.amount))}
+              {row(amountLabel, fa(v.amount))}
+              {v.refNo.trim() && row('Reference No.', v.refNo.trim())}
+            </>
+          ) : (
+            <>
+              {row(
+                receipt ? 'Received On Account Of' : 'Payment Made On Account Of',
+                (p?.accName ?? '').toUpperCase(),
+                true,
+              )}
+              {row("Father's Name", '')}
+              {partyAddr && row('Address', partyAddr)}
+              {partyCityState && row('', `. ${partyCityState}`.toUpperCase())}
+              {row('Contact No.', join([p?.mobile, p?.phone], ', '))}
+              {row('Email', p?.email ?? '')}
+              {row('A Sum Of', amountInWords(v.amount))}
+              {row(amountLabel, fa(v.amount))}
+              {row('On Account Of', onAccountOf)}
+            </>
           )}
-          {row("Father's Name", '')}
-          {partyAddr && row('Address', partyAddr)}
-          {partyCityState && row('', `. ${partyCityState}`.toUpperCase())}
-          {row('Contact No.', join([p?.mobile, p?.phone], ', '))}
-          {row('Email', p?.email ?? '')}
-          {row('A Sum Of', amountInWords(v.amount))}
-          {row(amountLabel, fa(v.amount))}
-          {row('On Account Of', onAccountOf)}
         </div>
         <div className="flex items-start border-t border-neutral-900 px-3 pb-3 pt-2.5">
           <span className="flex-1 text-[9pt] text-neutral-600">NOTE :</span>

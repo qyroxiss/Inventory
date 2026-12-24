@@ -273,6 +273,13 @@ There is **no stock check**.
 - partyCode = party.
 - BillRef: party, VchrNo, `On Account`, amount.
 
+**Several parties under one number** (added 24 Dec 2026 at the owner's request, Food & Dairy look; not in MDA):
+- One Cash/Bank line for the total, then one party line and one `On Account` BillRef for each entry.
+- partyCode = the first party. Each party line keeps its own narration; the voucher's narration joins them.
+- Lists and the Day Book show the first party "+ N more". Each party's statement shows its own narration.
+- Print has a table of the parties. Cancel covers all of them.
+- The usual look opens such a voucher to view, print or cancel, not to change, because it has room for one.
+
 ### 6.5 Journal (JNL)
 - Free Dr/Cr lines, at least 2. Balanced means |ΣDr − ΣCr| < 0.001 on screen; the server uses 0.005.
 - No party, no BillRef.

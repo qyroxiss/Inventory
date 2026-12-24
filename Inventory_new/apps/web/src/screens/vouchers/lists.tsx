@@ -1,7 +1,7 @@
 // The View lists of the Accounting Vouchers screen (accounting_vouchers_page.dart:722-1032 and
 // 2436-2585). Cancelled vouchers stay listed, struck through or marked; picking one loads it.
 
-import { formatDmy, voucherMessages } from '@qi/core';
+import { formatDmy, voucherMessages, withMore } from '@qi/core';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import type { VoucherRow } from './shared.tsx';
@@ -106,7 +106,7 @@ export function CashBankList({
               </span>
               <span className="text-muted-foreground max-sm:hidden">{bank ? 'Bank' : 'Cash'}</span>
               <span className="truncate">{cash ?? '—'}</span>
-              <span className="truncate max-sm:hidden">{party ?? '—'}</span>
+              <span className="truncate max-sm:hidden">{withMore(party ?? '—', r.more)}</span>
               <span
                 className={`text-right font-mono font-semibold ${cancelled ? 'text-muted-foreground line-through' : ''}`}
               >

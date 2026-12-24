@@ -1,30 +1,30 @@
-// The pieces of a Food & Dairy bill (approved design, 2026-12-24: design/food-dairy): the ruled
-// sheet, its three numbered steps, big choices, − / + quantity, the items, the total panel and
-// the "Bill saved" popup. FoodSalesInvoice.tsx and FoodPurchaseInvoice.tsx put them together;
-// what a bill does is in screens/transactions/salesBill.tsx and purchaseBill.tsx.
+// The pieces of a Food & Dairy bill (design/food-dairy): the ruled sheet, big choices, − / +
+// quantity, the items, the total panel and the "Bill saved" popup. FoodSalesInvoice.tsx and
+// FoodPurchaseInvoice.tsx put them together; what a bill does is in
+// screens/transactions/salesBill.tsx and purchaseBill.tsx.
+// The step numbers, their questions and the line beside the heading went, and the items got their
+// full table with every column of the usual screen (owner, 2026-12-24).
 
 import { f2 } from '@qi/core';
 import { useNavigate } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { faIN, fq } from '../format.ts';
 import { preferences } from '../prefs.ts';
-import { NumBox } from '../screens/transactions/shared.tsx';
+import { Chip, NumBox } from '../screens/transactions/shared.tsx';
 
-const BACK = 'M19 12H5M11 18l-6-6 6-6';
+export const BACK = 'M19 12H5M11 18l-6-6 6-6';
 const TICK = 'M5 12.5l4.5 4.5L19 7.5';
 
-/** The ruled page: Back, the heading with its plain-word line, then the bill. */
+/** The ruled page: Back, the heading, then the bill. */
 export function BillSheet({
   title,
-  help,
   art,
   chip,
   children,
 }: {
   title: [string, string];
-  help: string;
   art: ReactNode;
   /** "Editing SB-0042". */
   chip?: ReactNode;
@@ -49,7 +49,6 @@ export function BillSheet({
         <h1 className="m-0 font-serif text-[34px] font-normal leading-none">
           {title[0]} <span className="italic">{title[1]}</span>
         </h1>
-        <span className="text-[15px] text-muted-foreground">{help}</span>
         {chip}
         <span className="ml-auto pr-[124px] text-sm text-muted-foreground max-lg:hidden pointer-coarse:invisible">
           Enter moves to the next field
@@ -61,30 +60,28 @@ export function BillSheet({
   );
 }
 
-/** One of the bill's numbered steps ("1  Who is buying?"), its number in the red margin. */
-export function Step({
-  no,
-  title,
-  aside,
-  className = '',
+/** The items part of the bill: its label, what's being edited and the Name / Code switch, then the
+ *  entry boxes and the table. */
+export function ItemsPart({
+  label,
+  editing,
+  byCode,
+  onByCode,
   children,
 }: {
-  no: number;
-  title: [string, string];
-  aside?: ReactNode;
-  className?: string;
+  label: string;
+  /** The line open for editing. */
+  editing: number | null;
+  byCode: boolean;
+  onByCode: (byCode: boolean) => void;
   children: ReactNode;
 }) {
   return (
-    <section className={`relative flex flex-col gap-2 ${className}`}>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-        <span aria-hidden="true" className="fd-no">
-          {no}
-        </span>
-        <h2 className="m-0 font-serif text-[27px] font-normal leading-none">
-          {title[0]} <span className="italic">{title[1]}</span>
-        </h2>
-        {aside}
+    <section aria-label={label} className="flex flex-1 flex-col gap-2">
+      <div className="flex min-h-[34px] flex-wrap items-center gap-x-3.5 gap-y-1">
+        <h2 className="ledger-label m-0 font-medium text-primary-text">{label}</h2>
+        {editing !== null && <Chip tone="warn">Editing line {editing + 1}</Chip>}
+        <EntryBy byCode={byCode} onChange={onByCode} />
       </div>
       {children}
     </section>
@@ -125,11 +122,11 @@ export const Shown = ({ text, className = '' }: { text: string; className?: stri
   </div>
 );
 
-/** A fact beside a step's heading ("State  Uttar Pradesh"). */
-export const Fact = ({ label, value }: { label: string; value: string }) => (
-  <span className="text-[14.5px]">
-    <span className="fd-label">{label}</span>&nbsp; <span className="font-medium">{value}</span>
-  </span>
+/** A figure the bill works out (Tax, Amount). A long one is drawn smaller, never cut off. */
+export const Figure = ({ text }: { text: string }) => (
+  <div className="fd-ro fd-figure" style={{ '--n': text.length } as CSSProperties}>
+    <span>{text}</span>
+  </div>
 );
 
 /** One of two big choices, with what it means beside it ("Cash  paid now"). */
@@ -168,13 +165,7 @@ export function Pick({
 }
 
 /** Name or Code: which box the item is typed in, the Company Settings choice first. */
-export function EntryBy({
-  byCode,
-  onChange,
-}: {
-  byCode: boolean;
-  onChange: (byCode: boolean) => void;
-}) {
+function EntryBy({ byCode, onChange }: { byCode: boolean; onChange: (byCode: boolean) => void }) {
   const kinds = preferences().itemEntry === 'code' ? ['Code', 'Name'] : ['Name', 'Code'];
   return (
     <div role="radiogroup" aria-label="Enter item by" className="ml-auto flex">
@@ -211,7 +202,8 @@ export function QtyBox({
   onChange: (qty: string) => void;
 }) {
   const step = (by: number) => onChange(fq(Math.max(0, (Number(value) || 0) + by)));
-  const side = 'fd-btn h-[42px] w-11 flex-none p-0 text-[23px] font-normal';
+  const side =
+    'fd-btn h-[42px] w-[30px] flex-none p-0 text-[23px] font-normal max-lg:w-9 max-sm:w-11';
   return (
     <div className="flex gap-1">
       <button
@@ -243,12 +235,18 @@ export const CountButton = ({
   count,
   nav,
   onClick,
+  required,
+  error,
   className = '',
 }: {
   label: string;
   count: number;
   nav?: number;
   onClick: () => void;
+  /** A compulsory box inside is still empty. */
+  required?: boolean;
+  /** Save is waiting for one of them. */
+  error?: boolean;
   className?: string;
 }) => (
   <button
@@ -256,12 +254,50 @@ export const CountButton = ({
     data-nav={nav}
     tabIndex={nav ? undefined : -1}
     onClick={onClick}
-    className={`fd-btn ${className}`}
+    className={`fd-btn ${error ? 'danger' : ''} ${className}`}
   >
-    {label}
+    <span>
+      {label}
+      {required && <span className="text-destructive"> *</span>}
+    </span>
     {count > 0 && (
       <span className="bg-primary px-1.5 text-xs text-primary-foreground">{count}</span>
     )}
+  </button>
+);
+
+/** ✎ or ✕ at the end of a table's row; on a phone's card, the word. */
+export const LineButton = ({
+  i,
+  what = 'line',
+  word,
+  sign,
+  run,
+  tone = '',
+}: {
+  i: number;
+  /** What a row is called: "Edit line 1", "Remove entry 2". */
+  what?: string;
+  word: string;
+  sign: string;
+  run: (i: number) => void;
+  tone?: string;
+}) => (
+  <button
+    type="button"
+    tabIndex={-1}
+    title={`${word} ${what}`}
+    aria-label={`${word} ${what} ${i + 1}`}
+    onClick={(e) => {
+      e.stopPropagation();
+      run(i);
+    }}
+    className={`fd-act ${tone}`}
+  >
+    <span aria-hidden="true" className="sign">
+      {sign}
+    </span>
+    <span className="word">{word}</span>
   </button>
 );
 
@@ -282,12 +318,23 @@ type Line = {
   igstA: number;
 };
 
-/** The bill's items: a table, or cards on a phone. Tap one to change it. Only the tax that
- *  applies has a column; a discount's or tax's percent sits under its amount. */
+type Col<T> = {
+  label: string;
+  num?: boolean;
+  /** Its own column only where the table is wide enough; else it's with another one: the code and
+   *  the HSN under the name, a percent under its amount (.fd-table in food.css). */
+  wide?: boolean;
+  cell: (line: T) => ReactNode;
+};
+
+/** The bill's items: a table with every column of the usual screen, or cards on a phone. It is
+ *  always there, its headings too, so it's clear where the items go. Tap one to change it. Only
+ *  the tax that applies has columns. */
 export function BillLines<T extends Line>({
   lines,
   byCode,
   interState,
+  hsn,
   notes,
   selected,
   empty,
@@ -298,6 +345,8 @@ export function BillLines<T extends Line>({
   /** The code leads and the name follows, as the entry boxes do. */
   byCode: boolean;
   interState: boolean;
+  /** An HSN Code column, as on the usual Sales Invoice. */
+  hsn?: boolean;
   /** Serial numbers or description lines, after the item. */
   notes: (line: T) => string[];
   selected: number | null;
@@ -305,14 +354,61 @@ export function BillLines<T extends Line>({
   onEdit: (i: number) => void;
   onRemove: (i: number) => void;
 }) {
-  if (!lines.length)
-    return <p className="m-0 p-[18px] text-center text-base text-muted-foreground">{empty}</p>;
-  const taxes: { label: string; amount: (l: T) => number; pct: (l: T) => number }[] = interState
-    ? [{ label: 'IGST', amount: (l) => l.igstA, pct: (l) => l.igstP }]
-    : [
-        { label: 'SGST', amount: (l) => l.sgstA, pct: (l) => l.sgstP },
-        { label: 'CGST', amount: (l) => l.cgstA, pct: (l) => l.cgstP },
-      ];
+  const under = (pct: number) => <small className="tuck">{f2(pct)}%</small>;
+  const tax = (label: string, pct: (l: T) => number, amount: (l: T) => number): Col<T>[] => [
+    { label: `${label} %`, num: true, wide: true, cell: (l) => f2(pct(l)) },
+    {
+      label,
+      num: true,
+      cell: (l) => (
+        <>
+          {faIN(amount(l))}
+          {under(pct(l))}
+        </>
+      ),
+    },
+  ];
+  const cols: Col<T>[] = [
+    {
+      label: byCode ? 'Item Name' : 'Item Code',
+      wide: true,
+      cell: (l) => (byCode ? l.itemName : l.itemCode),
+    },
+    { label: 'Qty.', num: true, cell: (l) => <b>{fq(l.qty)}</b> },
+    { label: 'Rate', num: true, cell: (l) => faIN(l.rate) },
+    { label: 'Disc %', num: true, wide: true, cell: (l) => f2(l.disP) },
+    {
+      label: 'Disc Amt',
+      num: true,
+      cell: (l) => (
+        <>
+          {faIN(l.disA)}
+          {l.disP > 0 && under(l.disP)}
+        </>
+      ),
+    },
+    { label: 'Amount', num: true, cell: (l) => <b>{faIN(l.amount)}</b> },
+    ...(interState
+      ? tax(
+          'IGST',
+          (l) => l.igstP,
+          (l) => l.igstA,
+        )
+      : [
+          ...tax(
+            'SGST',
+            (l) => l.sgstP,
+            (l) => l.sgstA,
+          ),
+          ...tax(
+            'CGST',
+            (l) => l.cgstP,
+            (l) => l.cgstA,
+          ),
+        ]),
+    ...(hsn ? [{ label: 'HSN Code', wide: true, cell: (l: T) => l.hsnNo } as Col<T>] : []),
+  ];
+  const cls = (c: Col<T>) => `${c.num ? 'num' : ''} ${c.wide ? 'wide' : ''}`;
   return (
     <div className="fd-lines">
       <table className="fd-table">
@@ -321,10 +417,10 @@ export function BillLines<T extends Line>({
             <th scope="col" className="sno">
               SNo.
             </th>
-            <th scope="col">Item</th>
-            {['Qty.', 'Rate', 'Discount', 'Amount', ...taxes.map((t) => t.label)].map((h) => (
-              <th key={h} scope="col" className="num">
-                {h}
+            <th scope="col">{byCode ? 'Item Code' : 'Item Name'}</th>
+            {cols.map((c) => (
+              <th key={c.label} scope="col" className={cls(c)}>
+                {c.label}
               </th>
             ))}
             <th scope="col">
@@ -333,6 +429,11 @@ export function BillLines<T extends Line>({
           </tr>
         </thead>
         <tbody>
+          {!lines.length && (
+            <tr className="none">
+              <td colSpan={cols.length + 3}>{empty}</td>
+            </tr>
+          )}
           {lines.map((l, i) => (
             <tr
               key={i}
@@ -342,57 +443,21 @@ export function BillLines<T extends Line>({
               <td className="sno font-mono">{i + 1}</td>
               <th scope="row" className="name">
                 <b>{byCode ? l.itemCode : l.itemName}</b>
-                <small>
+                <small className="tuck">
                   {byCode ? l.itemName : l.itemCode}
                   {l.hsnNo && `, HSN ${l.hsnNo}`}
                 </small>
                 {notes(l).length > 0 && <small>{notes(l).join('  ·  ')}</small>}
               </th>
-              <td className="num" data-label="Qty.">
-                <b>{fq(l.qty)}</b>
-              </td>
-              <td className="num" data-label="Rate">
-                {faIN(l.rate)}
-              </td>
-              <td className="num" data-label="Discount">
-                {faIN(l.disA)}
-                {l.disP > 0 && <small>{f2(l.disP)}%</small>}
-              </td>
-              <td className="num" data-label="Amount">
-                <b>{faIN(l.amount)}</b>
-              </td>
-              {taxes.map((t) => (
-                <td key={t.label} className="num" data-label={t.label}>
-                  {faIN(t.amount(l))}
-                  <small>{f2(t.pct(l))}%</small>
+              {cols.map((c) => (
+                <td key={c.label} className={cls(c)} data-label={c.label}>
+                  {c.cell(l)}
                 </td>
               ))}
               <td className="acts">
-                <div className="flex justify-end gap-1">
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={`Edit line ${i + 1}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEdit(i);
-                    }}
-                    className="fd-link"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={`Remove line ${i + 1}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRemove(i);
-                    }}
-                    className="fd-link text-destructive"
-                  >
-                    Remove
-                  </button>
+                <div>
+                  <LineButton i={i} word="Edit" sign="✎" run={onEdit} />
+                  <LineButton i={i} word="Remove" sign="✕" run={onRemove} tone="text-destructive" />
                 </div>
               </td>
             </tr>
@@ -403,7 +468,7 @@ export function BillLines<T extends Line>({
   );
 }
 
-/** Step 3: the bill's big figure, the smaller ones, then Save and the other buttons. */
+/** The bill's big figure, the smaller ones, then Save and the other buttons. */
 export function TotalPanel({
   label,
   net,
@@ -434,18 +499,7 @@ export function TotalPanel({
   return (
     <aside aria-label="Bill total" className="w-[268px] flex-none max-lg:w-auto">
       <div className="fd-total">
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="font-serif text-[38px] leading-none text-primary-text"
-          >
-            3
-          </span>
-          <h2 className="m-0 font-serif text-[27px] font-normal leading-none">
-            Check and <span className="italic">save</span>
-          </h2>
-        </div>
-        <div className="border-b-4 border-t-2 border-double border-foreground pb-[9px] pt-2.5 [border-top-style:solid]">
+        <div className="border-b-4 border-double border-foreground pb-[9px]">
           <span className={`font-semibold ${alert ? 'text-destructive' : ''}`}>{label}</span>
           <div
             // A crore and more still fits the panel.

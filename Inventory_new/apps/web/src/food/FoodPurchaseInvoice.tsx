@@ -1,7 +1,11 @@
-// Purchase Invoice in the Food & Dairy look, on the same pattern as its Sales Invoice: "Who are
-// you buying from? What did you buy? Check and save". Every box, button and rule is the usual
-// screen's: they share screens/transactions/purchaseBill.tsx, and the boxes keep the same ids.
-// Only the order differs: the supplier and what's on the supplier's own bill come first.
+// Purchase Invoice in the Food & Dairy look, on the same pattern as its Sales Invoice. Every box,
+// button and rule is the usual screen's: they share screens/transactions/purchaseBill.tsx, and the
+// boxes keep the same ids.
+// Arranged as the owner asked (2026-12-24): Purchase No., Purchase Date and Other Details on the
+// first line, the supplier on the second; Supply With, No., Date and Location inside Other
+// Details, where Save opens it at an empty compulsory one; Location is filled with the first
+// godown and can be left blank; the quantity is on the entry's second line. State and GST aren't
+// shown, as on the sale: a supplier in the company's own state is CGST + SGST, any other IGST.
 
 import { SUPPLIER_GROUP, purchaseMessages as pm } from '@qi/core';
 import { useState } from 'react';
@@ -10,9 +14,7 @@ import { SerialBoxes, serialNav } from '../components/Serials.tsx';
 import { fa, faIN, fq } from '../format.ts';
 import {
   PurchasePopups,
-  PurchaseText,
   usePurchaseBill,
-  type Godown,
   type Item,
   type Supplier,
 } from '../screens/transactions/purchaseBill.tsx';
@@ -31,27 +33,21 @@ import {
   BillLines,
   BillSheet,
   CountButton,
-  EntryBy,
-  Fact,
   Field,
+  Figure,
+  ItemsPart,
   QtyBox,
   SavedPopup,
   Shown,
-  Step,
   TotalPanel,
   type SavedBill,
 } from './bill.tsx';
-import { TILE_HELP } from './words.ts';
 
 /** Enter follows these numbers. */
 const NAV = {
-  supplier: 1,
-  supplyWith: 2,
-  suppInvNo: 3,
-  suppInvDate: 4,
-  billDate: 5,
-  location: 6,
-  other: 11,
+  billDate: 1,
+  supplier: 2,
+  other: 3,
   item: 13,
   qty: 14,
   rate: 15,
@@ -62,14 +58,18 @@ const NAV = {
 
 export function FoodPurchaseInvoice() {
   const [saved, setSaved] = useState<SavedBill | null>(null);
-  const s = usePurchaseBill({ nav: NAV, start: 'supplier', onSaved: setSaved });
+  const s = usePurchaseBill({
+    nav: NAV,
+    start: 'supplier',
+    onSaved: setSaved,
+    moreInOther: true,
+  });
   const page = {
     title: ['Purchase', 'Invoice'] as [string, string],
-    help: TILE_HELP['New Purchase']!,
     art: <PurchaseArt />,
   };
   if (!s) return <BillSheet {...page} />;
-  const { data, setup, h, set, lines, entry, setE, errors, setErrors, editing, totals } = s;
+  const { data, setup, h, set, lines, entry, setE, errors, editing, totals } = s;
 
   const itemBox = (kind: 'code' | 'name', active: boolean) => {
     const label = kind === 'code' ? 'Item Code' : 'Item Name';
@@ -105,17 +105,39 @@ export function FoodPurchaseInvoice() {
           }
         >
           <div className="flex min-w-0 flex-1 flex-col gap-[17px]">
-            <Step
-              no={1}
-              title={['Who are you', 'buying from?']}
-              aside={
-                <div className="ml-auto flex flex-wrap gap-x-[22px] gap-y-0.5">
-                  {/* The supplier's ledger State; change it in Ledger Creation. */}
-                  <Fact label="State" value={h.state || '—'} />
-                  <Fact label="GST" value={h.interState ? 'IGST' : 'CGST + SGST'} />
-                </div>
-              }
-            >
+            <div className="flex flex-col gap-2.5">
+              <div className="fd-row gap-x-2.5">
+                <Field label="Purchase No." required flex="1 0 130px">
+                  <Shown text={h.billNo} className="font-mono font-medium" />
+                </Field>
+                <Field id="pi-billDate" label="Purchase Date" required flex="1 0 146px">
+                  <DateBox
+                    id="pi-billDate"
+                    data-nav={NAV.billDate}
+                    value={h.billDate}
+                    min={s.fyFrom}
+                    max={s.fyTo}
+                    format={dmy}
+                    className={boxClass()}
+                    onChange={(billDate, how) => {
+                      set({ billDate });
+                      // Typed + Enter moves on by itself; a calendar pick moves on here.
+                      if (how === 'calendar') focusNav(NAV.supplier);
+                    }}
+                  />
+                </Field>
+                {/* Supply With and No. (compulsory), Date, Location, then the order's details. */}
+                <CountButton
+                  label="Other Details…"
+                  count={s.otherCount}
+                  nav={NAV.other}
+                  onClick={s.openOther}
+                  required={!h.supplyWith.trim() || !h.suppInvNo.trim()}
+                  error={errors.supplyWith || errors.suppInvNo}
+                  className="h-[42px] flex-[0_0_auto] max-lg:flex-[1_0_100%]"
+                />
+              </div>
+
               <div className="fd-row gap-x-2.5">
                 <Field id="pi-supplier" label="Supplier Name" required flex="3 1 220px">
                   <Lookup<Supplier>
@@ -140,97 +162,17 @@ export function FoodPurchaseInvoice() {
                     }
                   />
                 </span>
-                <Field id="pi-supplyWith" label="Supply With" required flex="1 1 120px">
-                  <PurchaseText s={s} id="supplyWith" nav={NAV.supplyWith} hint="Sale / Challan" />
-                </Field>
-                <Field id="pi-suppInvNo" label="No." required flex="1 1 130px">
-                  <PurchaseText s={s} id="suppInvNo" nav={NAV.suppInvNo} hint="Supplier bill no" />
-                </Field>
               </div>
+            </div>
 
-              <div className="fd-row fd-small gap-x-2.5">
-                <Field id="pi-suppInvDate" label="Date" flex="1 0 134px">
-                  {/* The supplier's bill can be older than the open year, so no limits here. */}
-                  <DateBox
-                    id="pi-suppInvDate"
-                    data-nav={NAV.suppInvDate}
-                    value={h.suppInvDate}
-                    placeholder="dd-mm-yyyy"
-                    format={dmy}
-                    className={boxClass()}
-                    onChange={(suppInvDate, how) => {
-                      set({ suppInvDate });
-                      if (how === 'calendar') focusNav(NAV.billDate);
-                    }}
-                  />
-                </Field>
-                <Field label="Purchase No." required flex="1 0 96px">
-                  <Shown text={h.billNo} className="font-mono font-medium" />
-                </Field>
-                <Field id="pi-billDate" label="Purchase Date" required flex="1 0 134px">
-                  <DateBox
-                    id="pi-billDate"
-                    data-nav={NAV.billDate}
-                    value={h.billDate}
-                    min={s.fyFrom}
-                    max={s.fyTo}
-                    format={dmy}
-                    className={boxClass()}
-                    onChange={(billDate, how) => {
-                      set({ billDate });
-                      // Typed + Enter moves on by itself; a calendar pick moves on here.
-                      if (how === 'calendar') focusNav(NAV.location);
-                    }}
-                  />
-                </Field>
-                <Field id="pi-location" label="Location" required flex="1 1 118px">
-                  {data.godowns.length ? (
-                    <Lookup<Godown>
-                      id="pi-location"
-                      nav={NAV.location}
-                      value={data.godowns.find((g) => g.name === h.location) ?? null}
-                      items={data.godowns}
-                      hint="Godown"
-                      error={errors.location}
-                      onChange={(g) => {
-                        set({ location: g.name });
-                        setErrors((x) => ({ ...x, location: false }));
-                        focusNav(NAV.other);
-                      }}
-                    />
-                  ) : (
-                    <PurchaseText s={s} id="location" nav={NAV.location} hint="Godown" />
-                  )}
-                </Field>
-                <CountButton
-                  label="Other Details…"
-                  count={s.otherCount}
-                  nav={NAV.other}
-                  onClick={s.openOther}
-                  className="h-[38px] px-3 text-sm max-lg:h-11 max-lg:flex-[1_0_100%]"
-                />
-              </div>
-            </Step>
-
-            <Step
-              no={2}
-              title={['What did you', 'buy?']}
-              className="flex-1"
-              aside={
-                <>
-                  <span className="ledger-label text-primary-text max-lg:hidden">
-                    Purchased Item Detail
-                  </span>
-                  {entry.line !== null && <Chip tone="warn">Editing line {entry.line + 1}</Chip>}
-                  <EntryBy
-                    byCode={s.byCode}
-                    onChange={(c) => {
-                      s.setByCode(c);
-                      focusNav(NAV.item);
-                    }}
-                  />
-                </>
-              }
+            <ItemsPart
+              label="Purchased Item Detail"
+              editing={entry.line}
+              byCode={s.byCode}
+              onByCode={(c) => {
+                s.setByCode(c);
+                focusNav(NAV.item);
+              }}
             >
               <div className="fd-entry">
                 <div className="fd-row">
@@ -257,12 +199,24 @@ export function FoodPurchaseInvoice() {
                       className="h-[42px] px-3"
                     />
                   )}
+                  {/* Only while a line is open for editing. */}
+                  {entry.line !== null && (
+                    <button
+                      type="button"
+                      onClick={() => entry.line !== null && s.removeLine(entry.line)}
+                      className="fd-btn danger h-[42px] px-3"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <div className="fd-row fd-nums">
                   <Field
                     id="pi-qty"
                     label="Quantity"
                     required
-                    flex="1 1 176px"
-                    className="lg:max-w-[200px]"
+                    flex="1 1 155px"
+                    className="max-lg:basis-[176px]! max-sm:basis-[196px]!"
                   >
                     <QtyBox
                       id="pi-qty"
@@ -271,9 +225,7 @@ export function FoodPurchaseInvoice() {
                       onChange={(qty) => setE({ qty })}
                     />
                   </Field>
-                </div>
-                <div className="fd-row">
-                  <Field id="pi-rate" label="Rate" flex="1 1 84px">
+                  <Field id="pi-rate" label="Rate" flex="1 1 84px" className="max-lg:basis-[92px]!">
                     <NumBox
                       id="pi-rate"
                       format={fa}
@@ -283,7 +235,7 @@ export function FoodPurchaseInvoice() {
                     />
                   </Field>
                   {/* Percent and amount are alternatives; the other box follows the one typed. */}
-                  <Field id="pi-discPct" label="Disc %" flex="1 1 70px">
+                  <Field id="pi-discPct" label="Disc %" flex="0.6 1 58px">
                     <NumBox
                       id="pi-discPct"
                       nav={NAV.discPct}
@@ -291,7 +243,7 @@ export function FoodPurchaseInvoice() {
                       onChange={(discPct) => setE({ discPct, discBy: 'pct' })}
                     />
                   </Field>
-                  <Field id="pi-discAmt" label="Disc Amount" flex="1 1 90px">
+                  <Field id="pi-discAmt" label="Disc Amount" flex="0.6 1 86px">
                     <NumBox
                       id="pi-discAmt"
                       format={fa}
@@ -300,33 +252,20 @@ export function FoodPurchaseInvoice() {
                       onChange={(discAmt) => setE({ discAmt, discBy: 'amt' })}
                     />
                   </Field>
-                  <Field label="Tax" flex="1 1 80px">
-                    <Shown text={fa(s.entryTax)} className="justify-end font-mono" />
+                  <Field label="Tax" flex="1 1 86px">
+                    <Figure text={fa(s.entryTax)} />
                   </Field>
-                  <Field label="Amount" flex="1 1 92px">
-                    <Shown
-                      text={fa(s.entryLine?.lineTotal ?? 0)}
-                      className="justify-end font-mono"
-                    />
+                  <Field label="Amount" flex="1.1 1 96px">
+                    <Figure text={fa(s.entryLine?.lineTotal ?? 0)} />
                   </Field>
                   <button
                     type="button"
                     data-nav={NAV.add}
                     onClick={s.addLine}
-                    className="fd-btn main h-[42px] flex-[2_0_120px] text-base"
+                    className="fd-btn main h-[42px] flex-[0.6_0_76px] px-2 text-base"
                   >
                     {entry.line === null ? 'Add' : 'Update'}
                   </button>
-                  {/* Only while a line is open for editing. */}
-                  {entry.line !== null && (
-                    <button
-                      type="button"
-                      onClick={() => entry.line !== null && s.removeLine(entry.line)}
-                      className="fd-btn danger h-[42px] flex-[1_0_96px]"
-                    >
-                      Remove
-                    </button>
-                  )}
                 </div>
                 {/* Serial No.: one number for each piece of a serial-numbered item. */}
                 {s.serialMode && (
@@ -351,7 +290,7 @@ export function FoodPurchaseInvoice() {
                 onEdit={s.editLine}
                 onRemove={s.removeLine}
               />
-            </Step>
+            </ItemsPart>
           </div>
 
           <TotalPanel

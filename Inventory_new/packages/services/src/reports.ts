@@ -18,12 +18,14 @@ import {
   round2,
   stockRate,
   trialBalance,
+  withMore,
   type BillRef,
   type LedgerBalance,
   type ReportGroup,
   type StatementLine,
 } from '@qi/core';
 import { and, asc, desc, eq, gt, gte, inArray, lte, schema, sql, type Db } from '@qi/db';
+import { moreParties } from './vouchers.ts';
 
 const {
   accountGroups,
@@ -233,9 +235,7 @@ export async function stockRegister(
       p.show,
     ),
   );
-  return p.codes?.length === 1
-    ? out
-    : out.filter((r) => r.lines.length || r.opening || r.closing);
+  return p.codes?.length === 1 ? out : out.filter((r) => r.lines.length || r.opening || r.closing);
 }
 
 /** Opening stock (the items' opening values) and closing stock as on a date, at the stock rate. */
@@ -298,6 +298,7 @@ export async function dayBook(
       vchrNo: vouchers.vchrNo,
       type: vouchers.vchrType,
       party: ledgers.accName,
+      more: moreParties,
       narration: vouchers.narration,
       refNo: vouchers.refNo,
       status: vouchers.status,
@@ -320,7 +321,7 @@ export async function dayBook(
     vchrNo: r.vchrNo,
     type: r.type,
     typeName: VCHR_KINDS[r.type]?.[0] ?? r.type,
-    particulars: r.party || r.firstDr || r.narration || '',
+    particulars: r.party ? withMore(r.party, r.more) : r.firstDr || r.narration || '',
     refNo: r.refNo ?? '',
     debit: Number(r.debit),
     credit: Number(r.credit),
@@ -467,6 +468,13 @@ export async function ledgerStatementReport(db: Db, bookId: string, accCode: str
       vchrNo: vouchers.vchrNo,
       type: vouchers.vchrType,
       narration: vouchers.narration,
+      ownNarration: voucherLines.narration,
+      // A Receipt or Payment for several parties: how many entries it has on their side.
+      entries: sql<number>`(select count(*)::int from ${voucherLines} e
+        where e.voucher_id = ${vouchers.id}
+          and ((${vouchers.vchrType} in ('RCP', 'BNK') and e.cr_amount > 0)
+            or (${vouchers.vchrType} in ('PAY', 'BPAY') and e.dr_amount > 0)))`,
+      more: moreParties,
       debit: voucherLines.drAmount,
       credit: voucherLines.crAmount,
       // The first account on the other side of the same voucher.
@@ -488,15 +496,20 @@ export async function ledgerStatementReport(db: Db, bookId: string, accCode: str
       ),
     )
     .orderBy(asc(vouchers.vchrDate), asc(vouchers.createdAt), asc(voucherLines.lineNo));
-  const lines: StatementLine[] = rows.map((r) => ({
-    date: r.date,
-    vchrNo: r.vchrNo,
-    type: VCHR_KINDS[r.type]?.[0] ?? r.type,
-    particulars: r.other ?? '',
-    narration: r.narration ?? '',
-    debit: Number(r.debit),
-    credit: Number(r.credit),
-  }));
+  const lines: StatementLine[] = rows.map((r) => {
+    // On the Cash or Bank side of a voucher for several parties, all of them are the other side;
+    // a party's own line has its own narration.
+    const cashSide = Number(['RCP', 'BNK'].includes(r.type) ? r.debit : r.credit) > 0;
+    return {
+      date: r.date,
+      vchrNo: r.vchrNo,
+      type: VCHR_KINDS[r.type]?.[0] ?? r.type,
+      particulars: withMore(r.other ?? '', cashSide ? r.more : 0),
+      narration: (r.entries > 1 && !cashSide ? r.ownNarration : r.narration) ?? '',
+      debit: Number(r.debit),
+      credit: Number(r.credit),
+    };
+  });
   return {
     ledger: { accCode: ledger.accCode, accName: ledger.accName },
     ...ledgerStatement(opening, lines),
@@ -528,7 +541,11 @@ export async function ledgerStatementsReport(
         .from(voucherLines)
         .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
         .where(
-          and(eq(vouchers.bookId, bookId), eq(vouchers.status, 'Active'), lte(vouchers.vchrDate, p.to)),
+          and(
+            eq(vouchers.bookId, bookId),
+            eq(vouchers.status, 'Active'),
+            lte(vouchers.vchrDate, p.to),
+          ),
         ),
     ]);
     const hasEntries = new Set(used.map((u) => u.code));
@@ -565,7 +582,11 @@ const dayBefore = (iso: string) => {
  *  2026-11-12, at the user's request). Without `from` the opening is the ledger's own opening
  *  balance and the entries run from the year's start. */
 export async function trialBalanceReport(db: Db, bookId: string, to: string, from?: string) {
-  const range = [eq(vouchers.bookId, bookId), eq(vouchers.status, 'Active'), lte(vouchers.vchrDate, to)];
+  const range = [
+    eq(vouchers.bookId, bookId),
+    eq(vouchers.status, 'Active'),
+    lte(vouchers.vchrDate, to),
+  ];
   if (from) range.push(gte(vouchers.vchrDate, from));
   const [balances, before, moved, groups, stock] = await Promise.all([
     ledgerBalancesAsOn(db, bookId, to),
@@ -692,8 +713,7 @@ export async function outstandingReport(db: Db, bookId: string, today: string) {
     billDate: /^\d{4}-\d{2}-\d{2}$/.test(r.billDate ?? '') ? r.billDate! : r.vchrDate,
     amount: Number(r.amount),
     creditDays: Number(r.creditDays),
-    side:
-      r.vchrType === 'PUR' || (r.vchrType === 'CRN' && !settles(r)) ? 'payable' : 'receivable',
+    side: r.vchrType === 'PUR' || (r.vchrType === 'CRN' && !settles(r)) ? 'payable' : 'receivable',
   }));
   return outstandingBills(refs, today);
 }

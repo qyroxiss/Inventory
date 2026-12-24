@@ -1,7 +1,9 @@
-// Sales Invoice in the Food & Dairy look (approved design, 2026-12-24: design/food-dairy): the
-// bill as three questions, "Who is buying? What are they buying? Check and save". Every box,
-// button and rule is the usual screen's: they share screens/transactions/salesBill.tsx, and the
-// boxes keep the same ids. Only the order differs: the customer first, then the bill's details.
+// Sales Invoice in the Food & Dairy look (design/food-dairy). Every box, button and rule is the
+// usual screen's: they share screens/transactions/salesBill.tsx, and the boxes keep the same ids.
+// Arranged as the owner asked (2026-12-24): Sale Type, Bill No, Date and Other Details on the
+// first line, the customer on the second; Location (filled with the first godown) and Cash / Bank
+// A/c inside Other Details; the quantity on the entry's second line; Tax beside Amount. State and
+// GST aren't shown: a customer in the company's own state gets CGST + SGST, any other IGST.
 
 import { CUSTOMER_GROUP, round2, saleMessages as sm } from '@qi/core';
 import { useState } from 'react';
@@ -9,8 +11,6 @@ import { NewItemButton, NewLedgerButton } from '../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../components/Serials.tsx';
 import { fa, faIN, fq } from '../format.ts';
 import {
-  STATE_NAMES,
-  SaleText,
   SalesPopups,
   num,
   useSalesBill,
@@ -33,26 +33,23 @@ import {
   BillLines,
   BillSheet,
   CountButton,
-  EntryBy,
-  Fact,
   Field,
+  Figure,
+  ItemsPart,
   Pick,
   QtyBox,
   SavedPopup,
   Shown,
-  Step,
   TotalPanel,
   type SavedBill,
 } from './bill.tsx';
-import { TILE_HELP } from './words.ts';
 
 /** Enter follows these numbers. */
 const NAV = {
-  customer: 1,
-  saleType: 2,
-  billDate: 3,
-  location: 4,
-  other: 6,
+  saleType: 1,
+  billDate: 2,
+  customer: 3,
+  other: 4,
   item: 11,
   qty: 12,
   rate: 13,
@@ -66,10 +63,9 @@ const NAV = {
 
 export function FoodSalesInvoice() {
   const [saved, setSaved] = useState<SavedBill | null>(null);
-  const s = useSalesBill({ nav: NAV, start: 'customer', onSaved: setSaved });
+  const s = useSalesBill({ nav: NAV, start: 'customer', onSaved: setSaved, moreInOther: true });
   const page = {
     title: ['Sales', 'Invoice'] as [string, string],
-    help: TILE_HELP['New Sale']!,
     art: <SaleArt />,
   };
   if (!s) return <BillSheet {...page} />;
@@ -110,39 +106,47 @@ export function FoodSalesInvoice() {
           }
         >
           <div className="flex min-w-0 flex-1 flex-col gap-[17px]">
-            <Step
-              no={1}
-              title={['Who is', 'buying?']}
-              aside={
-                <div className="ml-auto flex flex-wrap items-center gap-x-[22px] gap-y-0.5">
-                  {/* A picked customer's State comes from the ledger; change it in Ledger
-                      Creation. For a walk-in customer it is chosen here. */}
-                  {h.customer ? (
-                    <Fact label="State" value={h.state || '—'} />
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      <label htmlFor="si-state" className="fd-label">
-                        State
-                      </label>
-                      <select
-                        id="si-state"
-                        value={h.state}
-                        onChange={(e) => s.applyState(e.target.value)}
-                        className="h-[30px] w-[132px] border border-border bg-card px-1.5 text-[14.5px] font-medium"
-                      >
-                        <option value="">Own state</option>
-                        {STATE_NAMES.map((n) => (
-                          <option key={n} value={n}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                    </span>
-                  )}
-                  <Fact label="GST" value={h.interState ? 'IGST' : 'CGST + SGST'} />
-                </div>
-              }
-            >
+            <div className="flex flex-col gap-2.5">
+              <div className="fd-row gap-x-2.5">
+                <Field id="si-saleType" label="Sale Type" required flex="1.4 1 130px">
+                  <Lookup<SaleType>
+                    id="si-saleType"
+                    nav={NAV.saleType}
+                    value={h.saleType}
+                    items={data.saleTypes}
+                    hint={data.saleTypes.length ? 'Choose' : sm.noSaleTypesHint}
+                    error={errors.saleType}
+                    onChange={(t) => void s.onSaleType(t)}
+                  />
+                </Field>
+                <Field label="Bill No" required flex="1 0 112px">
+                  <Shown text={h.billNo} className="font-mono font-medium" />
+                </Field>
+                <Field id="si-billDate" label="Date" required flex="1 0 146px">
+                  <DateBox
+                    id="si-billDate"
+                    data-nav={NAV.billDate}
+                    value={h.billDate}
+                    min={s.fyFrom}
+                    max={s.fyTo}
+                    format={dmy}
+                    className={boxClass()}
+                    onChange={(billDate, how) => {
+                      set({ billDate });
+                      // Typed + Enter moves on by itself; a calendar pick moves on here.
+                      if (how === 'calendar') focusNav(NAV.customer);
+                    }}
+                  />
+                </Field>
+                <CountButton
+                  label="Other Details…"
+                  count={s.otherCount}
+                  nav={NAV.other}
+                  onClick={s.openOther}
+                  className="h-[42px] flex-[0_0_auto] max-lg:flex-[1_0_100%]"
+                />
+              </div>
+
               <div className="fd-row gap-x-2.5">
                 <Field id="si-customer" label="Name" required flex="3 1 190px">
                   <Lookup<Customer>
@@ -196,99 +200,16 @@ export function FoodSalesInvoice() {
                   />
                 </div>
               </div>
+            </div>
 
-              <div className="fd-row fd-small gap-x-2.5">
-                <Field id="si-saleType" label="Sale Type" required flex="1 1 104px">
-                  <Lookup<SaleType>
-                    id="si-saleType"
-                    nav={NAV.saleType}
-                    value={h.saleType}
-                    items={data.saleTypes}
-                    hint={data.saleTypes.length ? 'Choose' : sm.noSaleTypesHint}
-                    error={errors.saleType}
-                    onChange={(t) => void s.onSaleType(t)}
-                  />
-                </Field>
-                <Field label="Bill No" required flex="1 0 96px">
-                  <Shown text={h.billNo} className="font-mono font-medium" />
-                </Field>
-                <Field id="si-billDate" label="Date" required flex="1 0 134px">
-                  <DateBox
-                    id="si-billDate"
-                    data-nav={NAV.billDate}
-                    value={h.billDate}
-                    min={s.fyFrom}
-                    max={s.fyTo}
-                    format={dmy}
-                    className={boxClass()}
-                    onChange={(billDate, how) => {
-                      set({ billDate });
-                      // Typed + Enter moves on by itself; a calendar pick moves on here.
-                      if (how === 'calendar') focusNav(NAV.location);
-                    }}
-                  />
-                </Field>
-                <Field id="si-location" label="Location" flex="1 1 100px">
-                  {data.godowns.length ? (
-                    <Lookup<{ code: string; name: string }>
-                      id="si-location"
-                      nav={NAV.location}
-                      value={data.godowns.find((g) => g.name === h.location) ?? null}
-                      items={data.godowns}
-                      hint="Godown"
-                      onChange={(g) => {
-                        set({ location: g.name });
-                        focusNav(NAV.other);
-                      }}
-                    />
-                  ) : (
-                    <SaleText s={s} id="location" nav={NAV.location} />
-                  )}
-                </Field>
-                {h.isCash && (
-                  <Field id="si-cashAccount" label="Cash / Bank A/c" flex="1 1 100px">
-                    <select
-                      id="si-cashAccount"
-                      value={h.cashAccount}
-                      onChange={(e) => set({ cashAccount: e.target.value })}
-                      className={boxClass()}
-                    >
-                      {!data.cashAccounts.length && <option value="">Cash</option>}
-                      {data.cashAccounts.map((a) => (
-                        <option key={a.code} value={a.code}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                )}
-                <CountButton
-                  label="Other Details…"
-                  count={s.otherCount}
-                  nav={NAV.other}
-                  onClick={s.openOther}
-                  className="h-[38px] px-3 text-sm max-lg:h-11 max-lg:flex-[1_0_100%]"
-                />
-              </div>
-            </Step>
-
-            <Step
-              no={2}
-              title={['What are they', 'buying?']}
-              className="flex-1"
-              aside={
-                <>
-                  <span className="ledger-label text-primary-text max-lg:hidden">Items Detail</span>
-                  {entry.line !== null && <Chip tone="warn">Editing line {entry.line + 1}</Chip>}
-                  <EntryBy
-                    byCode={s.byCode}
-                    onChange={(c) => {
-                      s.setByCode(c);
-                      focusNav(NAV.item);
-                    }}
-                  />
-                </>
-              }
+            <ItemsPart
+              label="Items Detail"
+              editing={entry.line}
+              byCode={s.byCode}
+              onByCode={(c) => {
+                s.setByCode(c);
+                focusNav(NAV.item);
+              }}
             >
               <div className="fd-entry">
                 <div className="fd-row">
@@ -306,12 +227,24 @@ export function FoodSalesInvoice() {
                       }
                     />
                   </span>
+                  {/* Only while a line is open for editing. */}
+                  {entry.line !== null && (
+                    <button
+                      type="button"
+                      onClick={() => entry.line !== null && s.removeLine(entry.line)}
+                      className="fd-btn danger h-[42px] px-3"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <div className="fd-row fd-nums">
                   <Field
                     id="si-qty"
                     label="Required Qty"
                     required
-                    flex="1 1 176px"
-                    className="lg:max-w-[200px]"
+                    flex="1 1 155px"
+                    className="max-lg:basis-[176px]! max-sm:basis-[196px]!"
                   >
                     <QtyBox
                       id="si-qty"
@@ -320,9 +253,7 @@ export function FoodSalesInvoice() {
                       onChange={(qty) => setE({ qty })}
                     />
                   </Field>
-                </div>
-                <div className="fd-row">
-                  <Field id="si-rate" label="Rate" flex="1 1 84px">
+                  <Field id="si-rate" label="Rate" flex="1 1 84px" className="max-lg:basis-[92px]!">
                     <NumBox
                       id="si-rate"
                       format={fa}
@@ -332,7 +263,7 @@ export function FoodSalesInvoice() {
                     />
                   </Field>
                   {/* Percent and amount are alternatives; the other box follows the one typed. */}
-                  <Field id="si-discPct" label="Discount %" flex="1 1 84px">
+                  <Field id="si-discPct" label="Discount %" flex="0.6 1 70px">
                     <NumBox
                       id="si-discPct"
                       nav={NAV.discPct}
@@ -340,7 +271,7 @@ export function FoodSalesInvoice() {
                       onChange={(discPct) => setE({ discPct, discBy: 'pct' })}
                     />
                   </Field>
-                  <Field id="si-discAmt" label="Discount Amount" flex="1 1 118px">
+                  <Field id="si-discAmt" label="Discount Amount" flex="0.6 1 108px">
                     <NumBox
                       id="si-discAmt"
                       format={fa}
@@ -349,30 +280,20 @@ export function FoodSalesInvoice() {
                       onChange={(discAmt) => setE({ discAmt, discBy: 'amt' })}
                     />
                   </Field>
-                  <Field label="Amount" flex="1 1 92px">
-                    <Shown
-                      text={fa(s.entryLine?.lineTotal ?? 0)}
-                      className="justify-end font-mono"
-                    />
+                  <Field label="Tax" flex="1 1 86px">
+                    <Figure text={fa(s.entryTax)} />
+                  </Field>
+                  <Field label="Amount" flex="1.1 1 96px">
+                    <Figure text={fa(s.entryLine?.lineTotal ?? 0)} />
                   </Field>
                   <button
                     type="button"
                     data-nav={NAV.add}
                     onClick={() => void s.addLine()}
-                    className="fd-btn main h-[42px] flex-[2_0_150px] text-base"
+                    className="fd-btn main h-[42px] flex-[0.6_0_76px] px-2 text-base"
                   >
                     {entry.line === null ? 'Add' : 'Update'}
                   </button>
-                  {/* Only while a line is open for editing. */}
-                  {entry.line !== null && (
-                    <button
-                      type="button"
-                      onClick={() => entry.line !== null && s.removeLine(entry.line)}
-                      className="fd-btn danger h-[42px] flex-[1_0_96px]"
-                    >
-                      Remove
-                    </button>
-                  )}
                 </div>
                 {/* Serial No.: which pieces of a serial-numbered item, from those in stock. */}
                 {s.serialMode && (
@@ -392,13 +313,14 @@ export function FoodSalesInvoice() {
                 lines={lines}
                 byCode={s.byCode}
                 interState={h.interState}
+                hsn
                 notes={(l) => l.serials ?? []}
                 selected={entry.line}
                 empty="No items yet. Choose an item above and press Add."
                 onEdit={s.editLine}
                 onRemove={s.removeLine}
               />
-            </Step>
+            </ItemsPart>
           </div>
 
           <TotalPanel

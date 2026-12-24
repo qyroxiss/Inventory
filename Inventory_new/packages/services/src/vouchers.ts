@@ -355,6 +355,15 @@ export async function cancelVoucher(db: Db, ctx: PostingContext, id: string): Pr
 
 // ── Reading (posting_service.dart:500-555) ───────────────────────────────────────
 
+/** For a query on `vouchers`: how many parties a Receipt or Payment has besides its first; 0 for
+ *  any other voucher. Many under one number since 2026-12-24 (core cashBankDraft). */
+export const moreParties = sql<number>`(case
+  when "vouchers"."vchr_type" in ('RCP', 'BNK') then (select count(distinct vl.acc_code)::int - 1
+    from ${voucherLines} vl where vl.voucher_id = "vouchers"."id" and vl.cr_amount > 0)
+  when "vouchers"."vchr_type" in ('PAY', 'BPAY') then (select count(distinct vl.acc_code)::int - 1
+    from ${voucherLines} vl where vl.voucher_id = "vouchers"."id" and vl.dr_amount > 0)
+  else 0 end)`;
+
 export type VoucherRow = {
   id: string;
   vchrNo: string;
@@ -369,6 +378,8 @@ export type VoucherRow = {
   /** The first debit and first credit line's ledger names (two-line vouchers list by these). */
   drName: string | null;
   crName: string | null;
+  /** A Receipt or Payment's parties besides the first. */
+  more: number;
 };
 
 /** Vouchers of the given types, newest first; cancelled ones too when asked. */
@@ -400,6 +411,7 @@ export async function listVouchers(
       status: vouchers.status,
       drName: firstName('dr'),
       crName: firstName('cr'),
+      more: moreParties,
     })
     .from(vouchers)
     .leftJoin(party, and(eq(party.bookId, vouchers.bookId), eq(party.accCode, vouchers.partyCode)))

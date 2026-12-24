@@ -7,6 +7,10 @@ import {
   parseAmount,
   postingProblem,
   voucherMessages,
+  cashBankDraft,
+  receiptDraft,
+  paymentDraft,
+  withMore,
 } from '../src/index.ts';
 
 describe('amountInWords (voucher_print.dart)', () => {
@@ -68,6 +72,54 @@ describe('the tabs’ own checks', () => {
 });
 
 // 2026-11-11 audit: lines are stored to paise, so a voucher must balance as stored.
+describe('Receipt and Payment with several parties under one number (2026-12-24)', () => {
+  const row = (accCode: string, amount: number, narration = '') => ({ accCode, amount, narration });
+
+  test('one row is the voucher they always made', () => {
+    const { narration, ...one } = cashBankDraft(
+      true,
+      false,
+      'CASH',
+      [row('A', 10.5, 'May')],
+      'RCP-1',
+    );
+    expect(one).toEqual(receiptDraft(false, 'CASH', 'A', 10.5, 'RCP-1'));
+    expect(narration).toBe('May');
+    const { narration: none, ...pay } = cashBankDraft(false, true, 'BANK', [row('A', 7)], 'BPAY-1');
+    expect(pay).toEqual(paymentDraft(true, 'BANK', 'A', 7, 'BPAY-1'));
+    expect(none).toBe('');
+  });
+
+  test('many rows: the total on Cash or Bank, a line and a reference for each', () => {
+    const list = [row('A', 0.1, 'x'), row('B', 0.2, 'y'), row('A', 0.3, 'x')];
+    const r = cashBankDraft(true, false, 'CASH', list, 'RCP-1');
+    expect(r).toMatchObject({ vchrType: 'RCP', partyCode: 'A', narration: 'x; y' });
+    expect(r.lines).toEqual([
+      { accCode: 'CASH', dr: 0.6, cr: 0 },
+      { accCode: 'A', dr: 0, cr: 0.1, narration: 'x' },
+      { accCode: 'B', dr: 0, cr: 0.2, narration: 'y' },
+      { accCode: 'A', dr: 0, cr: 0.3, narration: 'x' },
+    ]);
+    expect(r.bills.map((b) => [b.accCode, b.refType, b.amount])).toEqual([
+      ['A', 'On Account', 0.1],
+      ['B', 'On Account', 0.2],
+      ['A', 'On Account', 0.3],
+    ]);
+    const p = cashBankDraft(false, true, 'BANK', list, 'BPAY-1');
+    expect(p.vchrType).toBe('BPAY');
+    expect(p.lines.at(-1)).toEqual({ accCode: 'BANK', dr: 0, cr: 0.6 });
+    for (const d of [r, p]) {
+      const gate = { fyFrom: null, fyTo: null, fyLabel: '', date: '2026-05-01' };
+      expect(postingProblem({ ...gate, vchrType: d.vchrType, lines: d.lines })).toBeNull();
+    }
+  });
+
+  test('named by the first party', () => {
+    expect(withMore('Gupta', 0)).toBe('Gupta');
+    expect(withMore('Gupta', 2)).toBe('Gupta + 2 more');
+  });
+});
+
 describe('paise rounding (Journal / Debit Note / Credit Note)', () => {
   const base = { vchrType: 'JNL', date: '2026-05-01', fyFrom: '2026-04-01', fyTo: '2027-03-31', fyLabel: 'x' };
   test('an amount box keeps 2 decimals', () => {

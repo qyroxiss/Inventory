@@ -25,6 +25,7 @@ app with one addition: **each customer account has an industry**, chosen in the 
 | The customer's industry (column, Owner Panel, activity log) | `packages/db/migrations/0021_*.sql`, `packages/services/src/owner.ts`, `apps/web/src/components/IndustrySelect.tsx` |
 | Which look opens | `apps/web/src/industry.tsx`; `router.tsx` pairs the screens with `byIndustry(usual, food)` |
 | What a bill does, **shared by both looks** | `apps/web/src/screens/transactions/salesBill.tsx`, `purchaseBill.tsx`; dashboard figures in `screens/main/useDashboard.ts` |
+| What a voucher does, **shared by both looks** | `apps/web/src/screens/vouchers/cashBank.tsx`, `journal.tsx`, `note.tsx` |
 | The Food & Dairy look | `apps/web/src/food/`: layout, drawings, plain-word lines, `food.css` |
 
 A rule changed in the shared files changes both looks. To change something for one industry only, test

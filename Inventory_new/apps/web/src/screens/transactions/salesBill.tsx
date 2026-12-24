@@ -50,7 +50,7 @@ import { preferences } from '../../prefs.ts';
 import { defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
 import { SaleList } from './SaleList.tsx';
-import { Cell, boxClass, focusNav, useOnce } from './shared.tsx';
+import { Cell, GodownSelect, boxClass, focusNav, useOnce } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.sales.setup.$get>>>;
 /** A line with the serial numbers sold on it (2026-12-02). */
@@ -60,11 +60,11 @@ export type Item = Setup['items'][number];
 export type SaleType = Setup['saleTypes'][number];
 type ListRow = OkBody<Awaited<ReturnType<typeof api.api.sales.$get>>>[number];
 
-/** Each box's place in the Enter order. A screen brings its own, in the order it draws them. */
+/** Each box's place in the Enter order. A screen brings its own, in the order it draws them,
+ *  without the Location if it keeps it inside Other Details. */
 export type SaleNav = Record<
   | 'saleType'
   | 'billDate'
-  | 'location'
   | 'customer'
   | 'other'
   | 'item'
@@ -77,12 +77,13 @@ export type SaleNav = Record<
   | 'billDiscAmt'
   | 'save',
   number
->;
+> &
+  Partial<Record<'location', number>>;
 const HEADER = ['saleType', 'billDate', 'location', 'customer', 'other'] as const;
 
 /** The next header box after `from` in this screen's own Enter order. */
 const after = (nav: SaleNav, from: (typeof HEADER)[number]) =>
-  Math.min(...HEADER.map((k) => nav[k]).filter((n) => n > nav[from]));
+  Math.min(...HEADER.map((k) => nav[k] ?? 0).filter((n) => n > nav[from]!));
 
 /** The Other Details popup's boxes, in Enter order. */
 const OTHER = [
@@ -150,10 +151,14 @@ export function useSalesBill({
   nav: NAV,
   start,
   onSaved,
+  moreInOther = false,
 }: {
   nav: SaleNav;
   /** The box the cursor starts on. */
   start: (typeof HEADER)[number];
+  /** Location (filled with the first godown), a cash sale's Cash / Bank A/c and a walk-in
+   *  customer's State are kept inside Other Details (Food & Dairy, owner, 2026-12-24). */
+  moreInOther?: boolean;
   /** Shows the saved bill in the screen's own way, instead of the usual message. */
   onSaved?: (bill: { billNo: string; name: string; net: number; isNew: boolean }) => void;
 }) {
@@ -209,7 +214,7 @@ export function useSalesBill({
     state: '',
     mobile: '',
     gstNo: '',
-    location: '',
+    location: moreInOther ? (data?.godowns[0]?.name ?? '') : '',
     interState: false,
     billDiscPct: '0.00',
     billDiscAmt: fa(0),
@@ -222,7 +227,7 @@ export function useSalesBill({
     started.current = true;
     void nextNo(firstType()?.prefix).then((no) => {
       setH(blankHeader(no));
-      focusNav(NAV[start]);
+      focusNav(NAV[start]!);
       if (!data.saleTypes.length) toast(sm.noSaleTypes, 'error');
     });
   }, [data, me.data]);
@@ -289,6 +294,7 @@ export function useSalesBill({
         interState: h.interState,
       })
     : null;
+  const entryTax = entryLine ? entryLine.sgstA + entryLine.cgstA + entryLine.igstA : 0;
 
   /** Only a new bill renumbers; an existing one keeps the number it was saved under. */
   const onSaleType = async (t: SaleType) => {
@@ -468,6 +474,8 @@ export function useSalesBill({
   const removeLine = (i: number) => {
     setLines((ls) => ls.filter((_, k) => k !== i));
     if (entry.line === i) setE({ line: null });
+    // The line being edited moved up with the rest; Update must still change that one.
+    else if (entry.line !== null && entry.line > i) setE({ line: entry.line - 1 });
   };
 
   const newBill = async () => {
@@ -481,7 +489,7 @@ export function useSalesBill({
     setErrors({});
     setByCode(codeFirst());
     setEntry(blankEntry());
-    focusNav(NAV[start]);
+    focusNav(NAV[start]!);
   };
 
   const save = async () => {
@@ -620,11 +628,24 @@ export function useSalesBill({
   };
 
   // Filled boxes in the popup, shown on its button so nothing there goes unseen.
-  const otherCount = OTHER.filter(([k]) => h[k].trim()).length;
+  // Not the Location and the Cash / Bank A/c: they fill themselves.
+  const otherCount =
+    OTHER.filter(([k]) => h[k].trim()).length + (moreInOther && !h.customer && h.state ? 1 : 0);
+  /** The popup's boxes, in Enter order. */
+  const otherIds = [
+    ...(moreInOther
+      ? [
+          'si-location',
+          ...(h.isCash ? ['si-cashAccount'] : []),
+          ...(h.customer ? [] : ['si-state']),
+        ]
+      : []),
+    ...OTHER.map(([k]) => `si-${k}`),
+  ];
   const openOther = () => {
     setOtherOpen(true);
     // The cursor starts on the popup's first box.
-    setTimeout(() => document.getElementById(`si-${OTHER[0][0]}`)?.focus(), 50);
+    setTimeout(() => document.getElementById(otherIds[0]!)?.focus(), 50);
   };
   const closeOther = () => {
     setOtherOpen(false);
@@ -660,6 +681,8 @@ export function useSalesBill({
     otherOpen,
     setOtherOpen,
     otherCount,
+    otherIds,
+    moreInOther,
     openOther,
     closeOther,
     stock,
@@ -669,6 +692,7 @@ export function useSalesBill({
     itemRefs,
     totals,
     entryLine,
+    entryTax,
     shownPct,
     shownAmt,
     applyState,
@@ -709,10 +733,28 @@ export function SaleText({
   );
 }
 
+/** A cash sale's Cash or Bank ledger. */
+export const CashAccountBox = ({ s: { h, set, data } }: { s: SalesBill }) => (
+  <select
+    id="si-cashAccount"
+    value={h.cashAccount}
+    onChange={(e) => set({ cashAccount: e.target.value })}
+    className={`${boxClass()} cursor-pointer`}
+  >
+    {!data.cashAccounts.length && <option value="">Cash</option>}
+    {data.cashAccounts.map((a) => (
+      <option key={a.code} value={a.code}>
+        {a.name}
+      </option>
+    ))}
+  </select>
+);
+
 /** The popups every Sales Invoice screen opens: print, Other Details, all sales, cancel. */
 export function SalesPopups({ s }: { s: SalesBill }) {
   const { h, editing, lastSaved, saving, list, setList, confirm, setConfirm } = s;
   const { printOpen, setPrintOpen, otherOpen, setOtherOpen, closeOther, loadBill, cancelBill } = s;
+  const { otherIds, moreInOther, data } = s;
   return (
     <>
       <PrintInvoice
@@ -733,13 +775,53 @@ export function SalesPopups({ s }: { s: SalesBill }) {
             // Enter walks the boxes; on the last one it closes and goes to the item.
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey) return;
-              const i = OTHER.findIndex(([k]) => `si-${k}` === (e.target as HTMLElement).id);
+              const i = otherIds.indexOf((e.target as HTMLElement).id);
               if (i < 0) return;
               e.preventDefault();
-              if (i < OTHER.length - 1) document.getElementById(`si-${OTHER[i + 1]![0]}`)?.focus();
+              if (i < otherIds.length - 1) document.getElementById(otherIds[i + 1]!)?.focus();
               else closeOther();
             }}
           >
+            {moreInOther && (
+              <>
+                <Cell id="si-location" label="Location">
+                  {data.godowns.length ? (
+                    <GodownSelect
+                      id="si-location"
+                      value={h.location}
+                      godowns={data.godowns}
+                      onChange={(location) => s.set({ location })}
+                    />
+                  ) : (
+                    <SaleText s={s} id="location" />
+                  )}
+                </Cell>
+                {h.isCash && (
+                  <Cell id="si-cashAccount" label="Cash / Bank A/c">
+                    <CashAccountBox s={s} />
+                  </Cell>
+                )}
+                {/* A picked customer's State comes from the ledger; a walk-in customer's is chosen
+                    here. It decides CGST + SGST or IGST. */}
+                {!h.customer && (
+                  <Cell id="si-state" label="State">
+                    <select
+                      id="si-state"
+                      value={h.state}
+                      onChange={(e) => s.applyState(e.target.value)}
+                      className={`${boxClass()} cursor-pointer`}
+                    >
+                      <option value="">Own state</option>
+                      {STATE_NAMES.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </Cell>
+                )}
+              </>
+            )}
             {OTHER.map(([k, label]) => (
               <Cell
                 key={k}

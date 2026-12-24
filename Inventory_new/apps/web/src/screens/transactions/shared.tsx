@@ -378,6 +378,35 @@ export function Lookup<T extends Ref>({
   );
 }
 
+/** Location as a drop-down, for a screen that keeps it inside Other Details. One on an old bill
+ *  stays listed even if its godown is gone. */
+export const GodownSelect = ({
+  id,
+  value,
+  godowns,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  godowns: { code: string; name: string }[];
+  onChange: (name: string) => void;
+}) => (
+  <select
+    id={id}
+    value={value}
+    onChange={(e) => onChange(e.target.value)}
+    className={`${boxClass()} cursor-pointer`}
+  >
+    <option value="">None</option>
+    {value && !godowns.some((g) => g.name === value) && <option value={value}>{value}</option>}
+    {godowns.map((g) => (
+      <option key={g.code} value={g.name}>
+        {g.name}
+      </option>
+    ))}
+  </select>
+);
+
 /** dd-MM-yyyy, the one date format shown across the software. */
 export const dmy = (iso: string) => {
   // Only yyyy-MM-dd is turned round; anything else (a date typed as text before the box was a

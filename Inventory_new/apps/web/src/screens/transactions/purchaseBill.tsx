@@ -36,13 +36,13 @@ import { useCanEdit } from '../../access.tsx';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { serialNav } from '../../components/Serials.tsx';
-import { toast } from '../../components/Toast.tsx';
+import { toast, whenToastClosed } from '../../components/Toast.tsx';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
 import { PurchaseList } from './PurchaseList.tsx';
-import { Cell, boxClass, dmy, focusNav, useOnce } from './shared.tsx';
+import { Cell, GodownSelect, boxClass, dmy, focusNav, useOnce } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.purchases.setup.$get>>>;
 export type Supplier = Setup['suppliers'][number];
@@ -50,23 +50,13 @@ export type Item = Setup['items'][number];
 export type Godown = Setup['godowns'][number];
 type ListRow = OkBody<Awaited<ReturnType<typeof api.api.purchases.$get>>>[number];
 
-/** Each box's place in the Enter order. A screen brings its own, in the order it draws them. */
+/** Each box's place in the Enter order. A screen brings its own, in the order it draws them,
+ *  without the boxes it keeps inside Other Details. */
 export type PurchaseNav = Record<
-  | 'billDate'
-  | 'supplyWith'
-  | 'suppInvNo'
-  | 'suppInvDate'
-  | 'location'
-  | 'supplier'
-  | 'other'
-  | 'item'
-  | 'qty'
-  | 'rate'
-  | 'discPct'
-  | 'discAmt'
-  | 'add',
+  'billDate' | 'supplier' | 'other' | 'item' | 'qty' | 'rate' | 'discPct' | 'discAmt' | 'add',
   number
->;
+> &
+  Partial<Record<'supplyWith' | 'suppInvNo' | 'suppInvDate' | 'location', number>>;
 const HEADER = [
   'billDate',
   'supplyWith',
@@ -79,7 +69,7 @@ const HEADER = [
 
 /** The next header box after `from` in this screen's own Enter order. */
 const after = (nav: PurchaseNav, from: (typeof HEADER)[number]) =>
-  Math.min(...HEADER.map((k) => nav[k]).filter((n) => n > nav[from]));
+  Math.min(...HEADER.map((k) => nav[k] ?? 0).filter((n) => n > nav[from]!));
 
 /** A supplier's State as the bill shows it: the ledger's State, else the state of its code. */
 const stateOf = (s: Supplier) => s.state.trim() || GST_STATES[s.stateCode] || '';
@@ -141,6 +131,9 @@ const OTHER_IDS = [
   'pi-narration',
 ];
 
+/** The boxes that come first in it on a screen that keeps them there. */
+const OTHER_FIRST = ['pi-supplyWith', 'pi-suppInvNo', 'pi-suppInvDate', 'pi-location'];
+
 /** The header boxes Save insists on (with at least one item). */
 export type MustFill = 'supplyWith' | 'suppInvNo' | 'location' | 'supplier';
 
@@ -149,10 +142,15 @@ export function usePurchaseBill({
   nav: NAV,
   start,
   onSaved,
+  moreInOther = false,
 }: {
   nav: PurchaseNav;
   /** The box the cursor starts on. */
   start: (typeof HEADER)[number];
+  /** Supply With, No., Date and Location are kept inside Other Details (Food & Dairy, owner,
+   *  2026-12-24). Location is then filled with the first godown and can be left blank; the other
+   *  two compulsory ones stay so, and Save opens Other Details at an empty one. */
+  moreInOther?: boolean;
   /** Shows the saved bill in the screen's own way, instead of the usual message. */
   onSaved?: (bill: { billNo: string; name: string; net: number; isNew: boolean }) => void;
 }) {
@@ -185,7 +183,7 @@ export function usePurchaseBill({
     recDate: '',
     transporter: '',
     narration: '',
-    location: '',
+    location: moreInOther ? (data?.godowns[0]?.name ?? '') : '',
     supplier: null,
     state: '',
     interState: false,
@@ -218,7 +216,7 @@ export function usePurchaseBill({
     if (!data || !me.data || started.current) return;
     started.current = true;
     setH(blankHeader(data.billNo));
-    focusNav(NAV[start]);
+    focusNav(NAV[start]!);
     if (!data.suppliers.length) toast(pm.noSuppliers, 'error');
   }, [data, me.data]);
 
@@ -403,6 +401,8 @@ export function usePurchaseBill({
   const removeLine = (i: number) => {
     setLines((ls) => ls.filter((_, k) => k !== i));
     if (entry.line === i) setE({ line: null });
+    // The line being edited moved up with the rest; Update must still change that one.
+    else if (entry.line !== null && entry.line > i) setE({ line: entry.line - 1 });
   };
 
   const newBill = async () => {
@@ -416,22 +416,28 @@ export function usePurchaseBill({
     setErrors({});
     setByCode(codeFirst());
     clearEntry();
-    focusNav(NAV[start]);
+    focusNav(NAV[start]!);
   };
 
   const save = async () => {
     // The compulsory boxes turn red; the first one missing gets the cursor and its message.
-    const missing: [MustFill, boolean, string, number][] = [
-      ['supplyWith', !h.supplyWith.trim(), pm.supplyWithRequired, NAV.supplyWith],
-      ['suppInvNo', !h.suppInvNo.trim(), pm.suppInvNoRequired, NAV.suppInvNo],
-      ['location', !h.location.trim(), pm.locationRequired, NAV.location],
-      ['supplier', !h.supplier, pm.supplierRequired, NAV.supplier],
+    const missing: [MustFill, boolean, string][] = [
+      ['supplyWith', !h.supplyWith.trim(), pm.supplyWithRequired],
+      ['suppInvNo', !h.suppInvNo.trim(), pm.suppInvNoRequired],
+      ['location', !moreInOther && !h.location.trim(), pm.locationRequired],
+      ['supplier', !h.supplier, pm.supplierRequired],
     ];
+    // The supplier is asked for first where the others are out of sight.
+    if (moreInOther) missing.unshift(missing.pop()!);
     const bad = missing.filter(([, m]) => m);
     setErrors(Object.fromEntries(bad.map(([k]) => [k, true])));
     if (bad.length) {
-      toast(bad[0]![2], 'error');
-      return focusNav(bad[0]![3]);
+      const [box, , message] = bad[0]!;
+      toast(message, 'error');
+      const at = NAV[box];
+      if (at) focusNav(at);
+      else whenToastClosed(() => openOtherAt(`pi-${box}`));
+      return;
     }
     if (!lines.length) {
       toast(pm.noItems, 'error');
@@ -557,7 +563,10 @@ export function usePurchaseBill({
   };
 
   // Filled boxes in the popup, shown on its button so nothing entered there goes unseen.
+  const otherIds = moreInOther ? [...OTHER_FIRST, ...OTHER_IDS] : OTHER_IDS;
   const otherCount = [
+    // Not the Location: it fills itself.
+    ...(moreInOther ? [h.supplyWith, h.suppInvNo, h.suppInvDate] : []),
     h.orderNo,
     h.orderDate,
     h.orderType,
@@ -566,11 +575,12 @@ export function usePurchaseBill({
     h.narration,
     h.transporter,
   ].filter((v) => v.trim()).length;
-  const openOther = () => {
+  /** Opens it with the cursor in one of its boxes. */
+  const openOtherAt = (box: string) => {
     setOtherOpen(true);
-    // The cursor starts on the popup's first box.
-    setTimeout(() => document.getElementById(OTHER_IDS[0]!)?.focus(), 50);
+    setTimeout(() => document.getElementById(box)?.focus(), 50);
   };
+  const openOther = () => openOtherAt(otherIds[0]!);
 
   return {
     canEdit,
@@ -603,6 +613,8 @@ export function usePurchaseBill({
     setOtherOpen,
     otherCount,
     openOther,
+    otherIds,
+    moreInOther,
     descOpen,
     setDescOpen,
     descCount,
@@ -664,7 +676,7 @@ export function PurchaseText({
 export function PurchasePopups({ s }: { s: PurchaseBill }) {
   const { h, set, entry, setE, editing, lastSaved, saving, serialMode, nav } = s;
   const { list, setList, confirm, setConfirm, printOpen, setPrintOpen, loadBill, cancelBill } = s;
-  const { otherOpen, setOtherOpen, descOpen, setDescOpen } = s;
+  const { otherOpen, setOtherOpen, otherIds, moreInOther, descOpen, setDescOpen } = s;
   return (
     <>
       <PrintInvoice
@@ -732,19 +744,52 @@ export function PurchasePopups({ s }: { s: PurchaseBill }) {
         <div className="flex flex-col gap-3 px-[26px] pb-[22px] pt-[14px]">
           <div
             className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 max-sm:grid-cols-1"
-            // Enter walks the seven boxes; on the last one it closes and goes to the item.
+            // Enter walks the boxes; on the last one it closes and goes to the item.
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey) return;
-              const i = OTHER_IDS.indexOf((e.target as HTMLElement).id);
+              const i = otherIds.indexOf((e.target as HTMLElement).id);
               if (i < 0) return;
               e.preventDefault();
-              if (i < OTHER_IDS.length - 1) document.getElementById(OTHER_IDS[i + 1]!)?.focus();
+              if (i < otherIds.length - 1) document.getElementById(otherIds[i + 1]!)?.focus();
               else {
                 setOtherOpen(false);
                 focusNav(nav.item);
               }
             }}
           >
+            {moreInOther && (
+              <>
+                <Cell id="pi-supplyWith" label="Supply With" required>
+                  <PurchaseText s={s} id="supplyWith" hint="Sale / Challan" />
+                </Cell>
+                <Cell id="pi-suppInvNo" label="No." required>
+                  <PurchaseText s={s} id="suppInvNo" hint="Supplier bill no" />
+                </Cell>
+                <Cell id="pi-suppInvDate" label="Date">
+                  {/* The supplier's bill can be older than the open year, so no limits here. */}
+                  <DateBox
+                    id="pi-suppInvDate"
+                    value={h.suppInvDate}
+                    placeholder="dd-mm-yyyy"
+                    format={dmy}
+                    className={boxClass()}
+                    onChange={(suppInvDate) => set({ suppInvDate })}
+                  />
+                </Cell>
+                <Cell id="pi-location" label="Location">
+                  {s.data.godowns.length ? (
+                    <GodownSelect
+                      id="pi-location"
+                      value={h.location}
+                      godowns={s.data.godowns}
+                      onChange={(location) => set({ location })}
+                    />
+                  ) : (
+                    <PurchaseText s={s} id="location" hint="Godown" />
+                  )}
+                </Cell>
+              </>
+            )}
             <Cell id="pi-orderNo" label="Order No.">
               <PurchaseText s={s} id="orderNo" />
             </Cell>

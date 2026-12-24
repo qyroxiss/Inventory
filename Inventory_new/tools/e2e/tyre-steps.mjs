@@ -2,6 +2,8 @@
 // a tyre claim with a tyre given and one received, and the two reports. Runs after steps.mjs,
 // in the same signed-in book.
 
+import { supplierBill } from './steps.mjs';
+
 /** @param {{ p: import('playwright-core').Page, check: Function, go: Function, message: Function, billSaved: Function, shot: Function, FOOD: boolean }} t */
 export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }) {
   const api = async (path) => (await p.request.get(`${new URL(p.url()).origin}${path}`)).json();
@@ -75,9 +77,7 @@ export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }
 
   await check('purchase: one Serial No. box opens a popup; Add refuses missing ones', async () => {
     await go('/app/purchase-invoice');
-    await p.locator('#pi-supplyWith').fill('Invoice');
-    await p.locator('#pi-suppInvNo').fill('INV-91');
-    await p.locator('#pi-location').fill('Main');
+    await supplierBill({ p, FOOD }, 'INV-91');
     await pick('#pi-supplier', 'Bharat');
     await pick('#pi-item', 'MRF');
     await p.locator('#pi-rate').fill('2100');
@@ -295,4 +295,46 @@ export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }
     await p.setViewportSize(size);
     if (wide.length) throw new Error(`wider than the phone: ${wide.join(', ')}`);
   });
+
+  if (!FOOD)
+    await check('a receipt with several parties opens to look at only, its rows kept', async () => {
+      const me = await api('/api/book/me');
+      const all = await api('/api/ledgers');
+      const code = (name) => all.find((l) => l.accName === name).accCode;
+      const [cash, a, b] = [code('Cash'), code('Acme Traders'), code('Bharat Suppliers')];
+      const { vchrNo } = await api('/api/vouchers/next?type=RCP');
+      // Only the Food & Dairy page adds several; a customer moved to this look may have some.
+      const made = await p.request.post(`${new URL(p.url()).origin}/api/vouchers`, {
+        headers: { origin: new URL(p.url()).origin },
+        data: {
+          vchrType: 'RCP',
+          vchrNo,
+          date: me.fyFrom,
+          partyCode: a,
+          refNo: '',
+          narration: '',
+          lines: [
+            { accCode: cash, dr: 30, cr: 0 },
+            { accCode: a, dr: 0, cr: 10 },
+            { accCode: b, dr: 0, cr: 20 },
+          ],
+          bills: [],
+        },
+      });
+      if (!made.ok()) throw new Error(await made.text());
+      await go('/app/receipt');
+      await p.getByRole('button', { name: 'View', exact: true }).click();
+      await dialog()
+        .getByRole('button', { name: /Acme Traders \+ 1 more/ })
+        .click();
+      const m = await message();
+      if (!/has 2 entries/.test(m)) throw new Error(m);
+      if (await p.getByRole('button', { name: /^Update/ }).isEnabled())
+        throw new Error('Update is on');
+      await p.getByRole('button', { name: 'Remove', exact: true }).click();
+      await dialog().getByRole('button', { name: 'Cancel voucher' }).click();
+      await p.getByText(`Receipt ${vchrNo} cancelled`).waitFor({ timeout: 10_000 });
+      const c = await message();
+      if (!/cancelled/i.test(c)) throw new Error(c);
+    });
 }
