@@ -6,14 +6,14 @@
 import { brand, permissionMessages } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { ACCESS_KEY, PageAccessProvider, pageOfPath, useAccess } from '../../access.tsx';
 import { api, unwrap } from '../../api.ts';
 import { ConfirmUpdate, Dialog } from '../../components/Dialog.tsx';
 import { setDecimals } from '../../format.ts';
 import { setPreferences } from '../../prefs.ts';
 import { NewLedgerHost } from '../../components/NewLedger.tsx';
-import { FoodHeader, FoodSidebar } from '../../food/FoodFrame.tsx';
+import { FoodHeader, FoodSidebar, useMenuHidden } from '../../food/FoodFrame.tsx';
 import { HELP } from '../../food/words.ts';
 import { useIndustry } from '../../industry.tsx';
 import { getAccount } from '../../lib/account.ts';
@@ -53,6 +53,9 @@ export function MainShell() {
   const [findOpen, setFindOpen] = useState(false);
   // Phones and tablets: the sidebar is a drawer behind ☰, closed again once a page opens.
   const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  /** Food & Dairy: the side menu put away on a computer. */
+  const [menuHidden, setMenuHidden] = useMenuHidden();
   const { pathname } = useLocation();
   useEffect(() => setMenuOpen(false), [pathname]);
   // Role Permissions: the page on screen, and whether this user may open or change it.
@@ -127,7 +130,7 @@ export function MainShell() {
     <div className="flex h-app-screen min-h-[600px] flex-col print:block print:h-auto">
       <div className="flex min-h-0 flex-1 print:block">
         {food ? (
-          <FoodSidebar open={menuOpen} onClose={() => setMenuOpen(false)} {...actions} />
+          <FoodSidebar open={menuOpen} onClose={closeMenu} hidden={menuHidden} {...actions} />
         ) : (
           <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
         )}
@@ -147,7 +150,9 @@ export function MainShell() {
               role={me.data?.role}
               viewOnly={viewOnly}
               menuOpen={menuOpen}
+              menuHidden={menuHidden}
               onMenu={() => setMenuOpen(true)}
+              onHide={() => setMenuHidden(!menuHidden)}
               {...actions}
             />
           ) : (

@@ -87,6 +87,31 @@ export async function foodSteps({ p, check, go, shot }) {
     if (bad.length) throw new Error(bad.join('; '));
   });
 
+  await check(
+    'menu: Hide slides it away and the page takes its room, Menu brings it back',
+    async () => {
+      await go('/app/purchase-invoice');
+      const width = () => p.locator('main').evaluate((m) => m.getBoundingClientRect().width);
+      const opener = p.getByRole('button', { name: 'Menu', exact: true });
+      const before = await width();
+      if (await opener.isVisible()) throw new Error('Menu shows while the side menu is open');
+      await p.getByRole('button', { name: 'Hide', exact: true }).click();
+      await menu.waitFor({ state: 'hidden', timeout: 5000 });
+      if ((await width()) - before < 200) throw new Error('the page got no wider');
+      await go('/app/purchase-invoice'); // remembered after a reload
+      if (await menu.isVisible()) throw new Error('hidden was not remembered');
+      await shot('41b-food-menu-hidden');
+      await opener.click();
+      await menu.getByRole('button', { name: /^Transactions / }).click();
+      await menu.getByRole('link', { name: /Sales Invoice/ }).click();
+      await p.waitForURL('**/app/sales-invoice', { timeout: 10_000 });
+      await p.waitForTimeout(500);
+      await shot('41c-food-menu-back');
+      if (!(await menu.isVisible()) || Math.abs((await width()) - before) > 1)
+        throw new Error('the menu did not go back to the side');
+    },
+  );
+
   await check('Quick find also searches the plain words', async () => {
     await go('/app');
     await p.keyboard.press('Control+k');
@@ -165,7 +190,7 @@ export async function foodSteps({ p, check, go, shot }) {
       await shot('47-food-phone-section');
       await menu.getByRole('link', { name: /Sales Invoice/ }).click();
       await p.waitForURL('**/app/sales-invoice', { timeout: 10_000 });
-      if (await menu.isVisible()) throw new Error('the menu stayed open');
+      await menu.waitFor({ state: 'hidden', timeout: 5000 }); // it slides away
       await p.setViewportSize({ width: 1366, height: 800 });
     },
   );

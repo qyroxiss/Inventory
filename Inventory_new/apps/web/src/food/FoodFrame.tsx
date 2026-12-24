@@ -1,11 +1,13 @@
 // The Food & Dairy frame around every page (approved design, 2026-12-24: design/food-dairy): the
 // menu with a plain-word line under each name, its sections opening beside it as cards, and the
 // top bar. MainShell.tsx holds what they do (Quick find, years, logout, permissions); on a phone
-// or tablet the menu is a drawer and the top bar's buttons move into it.
+// or tablet the menu is a drawer and the top bar's buttons move into it. On a computer the
+// top bar's Hide slides the menu away, so the page gets its room, and Menu slides it back (owner,
+// 2026-12-24).
 
 import { brand, industryLabel, permissionMessages } from '@qi/core';
 import { Link, useLocation } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAccess } from '../access.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { setTheme, useTheme } from '../lib/theme.ts';
@@ -16,7 +18,51 @@ import { HELP } from './words.ts';
 
 const CLOSE = 'M6 6l12 12M18 6 6 18';
 const MENU = 'M4 7h16M4 12h16M4 17h16';
+/** How long a section takes to roll back (.fd-panel.out in food.css). */
+const ROLL_UP_MS = 200;
+/** A row's place in line, for food.css to bring the rows in one after another. */
+const nth = (i: number) => ({ '--i': i }) as CSSProperties;
 const SEARCH = 'M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M20 20l-3.9-3.9';
+
+const HIDDEN_KEY = 'qi-menu-hidden';
+const MENU_BUTTON = 'fd-menu-button';
+const focusMenuButton = () =>
+  requestAnimationFrame(() => document.getElementById(MENU_BUTTON)?.focus());
+
+/** Whether the side menu is put away on a computer; remembered on this device. */
+export function useMenuHidden() {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(HIDDEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const set = (next: boolean) => {
+    setHidden(next);
+    try {
+      if (next) localStorage.setItem(HIDDEN_KEY, '1');
+      else localStorage.removeItem(HIDDEN_KEY);
+    } catch {
+      /* private window: kept until the page is closed */
+    }
+  };
+  return [hidden, set] as const;
+}
+
+/** The value; once cleared, still the last one for a moment, so what it draws can leave smoothly. */
+function useLinger<T>(value: T | null, ms: number) {
+  const [last, setLast] = useState(value);
+  useEffect(() => {
+    if (value !== null) {
+      setLast(value);
+      return;
+    }
+    const t = setTimeout(() => setLast(null), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return value ?? last;
+}
 
 /** What the top bar's buttons do, wherever they are drawn. */
 export type FrameActions = {
@@ -41,7 +87,7 @@ export function SectionCards({
     <section key={g.label || label} className="flex flex-col gap-2.5">
       {g.label && <h3 className="ledger-label m-0 font-medium text-primary-text">{g.label}</h3>}
       <div className="fd-cards">
-        {g.items.map((name) => {
+        {g.items.map((name, i) => {
           const item = findItem(slug(name))!;
           return (
             <Link
@@ -50,6 +96,7 @@ export function SectionCards({
               params={{ screen: item.slug }}
               aria-current={screenSlug === item.slug ? 'page' : undefined}
               className="fd-card"
+              style={nth(i)}
             >
               <span className="bx">
                 <Icon d={icon} size={19} />
@@ -80,21 +127,33 @@ export const sectionCount = (groups: NavGroup[]) => {
 export function FoodSidebar({
   open,
   onClose,
+  hidden,
   fy,
   onFind,
   onYear,
   onLogout,
-}: FrameActions & { open: boolean; onClose: () => void }) {
+}: FrameActions & {
+  open: boolean;
+  onClose: () => void;
+  hidden: boolean;
+}) {
   const access = useAccess();
   const here = useHere();
   const theme = useTheme();
   /** The section opened beside the menu. */
   const [shown, setShown] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   // Closing the drawer, or going to another page, closes the section opened in it.
   const { pathname } = useLocation();
-  useEffect(() => setShown(null), [open, pathname]);
+  useEffect(() => setShown(null), [open, hidden, pathname]);
+  // The rows follow one another only when the menu is brought back, not on every page load.
+  const first = useRef(hidden);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (open || hidden !== first.current) setMoved(true);
+  }, [open, hidden]);
   useEffect(() => {
     if (!shown) return;
     panel.current?.focus();
@@ -106,6 +165,21 @@ export function FoodSidebar({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [shown]);
+  // On a phone, the menu open over the page: the cursor goes into it, and Escape closes it (a section
+  // open in it first).
+  useEffect(() => {
+    if (open) menu.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (!open || shown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      onClose();
+      focusMenuButton();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, shown, onClose]);
 
   // Role Permissions: only the pages this user may open, and sections that have any.
   const sections = NAV.map((s, i) => ({
@@ -116,7 +190,8 @@ export function FoodSidebar({
       .map((g) => ({ ...g, items: g.items.filter((l) => access.view(l)) }))
       .filter((g) => g.items.length),
   })).filter((s) => (s.label === 'Dashboard' ? access.view('Dashboard') : s.groups.length));
-  const current = sections.find((s) => s.label === shown);
+  const drawn = useLinger(shown, ROLL_UP_MS);
+  const current = sections.find((s) => s.label === drawn);
   const half = Math.ceil(brand.appName.length / 2);
   /** A drawer button: does its work with the drawer out of the way. */
   const from = (act: () => void) => () => {
@@ -126,7 +201,7 @@ export function FoodSidebar({
 
   return (
     <>
-      {current && (
+      {shown && (
         // A click anywhere else closes the section.
         <div
           aria-hidden="true"
@@ -135,6 +210,8 @@ export function FoodSidebar({
         />
       )}
       <nav
+        ref={menu}
+        tabIndex={-1}
         aria-label="Navigation"
         // Tapping any page closes the menu, even one already open.
         onClick={(e) => {
@@ -142,9 +219,9 @@ export function FoodSidebar({
           setShown(null);
           onClose();
         }}
-        className={`fd-side relative z-30 flex min-h-0 flex-[0_0_272px] flex-col border-r border-border print:hidden max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-[var(--notice-h,0px)] max-lg:z-40 max-lg:overflow-y-auto ${
-          open ? '' : 'max-lg:hidden'
-        }`}
+        className={`fd-side z-30 flex min-h-0 flex-[0_0_272px] flex-col border-r border-border outline-none print:hidden max-lg:z-40 ${
+          open ? 'open' : ''
+        } ${hidden ? 'away' : ''} ${moved ? 'moved' : ''}`}
       >
         <span aria-hidden="true" className="fd-margin left-11" />
         <span aria-hidden="true" className="fd-margin left-12" />
@@ -158,14 +235,21 @@ export function FoodSidebar({
               {industryLabel('food')}
             </span>
           </span>
-          <button type="button" onClick={onClose} className="fd-btn lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              focusMenuButton();
+            }}
+            className="fd-btn lg:hidden"
+          >
             <Icon d={CLOSE} size={17} width={2.2} />
             Close
           </button>
         </div>
         <span className="ledger-label pb-2 pl-16 pr-5 pt-4">Navigation</span>
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          {sections.map((s) => {
+          {sections.map((s, i) => {
             const isHere = s.label === here.section;
             const inner = (
               <>
@@ -187,6 +271,7 @@ export function FoodSidebar({
                 activeOptions={{ exact: true }}
                 aria-current={isHere ? 'page' : undefined}
                 className={cls}
+                style={nth(i)}
               >
                 {inner}
               </Link>
@@ -201,6 +286,7 @@ export function FoodSidebar({
                   setShown((x) => (x === s.label ? null : s.label));
                 }}
                 className={cls}
+                style={nth(i)}
               >
                 {inner}
               </button>
@@ -233,7 +319,7 @@ export function FoodSidebar({
             tabIndex={-1}
             role="region"
             aria-label={current.label}
-            className="fd-panel outline-none"
+            className={`fd-panel outline-none ${shown ? '' : 'out'}`}
           >
             <div className="flex items-end justify-between gap-3 border-b-2 border-foreground pb-3.5">
               <div className="min-w-0">
@@ -250,7 +336,10 @@ export function FoodSidebar({
                 Close
               </button>
             </div>
-            <SectionCards groups={current.groups} icon={current.icon} label={current.label} />
+            {/* A key of its own, so another section's cards come in afresh. */}
+            <Fragment key={current.label}>
+              <SectionCards groups={current.groups} icon={current.icon} label={current.label} />
+            </Fragment>
           </div>
         )}
       </nav>
@@ -264,7 +353,9 @@ export function FoodHeader({
   role,
   viewOnly,
   menuOpen,
+  menuHidden,
   onMenu,
+  onHide,
   fy,
   onFind,
   onYear,
@@ -275,13 +366,18 @@ export function FoodHeader({
   role?: string;
   viewOnly: boolean;
   menuOpen: boolean;
+  menuHidden: boolean;
+  /** The menu over the page, on a phone or tablet. */
   onMenu: () => void;
+  /** The side menu away or back, on a computer. */
+  onHide: () => void;
 }) {
   const theme = useTheme();
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <header className="flex min-h-16 flex-none items-center gap-3.5 border-b border-border px-8 print:hidden max-lg:gap-3 max-lg:px-4 max-lg:py-2.5">
       <button
+        id={MENU_BUTTON}
         type="button"
         onClick={onMenu}
         aria-expanded={menuOpen}
@@ -289,6 +385,20 @@ export function FoodHeader({
       >
         <Icon d={MENU} size={19} width={2} />
         Menu
+      </button>
+      <button
+        type="button"
+        onClick={onHide}
+        aria-expanded={!menuHidden}
+        title={menuHidden ? 'Bring the menu back' : 'Hide the menu and give the page more room'}
+        className="fd-btn light h-10 w-[98px] flex-none gap-2.5 px-0 text-sm max-lg:hidden"
+      >
+        <span aria-hidden="true" className="fd-lines">
+          <i />
+          <i />
+          <i />
+        </span>
+        {menuHidden ? 'Menu' : 'Hide'}
       </button>
       <span className="min-w-0 truncate font-serif text-[27px] leading-tight max-lg:text-[23px]">
         {company}

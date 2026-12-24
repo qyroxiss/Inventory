@@ -99,6 +99,87 @@ html.food.dark {
       )
       var(--card);
   }
+  /* It slides: on a computer Hide and Menu move it out and back while the page takes or gives the
+     room; on a phone it covers the page. Out of sight, nothing in it can be reached. */
+  .fd-side {
+    --slide: 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    visibility: visible;
+    transition:
+      margin-left var(--slide),
+      transform var(--slide),
+      visibility 0s;
+  }
+  @media (min-width: 1024px) {
+    .fd-side {
+      position: relative;
+      margin-left: 0;
+    }
+    .fd-side.away {
+      margin-left: -272px;
+      visibility: hidden;
+      transition-delay: 0s, 0s, 0.34s;
+    }
+  }
+  @media (max-width: 1023px) {
+    .fd-side {
+      position: fixed;
+      inset: 0 0 var(--notice-h, 0px);
+      overflow-y: auto;
+    }
+    .fd-side:not(.open) {
+      transform: translateX(-100%);
+      visibility: hidden;
+      transition-delay: 0s, 0s, 0.34s;
+    }
+  }
+  /* Coming back, its rows follow one after another. */
+  .fd-side.moved .fd-nav {
+    animation: fd-row-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i) * 32ms + 40ms);
+  }
+  @keyframes fd-row-in {
+    from {
+      opacity: 0;
+      transform: translateX(-26px);
+    }
+  }
+
+  /* The Hide / Menu button: three lines that turn into an arrow while the menu is out. */
+  .fd-lines {
+    position: relative;
+    flex: none;
+    width: 18px;
+    height: 14px;
+  }
+  .fd-lines i {
+    position: absolute;
+    left: 0;
+    width: 18px;
+    height: 2px;
+    background: currentColor;
+    transform-origin: 1px 50%;
+    transition:
+      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fd-lines i:nth-child(1) {
+    top: 0;
+  }
+  .fd-lines i:nth-child(2) {
+    top: 6px;
+  }
+  .fd-lines i:nth-child(3) {
+    top: 12px;
+  }
+  [aria-expanded='true'] > .fd-lines i:nth-child(1) {
+    width: 10px;
+    transform: translateY(6px) rotate(-42deg);
+  }
+  [aria-expanded='true'] > .fd-lines i:nth-child(3) {
+    width: 10px;
+    transform: translateY(-6px) rotate(42deg);
+  }
+
   .fd-nav {
     position: relative;
     display: grid;
@@ -110,13 +191,41 @@ html.food.dark {
     padding: 5px 14px 5px 12px;
     text-align: left;
     cursor: pointer;
+    /* The green runs in from the left, like ink: lighter on the row pointed at than on the page
+       you are on. */
+    --ink: color-mix(in oklab, var(--accent) 50%, transparent);
+    background: linear-gradient(var(--ink), var(--ink)) no-repeat left / 0% 100%;
+    transition: background-size 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .fd-nav:hover {
-    background: var(--background);
+  .fd-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--primary-text);
+    transform: scaleY(0);
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fd-nav:hover,
+  .fd-nav.on {
+    background-size: 100% 100%;
   }
   .fd-nav.on {
-    background: var(--accent);
+    --ink: var(--accent);
     color: var(--foreground);
+  }
+  .fd-nav.on::before {
+    transform: scaleY(1);
+  }
+  .fd-nav svg,
+  .fd-nav svg + span {
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fd-nav:hover svg {
+    transform: scale(1.14);
+  }
+  .fd-nav:hover svg + span {
+    transform: translateX(4px);
   }
   .fd-nav.on b {
     font-weight: 600;
@@ -159,6 +268,38 @@ html.food.dark {
     background: var(--background);
     border-right: 1px solid var(--foreground);
     box-shadow: 30px 0 60px rgb(28 27 24 / 0.22);
+    /* It unrolls from the menu's edge, and rolls back. */
+    animation: fd-unroll 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .fd-panel.out {
+    pointer-events: none;
+    animation: fd-roll-up 0.2s ease-in both;
+  }
+  @keyframes fd-unroll {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 -100px 0 0);
+    }
+  }
+  @keyframes fd-roll-up {
+    from {
+      clip-path: inset(0 -100px 0 0);
+    }
+    to {
+      clip-path: inset(0 100% 0 0);
+    }
+  }
+  .fd-panel .fd-card {
+    animation: fd-card-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i) * 26ms + 70ms);
+  }
+  @keyframes fd-card-in {
+    from {
+      opacity: 0;
+      transform: translate(-14px, 10px);
+    }
   }
   .fd-cards {
     display: grid;
@@ -175,9 +316,19 @@ html.food.dark {
     border: 1px solid var(--border);
     background: var(--card);
     text-align: left;
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .fd-card .go {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .fd-card:hover {
     border-color: var(--foreground);
+    box-shadow: 4px 4px 0 var(--accent);
+  }
+  .fd-card:hover .go {
+    transform: translateX(4px);
   }
   .fd-card[aria-current='page'] {
     border-color: var(--primary-text);
@@ -700,7 +851,14 @@ html.food.dark {
       position: static;
     }
   }
+  /* "Reduce motion" on the computer or phone: everything just appears. */
   @media (prefers-reduced-motion: reduce) {
+    .fd-side,
+    .fd-side *,
+    .fd-lines i {
+      transition: none !important;
+      animation: none !important;
+    }
     .fd-tile .pic {
       transition: none;
     }

@@ -102,6 +102,13 @@ this work from a different Claude account, so don't rely on the old account's pa
 The options are the same. These are layout choices:
 
 - **Menu:** a section opens a panel with cards and plain-word lines, instead of a separate page.
+- **Hiding the menu** (owner's request, 24 Dec 2026, not in the drawings): on a computer, Hide in the top
+  bar slides the side menu away and the page takes its room; the same button, now Menu, slides it
+  back. The choice is remembered on that computer. First tried as a menu over a dimmed page: the
+  owner didn't like that.
+- **Movement** (owner: "smooth and flashy along with modern touch"): the menu slides, its rows and a
+  section's cards follow one another, and the green runs in from the left on a row. All of it is off
+  when the computer or phone asks for less motion.
 - **Dashboard:** Quick Actions are picture tiles, New Sale is green, and the date sits on the right.
 - **Sales Invoice:**
   - three steps, with the totals in a panel on the right;
