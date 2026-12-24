@@ -132,9 +132,21 @@ html {
   }
 }
 
-/* Full window height. Divided by the scale because zoom also shrinks viewport units. */
+/* The strip at the foot of the window (AccountNotice), while it shows. Pages end above it, so it
+   never covers their buttons. Two lines of text fit on a phone. */
+:root:has([data-notice]) {
+  --notice-h: 48px;
+}
+@media (max-width: 639px) {
+  :root:has([data-notice]) {
+    --notice-h: 60px;
+  }
+}
+
+/* Full window height, less the strip. Divided by the scale because zoom also shrinks viewport
+   units. */
 @utility h-app-screen {
-  height: calc(100dvh / var(--ui-scale));
+  height: calc(100dvh / var(--ui-scale) - var(--notice-h, 0px));
 }
 
 /* Ruled ledger paper: a faint line every 48px (the index panel). */

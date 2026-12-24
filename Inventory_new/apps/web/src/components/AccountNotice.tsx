@@ -1,4 +1,5 @@
-// Super Admin (2026-12-02): a strip at the foot of every screen.
+// Super Admin (2026-12-02): a strip at the foot of every screen. It has a row of its own below the
+// page (data-notice makes h-app-screen that much shorter), so it never covers a page's buttons.
 // - The Super Admin viewing a customer: whose account it is, and Exit back to the Owner Panel.
 // - A customer in the last 7 days before the account ends: the warning (Close hides it for
 //   today on this device).
@@ -9,6 +10,8 @@ import { useState } from 'react';
 import { api } from '../api.ts';
 
 const DISMISS_KEY = 'qi-expiry-warning-closed';
+const STRIP =
+  'sticky bottom-0 z-40 flex min-h-[var(--notice-h)] items-center gap-3 border-t-[1.5px] py-1 pl-6 pr-3 text-[14px] leading-snug max-sm:pl-4 max-sm:pr-2 max-sm:text-[13px] print:hidden';
 const today = () => new Date().toISOString().slice(0, 10);
 
 function dismissedToday() {
@@ -46,7 +49,8 @@ export function AccountNotice() {
     return (
       <div
         role="status"
-        className="fixed bottom-3 right-3 z-40 flex max-w-[calc(100%-24px)] items-center gap-3 border-[1.5px] border-foreground bg-foreground py-1.5 pl-4 pr-1.5 text-[14px] text-card shadow-lg print:hidden"
+        data-notice
+        className={`${STRIP} border-foreground bg-foreground text-card`}
       >
         <span className="min-w-0 flex-1 truncate">
           Viewing as customer: <b>{d.viewing.name}</b>{' '}
@@ -67,7 +71,8 @@ export function AccountNotice() {
     return (
       <div
         role="alert"
-        className="fixed bottom-3 left-1/2 z-40 flex w-[640px] max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-3 border-[1.5px] border-destructive bg-destructive-bg py-2 pl-4 pr-1.5 text-[14px] text-destructive shadow-lg print:hidden"
+        data-notice
+        className={`${STRIP} border-destructive bg-destructive-bg text-destructive`}
       >
         <span className="min-w-0 flex-1">{d.warning}</span>
         <button

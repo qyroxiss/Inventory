@@ -378,6 +378,21 @@ html.food.dark {
       width: min(56%, 244px);
     }
   }
+  /* The same while the strip at the foot (AccountNotice) takes some of the height. */
+  @media (min-width: 1024px) and (max-height: 760px) {
+    :root:has([data-notice]) .fd-tile {
+      min-height: 112px;
+    }
+    :root:has([data-notice]) .fd-tile .pic {
+      width: min(54%, 88px);
+    }
+    :root:has([data-notice]) .fd-second .pic {
+      width: min(60%, 160px);
+    }
+    :root:has([data-notice]) .fd-big .pic {
+      width: min(46%, 196px);
+    }
+  }
 
   /* ── Bills ── */
   .fd-sheet {
@@ -622,7 +637,7 @@ html.food.dark {
   @media (max-width: 1023px) {
     .fd-panel {
       position: fixed;
-      inset: 0;
+      inset: 0 0 var(--notice-h, 0px);
       z-index: 1;
       width: auto;
       padding: 16px;

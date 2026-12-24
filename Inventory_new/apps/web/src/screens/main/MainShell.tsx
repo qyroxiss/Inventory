@@ -359,7 +359,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('a')) onClose();
       }}
-      className={`relative flex min-h-0 flex-[0_0_272px] flex-col border-r border-border bg-card bg-[repeating-linear-gradient(to_bottom,transparent_0_39px,var(--ledger-ruled)_39px_40px)] print:hidden max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:w-[288px] max-lg:max-w-[85vw] max-lg:shadow-2xl max-lg:transition-transform ${
+      className={`relative flex min-h-0 flex-[0_0_272px] flex-col border-r border-border bg-card bg-[repeating-linear-gradient(to_bottom,transparent_0_39px,var(--ledger-ruled)_39px_40px)] print:hidden max-lg:fixed max-lg:top-0 max-lg:bottom-[var(--notice-h,0px)] max-lg:left-0 max-lg:z-40 max-lg:w-[288px] max-lg:max-w-[85vw] max-lg:shadow-2xl max-lg:transition-transform ${
         open ? '' : 'max-lg:invisible max-lg:-translate-x-full'
       }`}
     >

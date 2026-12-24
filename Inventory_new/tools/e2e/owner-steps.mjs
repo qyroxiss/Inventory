@@ -79,6 +79,10 @@ export async function ownerSteps({ p, check, go, shot, EMAIL, PASS }) {
     await p.waitForURL((u) => u.pathname === '/', { timeout: 15_000 });
     await p.getByText(/Create one with New Company/).waitFor({ timeout: 15_000 });
     await shot('35-owner-viewing');
+    // The strip must not cover a page's own buttons (it hid Delete and Update, 2026-12-24).
+    await go('/company/new');
+    await p.getByText('Viewing as customer').waitFor({ timeout: 15_000 });
+    await p.getByRole('button', { name: /Save Company/ }).click({ trial: true, timeout: 5000 });
     await p.getByRole('button', { name: 'Exit', exact: true }).click();
     await p.waitForURL('**/owner', { timeout: 15_000 });
   });

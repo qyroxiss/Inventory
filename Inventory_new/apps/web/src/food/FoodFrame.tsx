@@ -142,7 +142,7 @@ export function FoodSidebar({
           setShown(null);
           onClose();
         }}
-        className={`fd-side relative z-30 flex min-h-0 flex-[0_0_272px] flex-col border-r border-border print:hidden max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:overflow-y-auto ${
+        className={`fd-side relative z-30 flex min-h-0 flex-[0_0_272px] flex-col border-r border-border print:hidden max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-[var(--notice-h,0px)] max-lg:z-40 max-lg:overflow-y-auto ${
           open ? '' : 'max-lg:hidden'
         }`}
       >
