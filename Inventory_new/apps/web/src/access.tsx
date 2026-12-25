@@ -59,3 +59,9 @@ export function useCanEdit(page?: string) {
   const p = page ?? current;
   return p ? edit(p) : true;
 }
+
+/** The book's Admin: only they may use Role Permissions, whatever a role is set to. */
+export function useIsAdmin() {
+  const { ready, edit } = useAccess();
+  return ready && edit('Role Permissions');
+}

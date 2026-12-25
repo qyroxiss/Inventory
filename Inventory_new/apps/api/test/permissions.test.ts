@@ -1,6 +1,6 @@
 // Role Permissions through HTTP: pages an account can't use are refused by the server itself.
 import { beforeAll, describe, expect, test } from 'vitest';
-import { permissionMessages as pm } from '@qi/core';
+import { deleteMessages, permissionMessages as pm } from '@qi/core';
 import { openDatabase, sql, type Db } from '@qi/db';
 import { ruleFor, type CallInfo } from '../src/access.ts';
 import { createApp } from '../src/app.ts';
@@ -83,6 +83,22 @@ describe('Role Permissions over HTTP (desktop / local account)', () => {
     expect((await gita('GET', '/api/sales')).status).toBe(403);
     expect((await gita('GET', '/api/reports/trial-balance?to=2026-05-01')).status).toBe(200);
     expect((await ravi('GET', '/api/dashboard')).status).toBe(200);
+  }); // prettier-ignore
+
+  test('deleting from a list is the Admin’s alone', async () => {
+    const del = { kind: 'voucher', keys: ['01a2ae87-d3b4-7654-b08a-3566a046d92f'] };
+    for (const who of [ravi, gita]) {
+      const r = await who('POST', '/api/documents/delete', del);
+      expect(r).toEqual({ status: 403, body: { message: deleteMessages.adminOnly } });
+    }
+    expect((await client()('POST', '/api/documents/delete', del)).status).toBe(401);
+    // Nothing by that id: said so, not an error.
+    expect(await admin('POST', '/api/documents/delete', del)).toEqual({
+      status: 200,
+      body: { deleted: [], refused: [{ key: del.keys[0], reason: deleteMessages.notFound }] },
+    });
+    for (const bad of [{ kind: 'ledger', keys: ['1'] }, { kind: 'sale', keys: [] }, { kind: 'sale' }])
+      expect((await admin('POST', '/api/documents/delete', bad)).status).toBe(400);
   }); // prettier-ignore
 
   test('View only: lists open, saving is refused', async () => {

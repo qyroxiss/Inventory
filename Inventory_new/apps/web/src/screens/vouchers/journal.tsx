@@ -183,6 +183,19 @@ export function useJournal() {
     setBusy(false);
   };
 
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; only its number moves up when the last one is gone. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await fetchList(['JNL']);
+    const saved = !!form.editId || shownCancelled;
+    const shown = saved && list?.some((r) => r.vchrNo === form.vchrNo && gone.includes(r.id));
+    setList((was) => (was ? rows : was));
+    if (shown) return clear();
+    if (saved) return;
+    const vchrNo = await fetchNextNo('JNL');
+    setForm((x) => (x ? { ...x, vchrNo } : x));
+  };
+
   const open = async (row: VoucherRow) => {
     setList(null);
     const rows = await fetchLines(row.id);
@@ -230,6 +243,7 @@ export function useJournal() {
     save,
     view,
     open,
+    afterDelete,
     fail,
     doCancel,
     list,
@@ -262,6 +276,7 @@ export function JournalPopups({ s }: { s: Journal }) {
         rows={list ?? []}
         onPick={(r) => void open(r).catch(fail)}
         onClose={() => setList(null)}
+        onDeleted={s.afterDelete}
       />
       <ConfirmDelete
         open={confirm}

@@ -144,7 +144,7 @@ async function customer(db: Db, owners: string[], id: string) {
 }
 
 /** A customer's main account (not the owner's, not an extra login). */
-async function mainCustomer(db: Db, owners: string[], id: string) {
+export async function mainCustomer(db: Db, owners: string[], id: string) {
   const u = await customer(db, owners, id);
   if (u.customerId) throw new UserError(ownerMessages.notCustomer);
   return u;
@@ -455,7 +455,8 @@ export async function renewAccount(
 
 export type PaymentRow = {
   id: number;
-  accountId: string;
+  /** Null: the account has been deleted. */
+  accountId: string | null;
   accountName: string;
   accountEmail: string;
   paidOn: string;
@@ -482,7 +483,7 @@ export async function listPayments(
       plan: ownerPlan.name,
     })
     .from(ownerPayment)
-    .innerJoin(user, eq(user.id, ownerPayment.accountId))
+    .leftJoin(user, eq(user.id, ownerPayment.accountId))
     .leftJoin(ownerPlan, eq(ownerPlan.id, ownerPayment.planId))
     .where(
       and(
@@ -495,8 +496,8 @@ export async function listPayments(
   return rows.map(({ p, name, email, plan }) => ({
     id: p.id,
     accountId: p.accountId,
-    accountName: name,
-    accountEmail: email,
+    accountName: name ?? p.accountName ?? '',
+    accountEmail: email ?? p.accountEmail ?? '',
     paidOn: p.paidOn,
     amount: Number(p.amount),
     mode: p.mode,

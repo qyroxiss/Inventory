@@ -24,6 +24,9 @@ export const ownerMessages = {
   // A folder in the database for every customer (2026-12-24)
   folderFailed:
     "The account was not created, because the customer's own data folder could not be made. Please try again.",
+  // Delete an account for good (2026-12-26)
+  nameMismatch: "The name typed is not this customer's name. Nothing was deleted.",
+  deleteFailed: 'The account was not deleted, and nothing was changed. Please try again.',
   dataUnavailable:
     "This customer's data can not be opened right now. Please try again in a minute.",
 };

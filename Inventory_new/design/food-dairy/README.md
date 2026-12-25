@@ -24,7 +24,7 @@ and [screenshots/sales-invoice.png](screenshots/sales-invoice.png).
 1. **One login for everyone.** The customer's industry decides which screens open after it.
 2. **Same options and business logic as the current app.** Food & Dairy starts as a copy of what the
    app does today. Logic changes only when Shri Durga Enterprises asks for something. That is why
-   Tyre Claim, Claim Register and Serial No. Status are still in the menu.
+   Claim Register and Serial No. Status are still in the menu, and Tyre Claim is there as Damage Claim.
 3. **It must look like part of the Inventory site:** same colours, fonts and shapes. A bright
    multi-colour version was rejected because it "looks totally different".
 4. **Modern and eye-catching, and easy for people with very little technical knowledge.**
@@ -159,11 +159,30 @@ The options are the same. These are layout choices:
   "_Inventory._" in the heading font (../brand/README.md). Never redraw the Q, and never change the website's fonts to suit a logo.
 - Reports has GSTR-9 (docs/design/GST-REPORTS.md).
 
+**Delete in the lists** (owner, 26 Dec 2026): in Show All and View, on Sales, Purchase, both returns, Stock
+Journal, Damage Claim and the five vouchers.
+
+- The Admin only. A bin on every row; a tick box on every row and one in the headings for all of them, then a
+  red Delete at the bottom with how many and how much. Only ticked rows that are on show are deleted.
+- One warning before anything goes: what, how much, what is corrected, and to use Cancel instead for a bill
+  the customer already has. A bill that has to stay is named with the reason.
+- The rows slide away, the page clears if it was showing one of them, and the next number follows.
+- Written once, in `ListDelete.tsx`; the lists themselves are the usual look's, which shows none of this.
+
+**Damage Claim** (owner, 26 Dec 2026: "why is there Tyre Claim option in the Food and Dairy version? … rename
+it"): the Tyre Claim page under a name that fits, with "item" for "tyre" and "Batch / Serial No."
+(`claimWords.ts`, `PAGE_NAMES` in `words.ts`). The page, its boxes, its rules and its permission are the same.
+
 **Phones and tablets** (owner, 25 Dec 2026: "I don't like the mobile version of this website. No logo or
 any icons visible anywhere?"). Replaces the phone drawings here. Below 1024 px:
 
 - **Top:** the logo, the company with its year (tap to change it) and Quick find. It slips away while the
   page is read downwards and is back at the first pull up.
+  The year is a green tag of its own below the company's name, as "FY 2026-27" (owner: "like they are
+  overlapped").
+- **The dashboard has room** (owner, 25 Dec 2026: "it is looking congested"): 24 px between its parts, each
+  figure a card of its own, the four small actions two across, the day above the greeting. The line "Here's
+  what's happening..." is left out on a phone. Below 440 px a figure's picture stands above its name.
 - **At the thumb:** Dashboard, Transactions, a green **+ New** with the six quick actions, Reports, Menu.
   Every button has its picture **and** its word. The menu is a page of picture tiles, two across.
 - **Every page has its own picture** (`icons.ts`), the same one on its card, in the menu and in Quick find.
@@ -174,7 +193,8 @@ any icons visible anywhere?"). Replaces the phone drawings here. Below 1024 px:
   that matters, the date and number, then "All details" for every column. On paper it is still the
   table. A new report marks its main figure with `main: true` on the column.
 - Boxes are 44 px high with 16 px letters (an iPhone zooms in on smaller ones). Popups without boxes to
-  type in come up from the bottom. Checked at 320, 360, 390 and 820 px, light and dark.
+  type in come up from the bottom. Checked at 320, 360, 390, 464 (the owner's phone)
+  and 820 px, light and dark.
 - The first login page shows the big logo first, in **both** looks; it is the one page they share.
 - It is all in `phone.tsx`, `phone.css` and `ReportCards.tsx`. The Tyre look's pages are unchanged.
 

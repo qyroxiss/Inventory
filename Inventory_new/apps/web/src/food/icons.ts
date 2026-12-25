@@ -36,8 +36,8 @@ export const ITEM_ICONS: Record<string, string> = {
   'Sales Return': `${BOX}M15 15H9M11.5 12.5 9 15l2.5 2.5`,
   'Stock Journal':
     'M3 13.5h7V20H3zM14 4h7v6.5h-7zM11 6H6.5v4.5M4.5 8.5l2 2 2-2M13 18h4.5v-4.5M15.5 15.5l2-2 2 2',
-  'Tyre Claim':
-    'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21',
+  // A cracked jar.
+  'Tyre Claim': 'M8 3h8v3.5H8zM8 6.5 6 10v11h12V10l-2-3.5M13 6.5l-2.5 4.5 3.5 2.5-3 4 1.5 3.5',
 
   'Stock Summary': 'M8 4.5H5V21h14V4.5h-3M8 3h8v3.5H8zM8.5 11h7M8.5 14.5h7M8.5 18h4',
   'Stock Register': `${SHEET}M9 3v18M12 9h4M14.3 7.3 16 9l-1.7 1.7M16 15h-4M13.7 13.3 12 15l1.7 1.7`,

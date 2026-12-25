@@ -2,6 +2,13 @@
 // to know what "Outstanding" or "GSTR-3B" means to find it (approved design, 2026-12-24:
 // design/food-dairy). Names stay the app's own; these lines only explain them.
 
+/** Pages this look calls by a name of its own: a claim here is for spoiled or broken goods, not a
+ *  tyre (owner, 2026-12-26). The page itself, its permission included, stays the app's. */
+export const PAGE_NAMES: Record<string, string> = {
+  'Tyre Claim': 'Damage Claim',
+};
+export const foodName = (page: string) => PAGE_NAMES[page] ?? page;
+
 export const HELP: Record<string, string> = {
   Dashboard: 'Today at a glance',
   Masters: 'Items, customers, godowns',
@@ -33,7 +40,7 @@ export const HELP: Record<string, string> = {
   'Purchase Return': 'Goods sent back to a supplier',
   'Sales Return': 'Goods a customer gave back',
   'Stock Journal': 'Move or adjust stock',
-  'Tyre Claim': 'Claim for a faulty tyre',
+  'Tyre Claim': 'Claim for damaged or expired goods',
 
   'Stock Summary': 'Stock you have and its value',
   'Stock Register': 'Every in and out of an item',

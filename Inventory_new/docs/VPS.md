@@ -27,8 +27,9 @@ qyroxis_inventory
   are not used; the real ones are in `public`.
 - When the app starts it brings every folder up to date. One that fails is written to the log, and only
   that customer is affected: they see "data can not be opened right now".
-- Archiving a customer keeps their folder. The app never deletes one, except an empty one it has just
-  made for an account that then failed.
+- Archiving a customer keeps their folder. **Delete Account** in the Owner Panel removes it for good, with
+  everything in it; only a backup brings it back. The app also removes an empty folder it has just made for an
+  account that then failed.
 
 To see the folders, use pgAdmin (`qyroxis_inventory` → Schemas), or:
 

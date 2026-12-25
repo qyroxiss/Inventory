@@ -1,6 +1,8 @@
 // MDA's navigation, exactly as main.dart:114-196 lists it: sections, groups, items, order.
 // The menu bar, Quick find and the screen placeholders all read from here.
 
+import { foodName } from '../../food/words.ts';
+
 export type NavGroup = { label: string; items: string[] };
 export type NavSection = { label: string; groups: NavGroup[] };
 
@@ -176,7 +178,9 @@ export const ALL_ITEMS: NavItem[] = NAV.flatMap((s) =>
   ),
 );
 
-export const findItem = (s: string) => ALL_ITEMS.find((i) => i.slug === s) ?? null;
+/** A page by its address; one that a look calls differently answers to that name too. */
+export const findItem = (s: string) =>
+  ALL_ITEMS.find((i) => i.slug === s || slug(foodName(i.label)) === s) ?? null;
 
 /** A section by its address (/app/section/masters), with its index in NAV. */
 export const findSection = (s: string) => {

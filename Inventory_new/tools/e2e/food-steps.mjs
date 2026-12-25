@@ -14,10 +14,17 @@ export async function foodCustomer({ p, check, go, shot }) {
     await d.getByLabel('Email', { exact: true }).fill(CUSTOMER.email);
     await d.getByLabel('Password', { exact: true }).fill(CUSTOMER.pass);
     await d.locator('#own-industry').selectOption('food');
+    await d.locator('#own-companies').fill('3');
     await shot('00-owner-industry');
     await d.getByRole('button', { name: /Create/ }).click();
     await p.getByRole('tab', { name: 'Customers' }).click();
-    await p.getByRole('listitem').filter({ hasText: CUSTOMER.name }).waitFor({ timeout: 10_000 });
+    const row = p.getByRole('listitem').filter({ hasText: CUSTOMER.name });
+    await row.waitFor({ timeout: 10_000 });
+    // The number of companies typed for this customer, in place of the plan's.
+    await row.getByRole('button').click();
+    await d.getByRole('tab', { name: 'Companies' }).click();
+    await d.getByText('COMPANIES · 0 OF 3').waitFor({ timeout: 10_000 });
+    await d.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await check('the customer signs in on the same sign-in page', async () => {
@@ -94,6 +101,8 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
       if (new URL(p.url()).pathname !== href) bad.push(`${text}: ${p.url()}`);
     }
     if (bad.length) throw new Error(bad.join('; '));
+    const tyre = links.filter(([text, href]) => /tyre/i.test(text + href));
+    if (tyre.length) throw new Error(`a tyre page in the menu: ${tyre}`);
   });
 
   await check(
@@ -577,6 +586,31 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
     },
   );
 
+  // Owner, 2026-12-25: "looking congested", the name and year "like they are overlapped".
+  await check('phone: the company, its year and the dashboard have room around them', async () => {
+    await go('/app');
+    await p.locator('.fd-figures dd').first().waitFor();
+    for (const width of [464, 390, 360, 320]) {
+      await p.setViewportSize({ width, height: 800 });
+      await p.waitForTimeout(150);
+      const tight = await p.evaluate(() => {
+        const box = (s) => document.querySelector(s).getBoundingClientRect();
+        const gaps = {
+          'name and year': box('.fd-company small').top - box('.fd-company b').bottom,
+          'logo and year': box('.fd-company small').left - box('.fd-top a svg').right,
+          'figures and actions': box('.fd-tiles').top - box('.fd-figures').bottom - 16,
+        };
+        const cut = [...document.querySelectorAll('.fd-figures dt span')]
+          .filter((e) => e.scrollWidth > e.clientWidth + 1)
+          .map((e) => `cut off: ${e.textContent}`);
+        return [...Object.keys(gaps).filter((k) => gaps[k] < 4), ...cut];
+      });
+      if (tight.length) throw new Error(`at ${width} px: ${tight.join(', ')}`);
+      if (width === 464) await shot('48-food-phone-dashboard');
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
+  });
+
   // Owner, 2026-12-25: "No logo or any icons visible anywhere?"
   await check('phone: logo on top, icons at the thumb, and + New opens a bill', async () => {
     await p.setViewportSize({ width: 390, height: 844 });
@@ -621,5 +655,140 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
     await p.emulateMedia({ media: 'screen' });
     await p.setViewportSize({ width: 1366, height: 800 });
     if (cards || !table) throw new Error(`on paper: cards ${cards}, table ${table}`);
+  });
+
+  // Owner, 2026-12-25: "there should be a delete button". Last, because it takes the bills away.
+  const api = (path, body) =>
+    p.evaluate(
+      async ([u, b]) => {
+        const r = await globalThis.fetch(
+          u,
+          b && { method: 'POST', headers: { 'content-type': 'application/json' }, body: b },
+        );
+        if (!r.ok) throw new Error(`${u}: ${await r.text()}`);
+        return r.json();
+      },
+      [path, body && JSON.stringify(body)],
+    );
+  const rows = () => dialog().locator('.fd-del:not(.head)');
+  const no = (row) => row.getByRole('checkbox').getAttribute('aria-label');
+  // The list is read again after "deleted" shows: wait for that, not for a fixed time.
+  const rowsBecome = async (n) => {
+    for (let i = 0; i < 50 && (await rows().count()) !== n; i++) await p.waitForTimeout(200);
+    return rows().count();
+  };
+
+  await check(
+    'Show All Sale: the bin deletes one bill, and the page showing it clears',
+    async () => {
+      const returned = new Set((await api('/api/returns?kind=SRT')).map((r) => r.againstBillNo));
+      const claimed = new Set((await api('/api/claims')).map((c) => c.saleBillNo));
+      const bill = (await api('/api/sales')).find(
+        (s) => s.status !== 'Cancelled' && !returned.has(s.billNo) && !claimed.has(s.billNo),
+      ).billNo;
+      await go('/app/sales-invoice');
+      await p.getByRole('button', { name: 'Show All Sale' }).click();
+      await dialog()
+        .getByRole('button', { name: new RegExp(`^${bill} `) })
+        .click();
+      await p.getByText(`Editing ${bill}`).waitFor({ timeout: 10_000 });
+      await p.getByRole('button', { name: 'Show All Sale' }).click();
+      const bin = dialog().getByRole('button', { name: `Delete ${bill}` });
+      await bin.waitFor({ timeout: 10_000 });
+      const all = await rows().count();
+      await bin.click();
+      await shot('51-food-delete-one');
+      await dialog().getByRole('button', { name: 'Delete', exact: true }).click();
+      await dialog().getByText('1 bill deleted').waitFor({ timeout: 10_000 });
+      if ((await rowsBecome(all - 1)) !== all - 1) throw new Error('the row is still there');
+      if ((await api('/api/sales')).some((s) => s.billNo === bill)) throw new Error('still saved');
+      await dialog().getByRole('button', { name: 'Close', exact: true }).click();
+      await p.getByText(`Editing ${bill}`).waitFor({ state: 'detached', timeout: 10_000 });
+    },
+  );
+
+  await check('a bill with a return stays, and the message says why', async () => {
+    const [r] = await api('/api/returns?kind=PRT');
+    await go('/app/purchase-invoice');
+    await p.getByRole('button', { name: 'Show All Purchase' }).click();
+    await dialog()
+      .getByRole('button', { name: `Delete ${r.againstBillNo}` })
+      .click();
+    await dialog().getByRole('button', { name: 'Delete', exact: true }).click();
+    const why = p.getByRole('alertdialog', { name: 'Not Deleted' });
+    await why.waitFor({ timeout: 10_000 });
+    if (!(await why.innerText()).includes(r.returnNo)) throw new Error(await why.innerText());
+    await why.getByRole('button', { name: 'OK', exact: true }).click();
+    await dialog().getByRole('button', { name: 'Close', exact: true }).click();
+  });
+
+  await check('ticked vouchers go together, in every list that has them', async () => {
+    // The walk so far makes no sales return and no stock journal: one of each from a bill it
+    // made, so their lists are tried too.
+    const { bills, returnNo } = await api('/api/returns/setup?kind=SRT');
+    let made = false;
+    for (const { billNo } of bills) {
+      const { bill } = await api(`/api/returns/bill?kind=SRT&no=${encodeURIComponent(billNo)}`);
+      const l = bill.lines.find((x) => x.left >= 1 && !x.serialNo);
+      if (!l) continue;
+      const lines = [{ srcLineNo: l.lineNo, qty: 1 }];
+      const returnDate = bill.billDate;
+      await api('/api/returns', {
+        kind: 'SRT',
+        returnNo,
+        returnDate,
+        againstBillNo: billNo,
+        lines,
+      });
+      const { itemCode, itemName } = l;
+      const goods = { itemCode, itemName, unit: null, godown: null, qty: 1, rate: 1 };
+      await api('/api/stock-journals', { date: returnDate, lines: [{ side: 'in', ...goods }] });
+      made = true;
+      break;
+    }
+    if (!made) throw new Error('no bill to return from');
+    const left = [];
+    for (const [path, open] of [
+      ['receipt', 'View'],
+      ['payment', 'View'],
+      ['journal-voucher', 'View'],
+      ['debit-note', 'View'],
+      ['credit-note', 'View'],
+      ['stock-journal', 'View'],
+      ['sales-return', /^Show All/],
+      ['purchase-return', /^Show All/],
+    ]) {
+      await go(`/app/${path}`);
+      await p
+        .getByRole('button', { name: open, exact: open === 'View' })
+        .first()
+        .click();
+      await dialog().waitFor({ timeout: 5000 });
+      const n = await rows().count();
+      if (!n) {
+        left.push(`${path}: nothing to delete`);
+        continue;
+      }
+      if (path === 'receipt') await shot('52-food-delete-list');
+      if (n === 1)
+        await dialog()
+          .getByLabel(await no(rows().first()))
+          .check();
+      else await dialog().getByLabel('Select all').check();
+      await dialog()
+        .getByRole('button', { name: `Delete ${n}`, exact: true })
+        .click();
+      await p
+        .getByRole('alertdialog')
+        .last()
+        .getByRole('button', { name: n === 1 ? 'Delete' : `Delete ${n}`, exact: true })
+        .click();
+      await dialog()
+        .getByText(/ deleted$/)
+        .waitFor({ timeout: 10_000 });
+      const now = await rowsBecome(0);
+      if (now) left.push(`${path}: ${now} of ${n} left`);
+    }
+    if (left.length) throw new Error(left.join('; '));
   });
 }

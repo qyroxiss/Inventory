@@ -9,7 +9,8 @@ export function useHere() {
     .pathname.replace(/^\/app\/?/, '')
     .split('/')
     .filter(Boolean);
-  const screenSlug = segments[0] === 'section' ? undefined : segments[0];
+  const screen = segments[0] === 'section' ? undefined : segments[0];
+  const screenSlug = screen && (findItem(screen)?.slug ?? screen);
   const sectionSlug = segments[0] === 'section' ? segments[1] : undefined;
   const section = sectionSlug
     ? findSection(sectionSlug)?.label

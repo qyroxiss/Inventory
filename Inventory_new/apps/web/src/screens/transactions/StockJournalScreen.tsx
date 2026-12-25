@@ -27,6 +27,13 @@ import { SerialBoxes, serialNav, type SerialChoice } from '../../components/Seri
 import { toast } from '../../components/Toast.tsx';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import {
+  DeleteHead,
+  DeleteRow,
+  ListFooter,
+  useListDelete,
+  type Doc,
+} from '../../food/ListDelete.tsx';
+import {
   BAR_BTN,
   Cell,
   Chip,
@@ -365,6 +372,17 @@ export function StockJournalScreen() {
     setSaving(false);
   };
 
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; only its number moves up when the last one is gone. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await unwrap(api.api['stock-journals'].$get());
+    const saved = !!editId || cancelled;
+    const shown = saved && list?.some((r) => r.vchrNo === vchrNo && gone.includes(r.id));
+    setList((was) => (was ? rows : was));
+    if (shown) return fresh();
+    if (!saved) setVchrNo(await fetchNo());
+  };
+
   const open = async (r: Row) => {
     setList(null);
     const ls = await unwrap(api.api['stock-journals'][':id'].lines.$get({ param: { id: r.id } }));
@@ -643,6 +661,7 @@ export function StockJournalScreen() {
         rows={list ?? []}
         onPick={(r) => void open(r).catch((err: unknown) => toast(errorText(err), 'error'))}
         onClose={() => setList(null)}
+        onDeleted={afterDelete}
       />
       <ConfirmDelete
         open={confirm}
@@ -671,34 +690,55 @@ const COLS: GridCol<StjLine>[] = [
   { label: 'Amount', w: '100px', num: true, cell: (l) => faIN(l.amount) },
 ];
 
+const docOf = (r: Row): Doc => ({
+  key: r.id,
+  no: r.vchrNo,
+  who: r.narration,
+  amount: r.value,
+  cancelled: r.status === 'Cancelled',
+});
+
 function JournalList({
   open,
   rows,
   onPick,
   onClose,
+  onDeleted,
 }: {
   open: boolean;
   rows: Row[];
   onPick: (r: Row) => void;
   onClose: () => void;
+  /** Some were deleted from the list (Food & Dairy, the Admin). */
+  onDeleted: (keys: string[]) => Promise<void>;
 }) {
   const cols =
     'grid grid-cols-[100px_96px_minmax(0,1fr)_54px_104px_84px] gap-3 max-sm:grid-cols-[minmax(0,1fr)_96px] max-sm:gap-2';
+  const del = useListDelete({
+    kind: 'stockJournal',
+    noun: 'voucher',
+    open,
+    rows: rows,
+    doc: docOf,
+    onDeleted,
+  });
   return (
     <Dialog open={open} onClose={onClose} title={['Stock', 'Journals']} className="w-[760px]">
       <span className="absolute right-[26px] top-[30px] font-mono text-xs text-muted-foreground">
         {rows.length} voucher{rows.length === 1 ? '' : 's'}
       </span>
-      <div
-        className={`${cols} mt-3.5 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
-      >
-        <span className="max-sm:hidden">Voucher</span>
-        <span className="max-sm:hidden">Date</span>
-        <span>Narration</span>
-        <span className="max-sm:hidden">Lines</span>
-        <span className="text-right">Value</span>
-        <span className="max-sm:hidden" />
-      </div>
+      <DeleteHead del={del}>
+        <div
+          className={`${cols} mt-3.5 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
+        >
+          <span className="max-sm:hidden">Voucher</span>
+          <span className="max-sm:hidden">Date</span>
+          <span>Narration</span>
+          <span className="max-sm:hidden">Lines</span>
+          <span className="text-right">Value</span>
+          <span className="max-sm:hidden" />
+        </div>
+      </DeleteHead>
       <div className="h-[46vh] overflow-y-auto max-sm:h-auto max-sm:max-h-[50vh]">
         {rows.length === 0 && (
           <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">
@@ -709,44 +749,39 @@ function JournalList({
           const cancelled = r.status === 'Cancelled';
           const strike = cancelled ? 'text-muted-foreground line-through' : '';
           return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onPick(r)}
-              className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
-            >
-              <span className={`font-mono text-xs font-semibold max-sm:hidden ${strike}`}>
-                {r.vchrNo}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
-                {dmy(r.vchrDate)}
-              </span>
-              <span className="truncate">
-                <span className="hidden font-mono text-xs max-sm:inline">{r.vchrNo} · </span>
-                {r.narration || '—'}
-              </span>
-              <span className="text-muted-foreground max-sm:hidden">{r.lineCount}</span>
-              <span className={`text-right font-mono font-semibold ${strike}`}>{fa(r.value)}</span>
-              <span className="max-sm:hidden">
-                {cancelled && (
-                  <span className="block border border-destructive/40 bg-destructive-bg px-1.5 py-0.5 text-center text-[11px] font-semibold text-destructive">
-                    Cancelled
-                  </span>
-                )}
-              </span>
-            </button>
+            <DeleteRow key={r.id} del={del} doc={docOf(r)}>
+              <button
+                type="button"
+                onClick={() => onPick(r)}
+                className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
+              >
+                <span className={`font-mono text-xs font-semibold max-sm:hidden ${strike}`}>
+                  {r.vchrNo}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
+                  {dmy(r.vchrDate)}
+                </span>
+                <span className="truncate">
+                  <span className="hidden font-mono text-xs max-sm:inline">{r.vchrNo} · </span>
+                  {r.narration || '—'}
+                </span>
+                <span className="text-muted-foreground max-sm:hidden">{r.lineCount}</span>
+                <span className={`text-right font-mono font-semibold ${strike}`}>
+                  {fa(r.value)}
+                </span>
+                <span className="max-sm:hidden">
+                  {cancelled && (
+                    <span className="block border border-destructive/40 bg-destructive-bg px-1.5 py-0.5 text-center text-[11px] font-semibold text-destructive">
+                      Cancelled
+                    </span>
+                  )}
+                </span>
+              </button>
+            </DeleteRow>
           );
         })}
       </div>
-      <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-11 cursor-pointer items-center border-[1.5px] border-foreground px-[18px] text-sm font-semibold"
-        >
-          Close
-        </button>
-      </div>
+      <ListFooter del={del} onClose={onClose} />
     </Dialog>
   );
 }

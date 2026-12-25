@@ -311,13 +311,26 @@ There is **no stock check**.
 ### 6.8 Edit and cancel
 - **Update a voucher:** delete the old ledger, item, stock and BillRef lines and write new ones. The voucher number and identity stay the same. Not allowed on a cancelled voucher.
 - **Update a sale or purchase:** in MDA, the old voucher is deleted and a new one posted with a **new** SAL/PUR number. The bill number is kept. See §14 Q-07.
-- **Cancel (never delete):**
+- **Cancel:**
   - Status → `Cancelled`, and CancelledBy/At are stamped.
   - **Stock movements are deleted.**
   - Ledger lines and BillRefs are kept.
   - Every balance and report counts `Status = 'Active'` vouchers only.
   - The confirmation text says the bill "stays in the books marked Cancelled for audit".
   - A cancelled document opens read-only.
+- **Delete (2026-12-26, owner; beyond MDA):** `POST /api/documents/delete`, `{kind, keys}`, up to 100 at a time.
+  Rules in core `delete-documents.ts`, work in services `delete-documents.ts`.
+  - The Admin of the book only (403 for anyone else). The Food & Dairy lists offer it; the usual look's don't.
+  - The entry goes with everything it made: lines, voucher and postings, bill references, stock, serial numbers.
+    A cancelled one can be deleted too.
+  - Each entry is a transaction of its own, so one that has to stay doesn't hold back the others. The answer
+    lists what was deleted and, for the rest, why not.
+  - Refused: a bill with a return (delete the return first; a cancelled one counts), a Sale bill made by a claim
+    (delete the claim, and its bill goes with it), a claim already received (undo the receipt first), and
+    anything whose serial numbers were used since. Quantities are not checked, the same as Cancel.
+  - Numbers: a deleted latest number is given out again; a gap in the middle stays. The screens send the
+    highest number first.
+  - Logs keeps a `DELETE` line: who, when, the number, its date, party and amount.
 
 ### 6.9 Balances
 - **`stockInHand(item[, godown])`** = OpQty + Σ(In − Out).
@@ -722,7 +735,14 @@ Added at the user's request; MDA has none. The software's owner manages every ac
 - **Sign-up is closed.** A browser sign-up is refused ("New accounts are created by your software provider.") unless the email is an owner email. The sign-in screen shows Create Account only while no owner account exists yet (`GET /api/setup`).
 - **New Account:** Name, Email, Password (at least 8 characters), optional Valid Till. The email must be new ("An account with this email already exists.").
 - **Reset Password:** sets a new password and signs the account out everywhere.
-- **Block / Unblock:** a blocked account can't sign in ("This account is blocked. Please contact your software provider.") and is signed out at once. Its companies and data are kept. There is no delete.
+- **Block / Unblock:** a blocked account can't sign in ("This account is blocked. Please contact your software provider.") and is signed out at once. Its companies and data are kept.
+- **Delete Account (2026-12-26, owner):** in the customer's Account tab, for good. The customer's name has to be
+  typed. Their logins, companies and every entry go: a customer with a folder loses the folder, an older one their
+  rows in the main folder, all in one transaction. Payments received from them stay in Payments and in the totals,
+  under the name they had, marked deleted (`owner_payment.account_name`, `account_email`). Activity records it.
+- **Companies Allowed (2026-12-26, owner):** on New Account, filled in from the plan and free to change; empty is no
+  limit. Changed, it is kept as this customer's own limit; left alone, the customer follows the plan. Later
+  changes are in Plan & Renewal, as before.
 - **Valid Till:** the last day the account works, checked against today's date in India. After it the account is shut out on its next click and at sign-in ("This account expired on dd-mm-yyyy. Please contact your software provider to renew it."). A later date, or No Limit, renews it.
 - The owner's own account can't be blocked or given an end date.
 - The list shows Name, Email, Companies, Created, Last Sign-in, Valid Till and Status (Active / Blocked / Expired / Owner), with a search by name or email.

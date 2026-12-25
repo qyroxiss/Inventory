@@ -20,6 +20,7 @@ import {
   backupMessages,
   canEdit,
   canView,
+  deleteMessages,
   isAdminRole,
   expiryWarning,
   indiaToday,
@@ -82,6 +83,8 @@ import {
   companyPreferences,
   billForReturn,
   cancelReturn,
+  deleteAccount,
+  deleteDocuments,
   listReturns,
   nextReturnNo,
   returnDoc,
@@ -588,6 +591,8 @@ export function createApp(opts: AppOptions) {
           planId: z.number().int().nullable().optional(),
           phone: z.string().max(40).optional(),
           industry: z.enum(INDUSTRY_KEYS).optional(),
+          /** Companies they may make; null = no limit, left out = the plan's (2026-12-26). */
+          maxCompanies: z.number().int().min(1).max(9999).nullable().optional(),
         }),
       ),
       async (c) => {
@@ -600,6 +605,11 @@ export function createApp(opts: AppOptions) {
         const id = await newCustomer(v);
         if (v.validTill) await setAccountValidTill(mainDb, owners, id, v.validTill);
         const plan = v.planId ? await givePlan(mainDb, id, v.planId) : null;
+        if (v.maxCompanies !== undefined)
+          await setLimits(mainDb, owners, id, {
+            maxCompanies: v.maxCompanies,
+            maxLogins: plan?.maxLogins ?? null,
+          });
         if (v.industry) await setIndustry(mainDb, owners, id, v.industry);
         if (v.phone?.trim())
           await mainDb
@@ -611,7 +621,7 @@ export function createApp(opts: AppOptions) {
           c.get('accountEmail'),
           'Account created',
           id,
-          `${v.name.trim()}${v.industry ? `, ${industryLabel(v.industry)}` : ''}${plan ? `, plan ${plan.name}` : ''}${v.validTill ? `, valid till ${v.validTill}` : ''}`,
+          `${v.name.trim()}${v.industry ? `, ${industryLabel(v.industry)}` : ''}${plan ? `, plan ${plan.name}` : ''}${v.maxCompanies === undefined ? '' : `, companies ${v.maxCompanies ?? 'no limit'}`}${v.validTill ? `, valid till ${v.validTill}` : ''}`,
         );
         return c.json({ id }, 201);
       },
@@ -798,6 +808,22 @@ export function createApp(opts: AppOptions) {
         if (archived)
           await endAccountSessions(accountAuth!, ...(await accountLoginIds(mainDb, id)));
         await logOwner(mainDb, c.get('accountEmail'), archived ? 'Archived' : 'Restored', id);
+        return c.json({ ok: true });
+      },
+    )
+    // Gone for good, with every company (2026-12-26). The name is typed to be sure.
+    .post(
+      '/api/owner/accounts/:id/delete',
+      json(z.object({ name: z.string().max(200) })),
+      async (c) => {
+        const id = c.req.param('id');
+        const { name } = c.req.valid('json');
+        await deleteAccount(mainDb, folders, owners, id, name, c.get('accountEmail'));
+        // The Super Admin was looking at this very customer.
+        if (c.get('viewingAs') === id) {
+          deleteCookie(c, AS_COOKIE, { path: '/api' });
+          deleteCookie(c, BOOK_COOKIE, { path: '/api' });
+        }
         return c.json({ ok: true });
       },
     )
@@ -1643,6 +1669,16 @@ export function createApp(opts: AppOptions) {
       if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
       await cancelStockJournal(c.get('db'), postingContext(book), c.req.param('id'));
       return c.json({ ok: true });
+    })
+
+    // ── Delete from a list, for good (owner, 2026-12-25): the Admin only ────────────
+    .post('/api/documents/delete', json(contract.documentsDelete), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      if (!isAdminRole(book.role)) return c.json({ message: deleteMessages.adminOnly }, 403);
+      const { kind, keys } = c.req.valid('json');
+      const ctx = { ...postingContext(book), role: book.role };
+      return c.json(await deleteDocuments(c.get('db'), ctx, kind, keys));
     })
 
     // ── Reports (docs/design/REPORTS.md) ────────────────────────────────────────

@@ -1442,3 +1442,121 @@ html.food.dark {
     }
   }
 }
+
+/* ── Delete in the lists ── "Show All" and "View" (ListDelete.tsx): a tick box, the row as it
+   always was, and its bin. Outside the layers, because the row's own box is set by utilities. */
+.fd-del {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.18s;
+}
+.fd-del.head {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.fd-del > :not(.fd-tick, .bin) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding-inline: 4px 12px;
+}
+.fd-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.fd-del.head .fd-tick {
+  min-height: 0;
+}
+.fd-tick input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.fd-del .bin {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 86px;
+  color: var(--muted-foreground);
+}
+.fd-del.head .bin {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+button.bin {
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+button.bin svg {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+button.bin:is(:hover, :focus-visible) {
+  background: var(--destructive-bg);
+  color: var(--destructive);
+}
+button.bin:is(:hover, :focus-visible) svg {
+  transform: rotate(-8deg) scale(1.12);
+}
+.fd-del[data-ticked] {
+  background: var(--accent);
+}
+.fd-del[data-leaving] {
+  animation: fd-gone 0.26s ease-in forwards;
+  pointer-events: none;
+}
+@keyframes fd-gone {
+  from {
+    max-height: 64px;
+  }
+  60% {
+    max-height: 64px;
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    max-height: 0;
+    border-color: transparent;
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-del[data-leaving] {
+    animation: none;
+    opacity: 0.4;
+  }
+  button.bin:is(:hover, :focus-visible) svg {
+    transform: none;
+  }
+}
+/* Room for the two new columns. */
+dialog.dlg:has(> div > .fd-del) {
+  min-width: min(920px, calc(100% - 48px));
+}
+@media (max-width: 639px) {
+  .fd-tick {
+    width: 46px;
+  }
+  .fd-del .bin {
+    width: 50px;
+  }
+  .fd-del.head .bin {
+    font-size: 0;
+  }
+  .fd-del > :not(.fd-tick, .bin) {
+    padding-inline: 0 6px;
+  }
+}

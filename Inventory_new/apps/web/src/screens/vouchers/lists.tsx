@@ -4,11 +4,15 @@
 import { formatDmy, voucherMessages, withMore } from '@qi/core';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import {
+  DeleteHead,
+  DeleteRow,
+  ListFooter,
+  useListDelete,
+  type Doc,
+} from '../../food/ListDelete.tsx';
 import type { VoucherRow } from './shared.tsx';
 import { fa } from '../../format.ts';
-
-const CLOSE =
-  'flex h-11 cursor-pointer items-center border-[1.5px] border-foreground px-[18px] text-sm font-semibold';
 
 /** Receipt / Payment Vouchers: a Cash · Bank · All filter, then the vouchers newest first. */
 export function CashBankList({
@@ -17,12 +21,15 @@ export function CashBankList({
   rows,
   onPick,
   onClose,
+  onDeleted,
 }: {
   kind: 'receipt' | 'payment';
   open: boolean;
   rows: VoucherRow[];
   onPick: (row: VoucherRow) => void;
   onClose: () => void;
+  /** Some were deleted from the list (Food & Dairy, the Admin). */
+  onDeleted: (keys: string[]) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<'Cash' | 'Bank' | 'All'>('All');
   const receipt = kind === 'receipt';
@@ -37,6 +44,21 @@ export function CashBankList({
   );
   const cols =
     'grid grid-cols-[96px_96px_56px_minmax(0,1fr)_minmax(0,1fr)_104px] gap-3 max-sm:grid-cols-[minmax(0,1fr)_96px] max-sm:gap-2';
+  const docOf = (r: VoucherRow): Doc => ({
+    key: r.id,
+    no: r.vchrNo,
+    who: withMore((receipt ? r.crName : r.drName) ?? '', r.more),
+    amount: r.netAmount,
+    cancelled: r.status === 'Cancelled',
+  });
+  const del = useListDelete({
+    kind: 'voucher',
+    noun: 'voucher',
+    open,
+    rows: shown,
+    doc: docOf,
+    onDeleted,
+  });
   return (
     <Dialog
       open={open}
@@ -68,16 +90,18 @@ export function CashBankList({
           </button>
         ))}
       </div>
-      <div
-        className={`${cols} mt-3.5 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
-      >
-        <span className="max-sm:hidden">Voucher No</span>
-        <span className="max-sm:hidden">Date</span>
-        <span className="max-sm:hidden">Type</span>
-        <span>{receipt ? 'Account (Dr)' : 'Account (Cr)'}</span>
-        <span className="max-sm:hidden">{receipt ? 'From (Cr)' : 'Paid To (Dr)'}</span>
-        <span className="text-right">Amount (₹)</span>
-      </div>
+      <DeleteHead del={del}>
+        <div
+          className={`${cols} mt-3.5 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
+        >
+          <span className="max-sm:hidden">Voucher No</span>
+          <span className="max-sm:hidden">Date</span>
+          <span className="max-sm:hidden">Type</span>
+          <span>{receipt ? 'Account (Dr)' : 'Account (Cr)'}</span>
+          <span className="max-sm:hidden">{receipt ? 'From (Cr)' : 'Paid To (Dr)'}</span>
+          <span className="text-right">Amount (₹)</span>
+        </div>
+      </DeleteHead>
       <div className="max-h-[50vh] overflow-y-auto">
         {shown.length === 0 && (
           <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">
@@ -90,54 +114,67 @@ export function CashBankList({
           const cash = receipt ? r.drName : r.crName;
           const party = receipt ? r.crName : r.drName;
           return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onPick(r)}
-              className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
-            >
-              <span
-                className={`w-fit px-1.5 py-0.5 font-mono text-xs font-semibold max-sm:hidden ${bank ? 'bg-accent text-primary-text' : 'bg-muted text-foreground'}`}
+            <DeleteRow key={r.id} del={del} doc={docOf(r)}>
+              <button
+                type="button"
+                onClick={() => onPick(r)}
+                className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
               >
-                {r.vchrNo}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
-                {formatDmy(r.vchrDate)}
-              </span>
-              <span className="text-muted-foreground max-sm:hidden">{bank ? 'Bank' : 'Cash'}</span>
-              <span className="truncate">{cash ?? '—'}</span>
-              <span className="truncate max-sm:hidden">{withMore(party ?? '—', r.more)}</span>
-              <span
-                className={`text-right font-mono font-semibold ${cancelled ? 'text-muted-foreground line-through' : ''}`}
-              >
-                ₹{fa(r.netAmount)}
-              </span>
-            </button>
+                <span
+                  className={`w-fit px-1.5 py-0.5 font-mono text-xs font-semibold max-sm:hidden ${bank ? 'bg-accent text-primary-text' : 'bg-muted text-foreground'}`}
+                >
+                  {r.vchrNo}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
+                  {formatDmy(r.vchrDate)}
+                </span>
+                <span className="text-muted-foreground max-sm:hidden">
+                  {bank ? 'Bank' : 'Cash'}
+                </span>
+                <span className="truncate">{cash ?? '—'}</span>
+                <span className="truncate max-sm:hidden">{withMore(party ?? '—', r.more)}</span>
+                <span
+                  className={`text-right font-mono font-semibold ${cancelled ? 'text-muted-foreground line-through' : ''}`}
+                >
+                  ₹{fa(r.netAmount)}
+                </span>
+              </button>
+            </DeleteRow>
           );
         })}
       </div>
-      <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
-        <button type="button" onClick={onClose} className={CLOSE}>
-          Close
-        </button>
-      </div>
+      <ListFooter del={del} onClose={onClose} />
     </Dialog>
   );
 }
 
+const docOf = (r: VoucherRow): Doc => ({
+  key: r.id,
+  no: r.vchrNo,
+  who: r.partyName || r.narration,
+  amount: r.netAmount,
+  cancelled: r.status === 'Cancelled',
+});
+
 /** Journal Vouchers / Debit Notes / Credit Notes: a search box, then the vouchers newest first. */
 export function VoucherList({
   title,
+  givenTo,
   open,
   rows,
   onPick,
   onClose,
+  onDeleted,
 }: {
   title: [string, string];
+  /** Who gets the note on paper. */
+  givenTo?: 'customer' | 'supplier';
   open: boolean;
   rows: VoucherRow[];
   onPick: (row: VoucherRow) => void;
   onClose: () => void;
+  /** Some were deleted from the list (Food & Dairy, the Admin). */
+  onDeleted: (keys: string[]) => Promise<void>;
 }) {
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
@@ -153,6 +190,15 @@ export function VoucherList({
     : rows;
   const cols =
     'grid grid-cols-[100px_96px_minmax(0,1fr)_110px_84px] gap-3 max-sm:grid-cols-[minmax(0,1fr)_96px] max-sm:gap-2';
+  const del = useListDelete({
+    kind: 'voucher',
+    noun: 'voucher',
+    open,
+    rows: shown,
+    doc: docOf,
+    givenTo,
+    onDeleted,
+  });
   return (
     <Dialog open={open} onClose={onClose} title={title} className="w-[740px]">
       <span className="absolute right-[26px] top-[30px] font-mono text-xs text-muted-foreground">
@@ -167,15 +213,17 @@ export function VoucherList({
           className="h-11 w-full field-box px-3 text-base outline-none focus-visible:outline-none"
         />
       </div>
-      <div
-        className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
-      >
-        <span className="max-sm:hidden">Voucher</span>
-        <span className="max-sm:hidden">Date</span>
-        <span>Party / Narration</span>
-        <span className="text-right">Amount</span>
-        <span className="max-sm:hidden" />
-      </div>
+      <DeleteHead del={del}>
+        <div
+          className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
+        >
+          <span className="max-sm:hidden">Voucher</span>
+          <span className="max-sm:hidden">Date</span>
+          <span>Party / Narration</span>
+          <span className="text-right">Amount</span>
+          <span className="max-sm:hidden" />
+        </div>
+      </DeleteHead>
       <div className="h-[46vh] overflow-y-auto max-sm:h-auto max-sm:max-h-[50vh]">
         {shown.length === 0 && (
           <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">
@@ -185,38 +233,35 @@ export function VoucherList({
         {shown.map((r) => {
           const cancelled = r.status === 'Cancelled';
           return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onPick(r)}
-              className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
-            >
-              <span
-                className={`font-mono text-xs font-semibold max-sm:hidden ${cancelled ? 'text-muted-foreground line-through' : ''}`}
+            <DeleteRow key={r.id} del={del} doc={docOf(r)}>
+              <button
+                type="button"
+                onClick={() => onPick(r)}
+                className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
               >
-                {r.vchrNo}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
-                {formatDmy(r.vchrDate)}
-              </span>
-              <span className="truncate">{r.partyName || r.narration || '—'}</span>
-              <span className="text-right font-mono font-semibold">₹{fa(r.netAmount)}</span>
-              <span className="max-sm:hidden">
-                {cancelled && (
-                  <span className="block border border-destructive/40 bg-destructive-bg px-1.5 py-0.5 text-center text-[11px] font-semibold text-destructive">
-                    Cancelled
-                  </span>
-                )}
-              </span>
-            </button>
+                <span
+                  className={`font-mono text-xs font-semibold max-sm:hidden ${cancelled ? 'text-muted-foreground line-through' : ''}`}
+                >
+                  {r.vchrNo}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
+                  {formatDmy(r.vchrDate)}
+                </span>
+                <span className="truncate">{r.partyName || r.narration || '—'}</span>
+                <span className="text-right font-mono font-semibold">₹{fa(r.netAmount)}</span>
+                <span className="max-sm:hidden">
+                  {cancelled && (
+                    <span className="block border border-destructive/40 bg-destructive-bg px-1.5 py-0.5 text-center text-[11px] font-semibold text-destructive">
+                      Cancelled
+                    </span>
+                  )}
+                </span>
+              </button>
+            </DeleteRow>
           );
         })}
       </div>
-      <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
-        <button type="button" onClick={onClose} className={CLOSE}>
-          Close
-        </button>
-      </div>
+      <ListFooter del={del} onClose={onClose} />
     </Dialog>
   );
 }

@@ -281,6 +281,29 @@ describe('Super Admin: customers', () => {
     expect((await signIn('counter@example.com', 'counter-pass-1')).signInStatus).not.toBe(200);
   });
 
+  test('Companies Allowed on a new account wins over the plan, and leaves its logins', async () => {
+    const add = async (email: string, maxCompanies?: number | null) => {
+      const r = await owner('POST', '/api/owner/accounts', {
+        name: email,
+        email,
+        password: 'limit-pass-1',
+        planId: basicId,
+        maxCompanies,
+      });
+      expect(r.status).toBe(201);
+      return (await owner('GET', `/api/owner/accounts/${r.body.id}`)).body.limits;
+    };
+    expect(await add('plan@example.com')).toEqual({ maxCompanies: 1, maxLogins: 1 });
+    expect(await add('three@example.com', 3)).toEqual({ maxCompanies: 3, maxLogins: 1 });
+    expect(await add('any@example.com', null)).toEqual({ maxCompanies: null, maxLogins: 1 });
+
+    const cust = await signIn('three@example.com', 'limit-pass-1');
+    const make = async (compName: string) =>
+      (await cust('POST', '/api/companies', { compName })).status;
+    expect([await make('One'), await make('Two'), await make('Three')]).toEqual([201, 201, 201]);
+    expect(await make('Four')).toBe(422);
+  }, 30_000); // three new customers, each with a folder to make
+
   test('every step is in Activity', async () => {
     const actions = (await owner('GET', '/api/owner/log')).body.log.map(
       (l: { action: string }) => l.action,

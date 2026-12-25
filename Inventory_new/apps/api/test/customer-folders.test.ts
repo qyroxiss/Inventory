@@ -13,7 +13,16 @@ import {
   type CustomerFolders,
   type Db,
 } from '@qi/db';
-import { accountFolders } from '@qi/services';
+import {
+  accountFolders,
+  createLedger,
+  createStockItem,
+  saveClaim,
+  savePurchase,
+  saveReturn,
+  saveSale,
+  type PostingContext,
+} from '@qi/services';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createApp } from '../src/app.ts';
 
@@ -355,4 +364,157 @@ describe('A folder of its own for every customer', () => {
     expect(await inDatabase()).not.toContain('public_2');
     expect(await inDatabase()).toContain('public');
   });
+
+  // ── Delete an account for good (2026-12-26) ─────────────────────────────────────
+  const pay = (who: string, amount: number) =>
+    owner('POST', `/api/owner/accounts/${id[who]}/renew`, {
+      planId: null, months: 0, amount, mode: 'UPI', paidOn: '2026-12-01', reference: '', note: '',
+    }); // prettier-ignore
+  const del = (who: string, name: string, by = owner) =>
+    by('POST', `/api/owner/accounts/${id[who]}/delete`, { name });
+  const payments = async () => (await owner('GET', '/api/owner/payments')).body.payments;
+
+  test('delete: only the Super Admin, only a customer, only with the right name', async () => {
+    const ghee = await signIn('ghee@example.com');
+    expect((await del('ghee', 'Ghee & Dairy Agency', ghee)).status).toBe(403);
+    for (const name of ['', 'Ghee', 'Tyre Agency']) {
+      const r = await del('ghee', name);
+      expect([r.status, r.body.message]).toEqual([422, ownerMessages.nameMismatch]);
+    }
+    const all = await db.select().from(schema.user);
+    id.boss = all.find((u) => u.email === ownerEmails[0])!.id;
+    id.counter = all.find((u) => u.email === 'ghee-counter@example.com')!.id;
+    expect((await del('boss', 'Boss')).body.message).toBe(ownerMessages.ownerLocked);
+    expect((await del('counter', 'Counter')).body.message).toBe(ownerMessages.notCustomer);
+    expect(await db.select().from(schema.user)).toHaveLength(all.length);
+    expect((await ghee('GET', '/api/companies')).body).toHaveLength(1);
+  });
+
+  test('delete: a step that fails leaves everything as it was', async () => {
+    const usual = app;
+    app = appWith({
+      ...real,
+      drop: (name, also) =>
+        real.drop(name, async (tx) => {
+          await also(tx);
+          throw new Error('power cut');
+        }),
+    });
+    const r = await del('ghee', 'Ghee & Dairy Agency');
+    app = usual;
+    expect([r.status, r.body.message]).toEqual([422, ownerMessages.deleteFailed]);
+    const ghee = await signIn('ghee@example.com');
+    expect((await ghee('GET', '/api/companies')).body).toHaveLength(1);
+    expect(await inDatabase()).toContain(folder.ghee);
+  });
+
+  test('delete: every login and company goes at once, the payments stay', async () => {
+    await pay('ghee', 5000);
+    await pay('tyre', 700);
+    const paid = (await owner('GET', '/api/owner/dashboard')).body.paidThisYear.total;
+    const others = await rows(await real.open(folder.tyre!), 'companies');
+    const ghee = await signIn('ghee@example.com');
+    const counter = await signIn('ghee-counter@example.com');
+    // Typed in small letters with a space too many, by the Super Admin while viewing them.
+    await owner('POST', `/api/owner/accounts/${id.ghee}/view`);
+    expect((await del('ghee', ' ghee &  dairy agency')).status).toBe(200);
+
+    expect(await inDatabase()).not.toContain(folder.ghee);
+    expect((await ghee('GET', '/api/companies')).status).toBe(401);
+    expect((await counter('GET', '/api/companies')).status).toBe(401);
+    const again = await client()('POST', '/api/auth/sign-in/email', { email: 'ghee@example.com', password: 'cust-pass-1' });
+    expect(again.status).toBe(401);
+    expect((await owner('GET', '/api/account')).body.viewing).toBeNull();
+    const all = (await owner('GET', '/api/owner/accounts')).body.accounts;
+    expect(all.some((a: { id: string }) => a.id === id.ghee)).toBe(false);
+    for (const table of ['auth_session', 'auth_account'])
+      expect((await db.execute(sql.raw(`select 1 from ${table} where user_id in ('${id.ghee}', '${id.counter}')`)) as any).rows).toEqual([]);
+
+    const p = (await payments()).find((x: any) => x.amount === 5000);
+    expect(p).toMatchObject({ accountId: null, accountName: 'Ghee & Dairy Agency', accountEmail: 'ghee@example.com' });
+    expect((await payments()).find((x: any) => x.amount === 700).accountId).toBe(id.tyre);
+    expect((await owner('GET', '/api/owner/dashboard')).body.paidThisYear.total).toBe(paid);
+    const log = (await owner('GET', '/api/owner/log')).body.log;
+    expect(log[0]).toMatchObject({ action: 'Account deleted', accountEmail: 'ghee@example.com' });
+
+    // Nobody else noticed.
+    const tyre = await signIn('tyre@example.com');
+    expect((await tyre('GET', '/api/companies')).body).toHaveLength(others);
+    expect((await del('ghee', 'Ghee & Dairy Agency')).body.message).toBe(ownerMessages.notFound);
+  }); // prettier-ignore
+
+  test('delete: the same name and email can be given out again, starting empty', async () => {
+    const r = await owner('POST', '/api/owner/accounts', {
+      name: 'Ghee & Dairy Agency', email: 'ghee@example.com', password: 'cust-pass-1', maxCompanies: 2,
+    });
+    expect(r.status).toBe(201);
+    expect(await folderOf(r.body.id)).toBe(folder.ghee);
+    const ghee = await signIn('ghee@example.com');
+    expect((await ghee('GET', '/api/companies')).body).toEqual([]);
+    for (const compName of ['One', 'Two'])
+      expect((await ghee('POST', '/api/companies', { compName })).status).toBe(201);
+    const third = await ghee('POST', '/api/companies', { compName: 'Three' });
+    expect([third.status, third.body.message]).toEqual([422, ownerMessages.companyLimit(2)]);
+  }); // prettier-ignore
+
+  test('delete: an account whose folder has gone missing', async () => {
+    const r = await owner('POST', '/api/owner/accounts', { name: 'Lost Shop', email: 'lost@example.com', password: 'cust-pass-1' });
+    id.lost = r.body.id;
+    await db.execute(sql.raw(`drop schema ${await folderOf(id.lost!)} cascade`));
+    expect((await del('lost', 'Lost Shop')).status).toBe(200);
+  }); // prettier-ignore
+
+  test('delete: an account in the main folder takes its own rows only', async () => {
+    const shop: Record<string, { bookId: string }> = {};
+    for (const who of ['old1', 'old2']) {
+      const r = await owner('POST', '/api/owner/accounts', { name: who, email: `${who}@example.com`, password: 'cust-pass-1' });
+      id[who] = r.body.id;
+      await db.update(schema.user).set({ folder: null }).where(eq(schema.user.id, id[who]!));
+      const c = await openShop(who);
+      // Something in every kind of table: a party, an item, a purchase, a sale, a return, a claim.
+      const [y] = await db.select().from(schema.financialYears).where(eq(schema.financialYears.id, year[who]!));
+      const ctx = { bookId: y!.bookId, userName: 'admin', fyFrom: '2026-04-01', fyTo: '2027-03-31', financialYearLabel: '2026-2027' };
+      shop[who] = ctx;
+      await fillBook(db, ctx);
+      expect((await c('GET', '/api/ledgers')).status).toBe(200);
+    }
+    const tables = (
+      (await db.execute(
+        sql`select table_name as t from information_schema.columns where table_schema = 'public' and column_name = 'book_id' order by 1`,
+      )) as unknown as { rows: { t: string }[] }
+    ).rows.map((r) => r.t);
+    const held = async (who: string) => {
+      const out: Record<string, number> = {};
+      for (const t of tables)
+        out[t] = Number(((await db.execute(sql.raw(`select count(*) as n from ${t} where book_id = '${shop[who]!.bookId}'`))) as any).rows[0].n);
+      return out;
+    };
+    const other = await held('old2');
+    // The test has to fill every table, or it proves nothing about the empty ones.
+    expect(Object.entries(await held('old1')).filter(([, n]) => !n)).toEqual([]);
+    expect((await del('old1', 'old1')).status).toBe(200);
+    expect(Object.values(await held('old1')).every((n) => n === 0)).toBe(true);
+    expect(await held('old2')).toEqual(other);
+    for (const [t, col] of [['companies', 'account_id'], ['auth_user', 'id']])
+      expect(((await db.execute(sql.raw(`select 1 from ${t} where ${col} = '${id.old1}'`))) as any).rows).toEqual([]);
+    expect(((await db.execute(sql.raw(`select 1 from books where id = '${shop.old1!.bookId}'`))) as any).rows).toEqual([]);
+    const old2 = await signIn('old2@example.com');
+    expect((await old2('GET', '/api/companies')).body).toHaveLength(1);
+  }); // prettier-ignore
 });
+
+/** One of everything a book can hold. */
+async function fillBook(d: Db, ctx: PostingContext) {
+  const place = { city: 'Pune', state: 'Maharashtra', pincode: '411001' };
+  await createLedger(d, ctx.bookId, { name: 'Bharat Suppliers', under: 'L007', ...place }); // AC0001
+  await createLedger(d, ctx.bookId, { name: 'Acme Traders', under: 'A007', ...place }); // AC0002
+  await createLedger(d, ctx.bookId, { name: 'Cash', under: 'A003', ...place }); // AC0003
+  await createStockItem(d, ctx.bookId, { code: 'SR01', name: 'Cold Box', unit: 'Pcs', regType: 'Taxable', gstRate: '18%', hsn: '8418', serialNo: true });
+  const line = { itemCode: 'SR01', itemName: 'Cold Box', unit: 'Pcs', hsnNo: '8418', rate: 900, disP: 0, disA: 0, gstRate: 18 };
+  await savePurchase(d, ctx, { billNo: 'PB-0001', billDate: '2026-05-01', suppCode: 'AC0001', interState: false, lines: [{ ...line, qty: 2, desc: ['A1', 'A2'] }] });
+  await saveSale(d, ctx, { billNo: 'SB-0001', billDate: '2026-05-10', isCash: true, custCode: 'AC0002', custName: 'Acme Traders', billDiscPct: 0, billDiscAmt: 0, interState: false, lines: [{ ...line, qty: 1, serials: ['A1'] }] });
+  await saveReturn(d, ctx, 'SRT', { returnNo: '', returnDate: '2026-05-20', againstBillNo: 'SB-0001', lines: [{ srcLineNo: 1, qty: 1, serials: ['A1'] }] });
+  await saveClaim(d, ctx, { claimNo: '1', claimDate: '2026-06-01', custName: 'Walk-in', claimAmount: 0, serviceCharge: 0 });
+  await d.insert(schema.gstr9Entries).values({ bookId: ctx.bookId, values: {} });
+  await d.insert(schema.bookRoles).values({ bookId: ctx.bookId, name: 'Helper' });
+} // prettier-ignore

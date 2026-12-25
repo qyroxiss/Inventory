@@ -29,6 +29,10 @@ const SEARCH = 'M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M20 20l-3.9-3.9';
 const PLUS = 'M12 5v14M5 12h14';
 const MENU = 'M4 7h16M4 12h16M4 17h16';
 const CLOSE = 'M6 6l12 12M18 6 6 18';
+const DOWN = 'M6 9l6 6 6-6';
+
+/** "FY 2026-2027" as "FY 2026-27": the bar is narrow. */
+const shortYear = (fy: string) => fy.replace(/(\d{4})-\d{2}(\d{2})$/, '$1-$2');
 
 /** The menu's own button, wherever it is drawn; the cursor goes back to it when the menu closes. */
 export const MENU_BUTTON = 'fd-menu-button';
@@ -100,7 +104,8 @@ export function PhoneTop({
         <button type="button" onClick={onYear} aria-haspopup="dialog" className="fd-company">
           <b>{company}</b>
           <small>
-            {fy} <span aria-hidden="true">▾</span>
+            {shortYear(fy)}
+            <Icon d={DOWN} size={12} width={2.4} />
           </small>
         </button>
       )}

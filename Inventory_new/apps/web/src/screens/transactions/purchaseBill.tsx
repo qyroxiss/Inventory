@@ -535,6 +535,19 @@ export function usePurchaseBill({
     }
   };
 
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; only its number moves up when the last one is gone. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await unwrap(api.api.purchases.$get());
+    setList((was) => (was ? rows : was));
+    if (gone.includes(lastSaved)) setLastSaved('');
+    const saved = editing !== null || shownCancelled;
+    if (saved && gone.includes(h.billNo)) return newBill();
+    if (saved) return;
+    const { billNo } = await unwrap(api.api.purchases.next.$get());
+    setH((x) => (x ? { ...x, billNo } : x));
+  };
+
   const loadBill = async (billNo: string) => {
     setList(null);
     const { bill } = await unwrap(api.api.purchases.bill.$get({ query: { no: billNo } }));
@@ -676,6 +689,7 @@ export function usePurchaseBill({
     save,
     showAll,
     loadBill,
+    afterDelete,
     cancelBill,
     /** The screen's Enter order, for the popups that hand the cursor back. */
     nav: NAV,
@@ -716,7 +730,7 @@ export function PurchaseText({
 export function PurchasePopups({ s }: { s: PurchaseBill }) {
   const { h, set, entry, setE, editing, lastSaved, saving, serialMode, nav } = s;
   const { list, setList, confirm, setConfirm, printOpen, setPrintOpen, loadBill, cancelBill } = s;
-  const { otherOpen, setOtherOpen, otherIds, moreInOther, descOpen, setDescOpen } = s;
+  const { otherOpen, setOtherOpen, otherIds, moreInOther, descOpen, setDescOpen, afterDelete } = s;
   return (
     <>
       <PrintInvoice
@@ -732,6 +746,7 @@ export function PurchasePopups({ s }: { s: PurchaseBill }) {
           void loadBill(r.billNo).catch((err: unknown) => toast(errorText(err), 'error'))
         }
         onClose={() => setList(null)}
+        onDeleted={afterDelete}
       />
       <Dialog
         open={descOpen && !serialMode}

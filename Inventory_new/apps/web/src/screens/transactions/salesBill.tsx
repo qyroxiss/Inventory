@@ -572,6 +572,19 @@ export function useSalesBill({
     }
   };
 
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; only its number moves up when the last one is gone. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await unwrap(api.api.sales.$get());
+    setList((was) => (was ? rows : was));
+    if (gone.includes(lastSaved)) setLastSaved('');
+    const saved = editing !== null || shownCancelled;
+    if (saved && gone.includes(h.billNo)) return newBill();
+    if (saved) return;
+    const billNo = await nextNo(h.saleType?.prefix);
+    setH((x) => (x ? { ...x, billNo } : x));
+  };
+
   const loadBill = async (billNo: string) => {
     setList(null);
     const { bill } = await unwrap(api.api.sales.bill.$get({ query: { no: billNo } }));
@@ -714,6 +727,7 @@ export function useSalesBill({
     save,
     showAll,
     loadBill,
+    afterDelete,
     cancelBill,
   };
 }
@@ -762,6 +776,7 @@ export const CashAccountBox = ({ s: { h, set, data } }: { s: SalesBill }) => (
 export function SalesPopups({ s }: { s: SalesBill }) {
   const { h, editing, lastSaved, saving, list, setList, confirm, setConfirm } = s;
   const { printOpen, setPrintOpen, otherOpen, setOtherOpen, closeOther, loadBill, cancelBill } = s;
+  const { afterDelete } = s;
   const { otherIds, moreInOther, data } = s;
   return (
     <>
@@ -859,6 +874,7 @@ export function SalesPopups({ s }: { s: SalesBill }) {
           void loadBill(r.billNo).catch((err: unknown) => toast(errorText(err), 'error'))
         }
         onClose={() => setList(null)}
+        onDeleted={afterDelete}
       />
       <ConfirmDelete
         open={confirm}

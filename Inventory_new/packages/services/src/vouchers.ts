@@ -141,9 +141,8 @@ export async function nextVoucherNo(db: Db, bookId: string, vchrType: string): P
   return prefix + String(Math.max(lastNo, scanned) + 1).padStart(width, '0');
 }
 
-/** Records the number as used; runs in the voucher's own transaction. */
-export async function commitVoucherNo(db: Db, bookId: string, vchrType: string, vchrNo: string) {
-  // The number after the series prefix (a prefix may hold digits: "R26-001" is 1, not 26001).
+/** The number after the series prefix (a prefix may hold digits: "R26-001" is 1, not 26001). */
+async function runningNo(db: Db, bookId: string, vchrType: string, vchrNo: string) {
   const [series] = await db
     .select({ prefix: voucherSeries.prefix })
     .from(voucherSeries)
@@ -153,7 +152,29 @@ export async function commitVoucherNo(db: Db, bookId: string, vchrType: string, 
     prefix && vchrNo.startsWith(prefix)
       ? vchrNo.slice(prefix.length)
       : (/(\d+)\D*$/.exec(vchrNo)?.[1] ?? '');
-  const used = parseInt(tail.replace(/\D/g, ''), 10) || 0;
+  return parseInt(tail.replace(/\D/g, ''), 10) || 0;
+}
+
+/** The latest voucher was deleted: its number is given out again, so the numbers have no gap.
+ *  Deleting several goes from the highest number down. */
+export async function releaseVoucherNo(db: Db, bookId: string, vchrType: string, vchrNo: string) {
+  const used = await runningNo(db, bookId, vchrType, vchrNo);
+  if (!used) return;
+  await db
+    .update(voucherSeries)
+    .set({ lastNo: used - 1 })
+    .where(
+      and(
+        eq(voucherSeries.bookId, bookId),
+        eq(voucherSeries.vchrType, vchrType),
+        eq(voucherSeries.lastNo, used),
+      ),
+    );
+}
+
+/** Records the number as used; runs in the voucher's own transaction. */
+export async function commitVoucherNo(db: Db, bookId: string, vchrType: string, vchrNo: string) {
+  const used = await runningNo(db, bookId, vchrType, vchrNo);
   await db
     .update(voucherSeries)
     .set({ lastNo: used })

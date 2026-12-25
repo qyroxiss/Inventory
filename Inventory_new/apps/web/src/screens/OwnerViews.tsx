@@ -127,13 +127,16 @@ export function DashboardView({ onOpen }: { onOpen: (id: string) => void }) {
             <button
               key={p.id}
               type="button"
-              onClick={() => onOpen(p.accountId)}
-              className="grid min-h-[44px] cursor-pointer grid-cols-[100px_minmax(0,1fr)_110px] items-center gap-3 border-b border-border px-2.5 text-left hover:bg-accent"
+              disabled={!p.accountId}
+              onClick={() => p.accountId && onOpen(p.accountId)}
+              className="grid min-h-[44px] cursor-pointer grid-cols-[100px_minmax(0,1fr)_110px] items-center gap-3 border-b border-border px-2.5 text-left hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
             >
               <span className="font-mono text-sm">{dmy(p.paidOn)}</span>
               <span className="truncate">
                 {p.accountName}
-                <span className="text-muted-foreground"> · {p.mode}</span>
+                <span className="text-muted-foreground">
+                  {p.accountId ? '' : ' (deleted)'} · {p.mode}
+                </span>
               </span>
               <span className="text-right font-mono text-sm">{rupees(p.amount)}</span>
             </button>
@@ -431,10 +434,16 @@ export function PaymentsView({ onOpen }: { onOpen: (id: string) => void }) {
             <span className="font-mono text-sm">{dmy(p.paidOn)}</span>
             <button
               type="button"
-              onClick={() => onOpen(p.accountId)}
-              className="flex min-w-0 cursor-pointer flex-col text-left hover:underline"
+              disabled={!p.accountId}
+              onClick={() => p.accountId && onOpen(p.accountId)}
+              className="flex min-w-0 cursor-pointer flex-col text-left hover:underline disabled:cursor-default disabled:no-underline"
             >
-              <span className="truncate font-semibold">{p.accountName}</span>
+              <span className="truncate font-semibold">
+                {p.accountName}
+                {!p.accountId && (
+                  <span className="font-normal text-muted-foreground"> · deleted</span>
+                )}
+              </span>
               <span className="truncate font-mono text-xs text-muted-foreground lg:hidden">
                 {p.mode}
                 {p.months ? ` · till ${dmy(p.validTillAfter)}` : ''}

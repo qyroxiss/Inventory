@@ -18,7 +18,7 @@ import { NewLedgerHost } from '../../components/NewLedger.tsx';
 import { FoodHeader, FoodSidebar, useMenuHidden } from '../../food/FoodFrame.tsx';
 import { ITEM_ICONS } from '../../food/icons.ts';
 import { PhoneTabs, PhoneTop } from '../../food/phone.tsx';
-import { HELP } from '../../food/words.ts';
+import { HELP, foodName } from '../../food/words.ts';
 import { useIndustry } from '../../industry.tsx';
 import { getAccount } from '../../lib/account.ts';
 import { setTheme, useTheme } from '../../lib/theme.ts';
@@ -377,8 +377,9 @@ export function MainShell() {
         onClose={() => setFindOpen(false)}
         onOpen={(item) => {
           setFindOpen(false);
-          again(`/app/${item.slug}`);
-          void navigate({ to: '/app/$screen', params: { screen: item.slug } });
+          const screen = food ? slug(foodName(item.label)) : item.slug;
+          again(`/app/${screen}`);
+          void navigate({ to: '/app/$screen', params: { screen } });
         }}
       />
     </div>
@@ -574,12 +575,13 @@ function QuickFind({
   const access = useAccess();
   // Food & Dairy: each screen's plain-word line shows here too, and can be searched ("paid").
   const food = useIndustry() === 'food';
+  const nameOf = (i: NavItem) => (food ? foodName(i.label) : i.label);
   const needle = q.trim().toLowerCase();
   const hits = ALL_ITEMS.filter(
     (i) =>
       access.view(i.label) &&
       (!needle ||
-        i.label.toLowerCase().includes(needle) ||
+        nameOf(i).toLowerCase().includes(needle) ||
         i.section.toLowerCase().includes(needle) ||
         i.group.toLowerCase().includes(needle) ||
         (food && !!HELP[i.label]?.toLowerCase().includes(needle))),
@@ -648,7 +650,7 @@ function QuickFind({
             <span
               className={`name flex items-center gap-2.5 text-[15px] ${i.built ? '' : 'text-muted-foreground'}`}
             >
-              {i.label}
+              {nameOf(i)}
               {food && <span className="text-sm text-muted-foreground">{HELP[i.label]}</span>}
               {!i.built && <NotBuiltTag />}
             </span>

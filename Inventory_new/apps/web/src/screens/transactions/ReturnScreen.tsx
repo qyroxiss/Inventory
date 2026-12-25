@@ -28,6 +28,13 @@ import { toast } from '../../components/Toast.tsx';
 import { fa, faIN, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
+import {
+  DeleteHead,
+  DeleteRow,
+  ListFooter,
+  useListDelete,
+  type Doc,
+} from '../../food/ListDelete.tsx';
 import { PrintInvoice } from './print.tsx';
 import {
   BAR_BTN,
@@ -226,6 +233,20 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     } catch (err) {
       toast(errorText(err), 'error');
     }
+  };
+
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; only its number moves up when the last one is gone. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await unwrap(api.api.returns.$get({ query: { kind } }));
+    setList((was) => (was ? rows : was));
+    if (gone.includes(lastSaved)) setLastSaved('');
+    const saved = editing !== null || shownCancelled;
+    if (saved && gone.includes(returnNo)) return fresh();
+    // What a deleted return took back can go back again.
+    if (bill) setBill(await loadBill(bill.billNo, saved ? returnNo : undefined));
+    const s = await setup.refetch();
+    if (!saved && s.data) setReturnNo(s.data.returnNo);
   };
 
   const open = async (no: string) => {
@@ -595,6 +616,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
         onDone={() => setPrintOpen(false)}
       />
       <ReturnList
+        kind={kind}
         title={title}
         party={party}
         open={!!list}
@@ -603,6 +625,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
           void open(r.returnNo).catch((err: unknown) => toast(errorText(err), 'error'))
         }
         onClose={() => setList(null)}
+        onDeleted={afterDelete}
       />
       <SerialPickDialog
         open={picking !== null}
@@ -647,22 +670,35 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
   );
 }
 
+const docOf = (r: ListRow): Doc => ({
+  key: r.returnNo,
+  no: r.returnNo,
+  who: r.partyName,
+  amount: r.netAmount,
+  cancelled: r.status === 'Cancelled',
+});
+
 /** "Show All Returns": every return of the kind, newest first, searchable; cancelled ones stay
  *  listed, struck through. */
 function ReturnList({
+  kind,
   title,
   party,
   open,
   rows,
   onPick,
   onClose,
+  onDeleted,
 }: {
+  kind: 'PRT' | 'SRT';
   title: string;
   party: string;
   open: boolean;
   rows: ListRow[];
   onPick: (r: ListRow) => void;
   onClose: () => void;
+  /** Some were deleted from the list (Food & Dairy, the Admin). */
+  onDeleted: (keys: string[]) => Promise<void>;
 }) {
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
@@ -675,6 +711,15 @@ function ReturnList({
     setQ('');
     onClose();
   };
+  const del = useListDelete({
+    kind: kind,
+    noun: 'return',
+    open,
+    rows: shown,
+    doc: docOf,
+    givenTo: kind === 'PRT' ? 'supplier' : 'customer',
+    onDeleted,
+  });
   const cols =
     'grid grid-cols-[96px_92px_100px_minmax(0,1fr)_54px_104px_84px] gap-3 max-sm:grid-cols-[minmax(0,1fr)_96px] max-sm:gap-2';
   return (
@@ -692,17 +737,19 @@ function ReturnList({
           className="h-11 w-full field-box px-3 text-base outline-none focus-visible:outline-none"
         />
       </div>
-      <div
-        className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
-      >
-        <span className="max-sm:hidden">Return No</span>
-        <span className="max-sm:hidden">Date</span>
-        <span className="max-sm:hidden">Against</span>
-        <span>{party}</span>
-        <span className="max-sm:hidden">Items</span>
-        <span className="text-right">Net</span>
-        <span className="max-sm:hidden" />
-      </div>
+      <DeleteHead del={del}>
+        <div
+          className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
+        >
+          <span className="max-sm:hidden">Return No</span>
+          <span className="max-sm:hidden">Date</span>
+          <span className="max-sm:hidden">Against</span>
+          <span>{party}</span>
+          <span className="max-sm:hidden">Items</span>
+          <span className="text-right">Net</span>
+          <span className="max-sm:hidden" />
+        </div>
+      </DeleteHead>
       <div className="h-[46vh] overflow-y-auto max-sm:h-auto max-sm:max-h-[50vh]">
         {shown.length === 0 && (
           <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">
@@ -713,50 +760,43 @@ function ReturnList({
           const cancelled = r.status === 'Cancelled';
           const strike = cancelled ? 'text-muted-foreground line-through' : '';
           return (
-            <button
-              key={r.returnNo}
-              type="button"
-              onClick={() => {
-                setQ('');
-                onPick(r);
-              }}
-              className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
-            >
-              <span className={`font-mono text-xs font-semibold max-sm:hidden ${strike}`}>
-                {r.returnNo}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
-                {dmy(r.returnDate)}
-              </span>
-              <span className="font-mono text-xs max-sm:hidden">{r.againstBillNo}</span>
-              <span className="truncate">
-                <span className="hidden font-mono text-xs max-sm:inline">{r.returnNo} · </span>
-                {r.partyName || '-'}
-              </span>
-              <span className="text-muted-foreground max-sm:hidden">{r.itemCount}</span>
-              <span className={`text-right font-mono font-semibold ${strike}`}>
-                {fa(r.netAmount)}
-              </span>
-              <span className="max-sm:hidden">
-                {cancelled && (
-                  <span className="block border border-destructive/40 bg-destructive-bg px-1.5 py-0.5 text-center text-[11px] font-semibold text-destructive">
-                    Cancelled
-                  </span>
-                )}
-              </span>
-            </button>
+            <DeleteRow key={r.returnNo} del={del} doc={docOf(r)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setQ('');
+                  onPick(r);
+                }}
+                className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4`}
+              >
+                <span className={`font-mono text-xs font-semibold max-sm:hidden ${strike}`}>
+                  {r.returnNo}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
+                  {dmy(r.returnDate)}
+                </span>
+                <span className="font-mono text-xs max-sm:hidden">{r.againstBillNo}</span>
+                <span className="truncate">
+                  <span className="hidden font-mono text-xs max-sm:inline">{r.returnNo} · </span>
+                  {r.partyName || '-'}
+                </span>
+                <span className="text-muted-foreground max-sm:hidden">{r.itemCount}</span>
+                <span className={`text-right font-mono font-semibold ${strike}`}>
+                  {fa(r.netAmount)}
+                </span>
+                <span className="max-sm:hidden">
+                  {cancelled && (
+                    <span className="block border border-destructive/40 bg-destructive-bg px-1.5 py-0.5 text-center text-[11px] font-semibold text-destructive">
+                      Cancelled
+                    </span>
+                  )}
+                </span>
+              </button>
+            </DeleteRow>
           );
         })}
       </div>
-      <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
-        <button
-          type="button"
-          onClick={close}
-          className="flex h-11 cursor-pointer items-center border-[1.5px] border-foreground px-[18px] text-sm font-semibold"
-        >
-          Close
-        </button>
-      </div>
+      <ListFooter del={del} onClose={close} />
     </Dialog>
   );
 }

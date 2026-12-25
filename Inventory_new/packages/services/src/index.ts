@@ -294,3 +294,5 @@ export {
   type ClaimReceipt,
   type ClaimRow,
 } from './claims.ts';
+export { deleteDocuments } from './delete-documents.ts';
+export { deleteAccount } from './delete-account.ts';

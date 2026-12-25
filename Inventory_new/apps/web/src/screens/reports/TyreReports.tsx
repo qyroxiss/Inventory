@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa } from '../../format.ts';
+import { useClaimWords } from '../transactions/claimWords.ts';
 import { boxClass, dmy } from '../transactions/shared.tsx';
 import {
   PeriodDate,
@@ -76,6 +77,7 @@ const Find = ({
 const STATUSES = ['All', 'Pending', 'Received', 'Cancelled'] as const;
 
 export function ClaimRegisterScreen() {
+  const w = useClaimWords();
   const book = useBook();
   const [period, setPeriod] = useState(() => defaultPeriod(book?.fyFrom, book?.fyTo));
   const [status, setStatus] = useState<(typeof STATUSES)[number]>('Pending');
@@ -110,8 +112,8 @@ export function ClaimRegisterScreen() {
     { head: 'S.No.', w: '64px', cell: (r) => r.claimNo },
     { head: 'Date', w: '88px', cell: (r) => dmy(r.claimDate) },
     { head: 'Supplier', w: 'minmax(90px,1fr)', wide: true, cell: (r) => r.supplier },
-    { head: 'Tyre Size', w: 'minmax(110px,1.3fr)', cell: (r) => r.tyreSize },
-    { head: 'Serial No.', w: '120px', wide: true, cell: (r) => r.serialNo },
+    { head: w.size, w: 'minmax(110px,1.3fr)', cell: (r) => r.tyreSize },
+    { head: w.serial, w: '120px', wide: true, cell: (r) => r.serialNo },
     {
       head: 'Name',
       w: 'minmax(120px,1.3fr)',

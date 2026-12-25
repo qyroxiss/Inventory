@@ -107,12 +107,15 @@ function NewAccountDialog({
   const [industry, setIndustry] = useState<Industry>(DEFAULT_INDUSTRY);
   const [planId, setPlanId] = useState<number | null | undefined>(undefined);
   const [validTill, setValidTill] = useState<string | null>(null);
+  /** Companies Allowed as typed; null: the plan's, until changed. */
+  const [companies, setCompanies] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formErr, setFormErr] = useState('');
   const [busy, setBusy] = useState(false);
   // The first plan unless another is picked; Valid Till follows the plan until changed.
   const pid = planId === undefined ? (plans[0]?.id ?? null) : planId;
   const plan = plans.find((p) => p.id === pid);
+  const allowed = companies ?? String(plan?.maxCompanies ?? '');
   const till = validTill ?? (plan ? (renewedTill(null, indiaToday(), plan.months) ?? '') : '');
 
   const close = () => {
@@ -123,6 +126,7 @@ function NewAccountDialog({
     setIndustry(DEFAULT_INDUSTRY);
     setPlanId(undefined);
     setValidTill(null);
+    setCompanies(null);
     setErrors({});
     setFormErr('');
     onClose();
@@ -136,6 +140,8 @@ function NewAccountDialog({
     else if (!EMAIL.test(email.trim())) err.email = 'Invalid email';
     if (!pass) err.password = 'Required';
     else if (pass.length < min) err.password = `At least ${min} characters.`;
+    if (allowed.trim() && !/^[1-9]\d{0,3}$/.test(allowed.trim()))
+      err.maxCompanies = '1 to 9999, or empty for no limit.';
     setErrors(err);
     setFormErr('');
     if (Object.keys(err).length) return;
@@ -151,6 +157,10 @@ function NewAccountDialog({
             planId: pid,
             phone,
             industry,
+            // Left as the plan has it, the customer follows the plan.
+            ...(companies === null
+              ? {}
+              : { maxCompanies: allowed.trim() ? Number(allowed) : null }),
           },
         }),
       );
@@ -172,7 +182,7 @@ function NewAccountDialog({
       <form
         onSubmit={submit}
         noValidate
-        className="flex max-h-[78vh] flex-col gap-4 overflow-y-auto px-[26px] pb-[22px] pt-4 max-sm:px-4"
+        className="flex max-h-[86vh] flex-col gap-4 overflow-y-auto px-[26px] pb-[22px] pt-4 max-sm:max-h-[78vh] max-sm:px-4"
       >
         <p className="m-0 text-sm text-muted-foreground">
           Give these details to your customer. They sign in with this email and password, then
@@ -232,6 +242,7 @@ function NewAccountDialog({
               onChange={(e) => {
                 setPlanId(e.target.value ? Number(e.target.value) : null);
                 setValidTill(null);
+                setCompanies(null);
               }}
               className="h-[46px] w-full min-w-0 field-box bg-card px-3 text-lg text-foreground outline-none"
             >
@@ -256,12 +267,25 @@ function NewAccountDialog({
             />
           </div>
         </div>
+        <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1 max-sm:gap-1.5">
+          <LabeledField
+            id="own-companies"
+            label="Companies Allowed"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="No limit"
+            value={allowed}
+            error={errors.maxCompanies}
+            onChange={(e) => setCompanies(e.target.value)}
+          />
+          <span className="text-[13px] text-muted-foreground sm:pt-[30px]">
+            How many companies this customer can create. Leave it empty for no limit.
+          </span>
+        </div>
         <span className="text-[13px] text-muted-foreground">
-          {plan
-            ? `${plan.name}: companies ${limitText(plan.maxCompanies)}, logins ${limitText(plan.maxLogins)}. `
-            : ''}
-          Leave Valid Till empty for no end date. Record the payment later from the customer&apos;s
-          Plan &amp; Renewal.
+          {plan ? `${plan.name}: logins ${limitText(plan.maxLogins)}. ` : ''}
+          Leave Valid Till empty for no end date. The payment, and any later change to these limits,
+          is in the customer&apos;s Plan &amp; Renewal.
         </span>
         {formErr && (
           <p

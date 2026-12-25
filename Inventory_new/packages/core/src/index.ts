@@ -391,3 +391,10 @@ export {
   type G9Typed,
   type G9Values,
 } from './gstr9.ts';
+export {
+  DELETE_AT_ONCE,
+  DOCUMENT_KINDS,
+  deleteMessages,
+  type DeleteResult,
+  type DocumentKind,
+} from './delete-documents.ts';

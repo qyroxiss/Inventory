@@ -168,14 +168,21 @@ export function CustomerDialog({
           </button>
         ))}
       </div>
-      <div className="h-[58vh] overflow-y-auto px-[26px] py-4 max-sm:h-[62vh] max-sm:px-4">
+      <div className="h-[66vh] overflow-y-auto px-[26px] py-4 max-sm:h-[62vh] max-sm:px-4">
         {d.isPending && <Waiting />}
         {d.isError && <p className="m-0 text-destructive">{d.error.message}</p>}
         {d.data && tab === 'profile' && <ProfileTab key={a.id} {...props} d={d.data} />}
         {d.data && tab === 'renew' && <RenewTab {...props} d={d.data} />}
         {d.data && tab === 'logins' && <LoginsTab {...props} d={d.data} />}
         {d.data && tab === 'companies' && <CompaniesTab {...props} d={d.data} />}
-        {d.data && tab === 'account' && <AccountTab {...props} d={d.data} onClose={onClose} />}
+        {d.data && tab === 'account' && (
+          <AccountTab
+            {...props}
+            d={d.data}
+            onClose={onClose}
+            onCompanies={() => setTab('companies')}
+          />
+        )}
       </div>
       <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
         <OutlineButton type="button" onClick={onClose} className="justify-center max-sm:w-full">
@@ -763,11 +770,131 @@ function CompaniesTab({ a, d, busy, run }: TabProps) {
   );
 }
 
-function AccountTab({ a, busy, run, onClose }: TabProps & { onClose: () => void }) {
+/** Deleting a customer for good (owner, 2026-12-26): what goes and what stays, and the name typed
+ *  to be sure it is the right one. */
+function DeleteAccountDialog({
+  open,
+  a,
+  d,
+  onCancel,
+  onCompanies,
+  onDeleted,
+}: {
+  open: boolean;
+  a: Account;
+  d: Details;
+  onCancel: () => void;
+  onCompanies: () => void;
+  onDeleted: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const right = plain(name) === plain(a.name);
+  const close = () => {
+    if (busy) return;
+    setName('');
+    setError('');
+    onCancel();
+  };
+  const go = async () => {
+    if (!right || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await unwrap(
+        api.api.owner.accounts[':id'].delete.$post({ param: { id: a.id }, json: { name } }),
+      );
+      onDeleted();
+    } catch (x) {
+      setError(errorText(x));
+      setBusy(false);
+    }
+  };
+  const n = d.companies.length;
+  const made = n ? ` (${d.companies.map((c) => c.name).join(', ')})` : '';
+  return (
+    <Dialog open={open} onClose={close} title={['Delete', 'Account']} className="w-[560px]">
+      <form
+        className="flex flex-col gap-4 px-[26px] pb-[26px] pt-[14px] max-sm:px-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go();
+        }}
+      >
+        <p className="m-0 text-[15px] leading-[1.55]">
+          <b className="font-semibold">{a.name}</b> is deleted for good. This can’t be undone.
+        </p>
+        <ul className="m-0 flex list-none flex-col gap-1.5 border-l-[3px] border-destructive p-0 pl-3.5 text-[15px] leading-[1.5]">
+          <li>
+            <b className="font-semibold">Goes:</b> their login and any extra logins,{' '}
+            {n ? `${n} compan${n === 1 ? 'y' : 'ies'}${made}` : 'their companies'}, and every bill,
+            item, party and account in {n === 1 ? 'it' : 'them'}.
+          </li>
+          <li>
+            <b className="font-semibold">Stays:</b> the payments you received from them, in Payments
+            and in your totals.
+          </li>
+        </ul>
+        {n > 0 && (
+          <p className="m-0 text-sm text-muted-foreground">
+            They may ask for their data later.{' '}
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                onCompanies();
+              }}
+              className="cursor-pointer font-semibold text-primary-text underline"
+            >
+              Download a Backup first
+            </button>
+          </p>
+        )}
+        <LabeledField
+          id="own-delete-name"
+          label="Type the customer’s name to delete"
+          autoComplete="off"
+          autoFocus
+          placeholder={a.name}
+          value={name}
+          error={error}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError('');
+          }}
+        />
+        <div className="flex justify-end gap-2.5 max-sm:flex-col-reverse">
+          <OutlineButton type="button" onClick={close} className="justify-center">
+            Keep Account
+          </OutlineButton>
+          <button
+            type="submit"
+            disabled={!right || busy}
+            className="flex h-12 cursor-pointer items-center justify-center bg-destructive px-5 text-[15px] font-semibold text-card disabled:cursor-default disabled:opacity-40"
+          >
+            {busy ? 'Deleting…' : 'Delete for Good'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function AccountTab({
+  a,
+  d,
+  busy,
+  run,
+  onClose,
+  onCompanies,
+}: TabProps & { onClose: () => void; onCompanies: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [till, setTill] = useState(a.validTill ?? '');
   const [ask, setAsk] = useState<null | 'block' | 'archive' | 'logout' | 'view'>(null);
+  const [deleting, setDeleting] = useState(false);
   const param = { param: { id: a.id } };
 
   const view = async () => {
@@ -990,6 +1117,34 @@ function AccountTab({ a, busy, run, onClose }: TabProps & { onClose: () => void 
           </button>
         )}
       </ActionRow>
+      <ActionRow
+        title="Delete"
+        text="For good: their logins, companies and every bill. To keep the data, use Archive."
+      >
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setDeleting(true)}
+          className="flex h-12 cursor-pointer items-center justify-center bg-destructive px-5 text-[15px] font-semibold text-card disabled:opacity-60"
+        >
+          Delete Account
+        </button>
+      </ActionRow>
+      <DeleteAccountDialog
+        open={deleting}
+        a={a}
+        d={d}
+        onCancel={() => setDeleting(false)}
+        onCompanies={onCompanies}
+        onDeleted={() => {
+          // This customer's own details are gone too, so only the lists are read again.
+          onClose();
+          qc.removeQueries({ queryKey: ['owner-customer', a.id] });
+          for (const k of ['owner-accounts', 'owner-dashboard', 'owner-plans', 'owner-payments'])
+            void qc.invalidateQueries({ queryKey: [k] });
+          toast(`${a.name} is deleted`);
+        }}
+      />
       <ConfirmUpdate
         open={!!c}
         title={c?.title ?? ['', '']}

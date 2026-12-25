@@ -87,14 +87,17 @@ export const ownerPlan = pgTable('owner_plan', {
 });
 
 /** Super Admin payments (2026-12-02): money received from a customer, entered by hand, with
- *  the renewal it paid for (Valid Till before and after). */
+ *  the renewal it paid for (Valid Till before and after). They stay when the account is deleted
+ *  (2026-12-26): the money was received, so it still counts. */
 export const ownerPayment = pgTable(
   'owner_payment',
   {
     id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
-    accountId: text('account_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+    /** Null once the account is deleted. */
+    accountId: text('account_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Whose payment it was, written when the account is deleted. */
+    accountName: text('account_name'),
+    accountEmail: text('account_email'),
     paidOn: date('paid_on', { mode: 'string' }).notNull(),
     amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
     /** Cash, UPI, Bank, Cheque. */

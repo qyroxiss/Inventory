@@ -24,6 +24,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { toast } from '../../components/Toast.tsx';
+import { foodName } from '../../food/words.ts';
+import { useIndustry } from '../../industry.tsx';
 import { ReportPage } from '../reports/shared.tsx';
 import { boxClass } from '../transactions/shared.tsx';
 
@@ -93,6 +95,7 @@ function LevelPicker({
 }
 
 export function RolePermissionsScreen() {
+  const food = useIndustry() === 'food';
   const queryClient = useQueryClient();
   const q = useQuery({
     queryKey: ['permissions'],
@@ -384,7 +387,7 @@ export function RolePermissionsScreen() {
                             className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 px-3 py-1"
                           >
                             <span className="min-w-[140px] flex-1 text-sm">
-                              {p}
+                              {food ? foodName(p) : p}
                               {adminOnly && (
                                 <span className="ml-2 text-xs text-muted-foreground">
                                   Admins only

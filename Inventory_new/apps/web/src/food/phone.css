@@ -5,7 +5,7 @@
 
 @media screen and (max-width: 1023px) {
   html.food {
-    --top-h: 58px;
+    --top-h: 66px;
     --tabs-h: 62px;
     /* The paper's own edge; its bars run out over it. */
     --pad: 24px;
@@ -53,7 +53,7 @@
     z-index: 20;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     height: var(--top-h);
     padding: 0 6px 0 14px;
     border-bottom: 1px solid var(--foreground);
@@ -68,27 +68,38 @@
     flex-direction: column;
     justify-content: center;
     align-items: flex-end;
+    /* The name above, the year in a tag of its own below it (owner: "like they are overlapped"). */
+    gap: 5px;
     min-width: 0;
-    max-width: 46%;
-    height: 44px;
+    height: 54px;
     text-align: right;
     cursor: pointer;
   }
   .fd-company b {
     max-width: 100%;
     overflow: hidden;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.25;
+    line-height: 19px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .fd-company small {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    height: 21px;
+    padding: 0 6px 0 8px;
+    background: var(--accent);
     font-family: var(--font-mono);
     font-size: 12px;
-    line-height: 1.35;
-    color: var(--muted-foreground);
+    line-height: 1;
+    color: var(--primary-text);
     white-space: nowrap;
+  }
+  .fd-company + .fd-find {
+    border-left: 1px solid var(--border);
   }
   .fd-find {
     display: grid;
@@ -645,7 +656,8 @@
   html.food dialog.dlg {
     max-width: 100%;
   }
-  html.food dialog.dlg[open]:not([role='alertdialog'], :has(input, textarea)) {
+  html.food
+    dialog.dlg[open]:not([role='alertdialog'], :has(input:not([type='checkbox']), textarea)) {
     position: fixed;
     width: 100%;
     max-height: 88dvh;
@@ -654,7 +666,7 @@
     overflow-y: auto;
     animation: fd-sheet-up 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  html.food dialog.dlg[open]:has(input, textarea) {
+  html.food dialog.dlg[open]:has(input:not([type='checkbox']), textarea) {
     max-width: calc(100% - 20px);
   }
 }
@@ -737,31 +749,49 @@
     margin-top: 0;
   }
 
-  /* ── Dashboard: figures and all six actions on the first screen ── */
-  .fd-home {
-    gap: 12px;
+  /* ── Dashboard ── Room around everything (owner, 2026-12-25: "looking congested"): the figures
+     are cards of their own, the four small actions two across, and fewer lines between them. */
+  html.food main:has(.fd-home) {
+    padding: calc(var(--top-h) + 20px) 16px 28px;
+  }
+  .fd-home,
+  .fd-home > div:last-child,
+  .fd-home > div:last-child > div {
+    gap: 24px;
+  }
+  /* The day first, small; then the greeting. */
+  .fd-home > div:first-child .ledger-label {
+    order: -1;
+    width: 100%;
   }
   .fd-home h1 {
-    margin-bottom: 3px;
-    font-size: 29px;
+    margin: 0;
+    font-size: 32px;
   }
   .fd-home h1 + p {
-    font-size: 14px;
+    display: none;
   }
-  .fd-figures > div {
-    padding: 9px 10px 9px 12px;
+  .fd-figures {
+    gap: 12px;
+    border: 0;
+    background: none;
+  }
+  .fd-figures > div:nth-child(n) {
+    padding: 14px;
+    border: 1px solid var(--border);
+    background: var(--card);
   }
   .fd-figures dt {
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-columns: 36px minmax(0, 1fr);
     align-items: center;
-    column-gap: 9px;
+    column-gap: 11px;
   }
   .fd-figures dt svg {
     grid-row: 1 / 3;
-    width: 34px;
-    height: 34px;
-    padding: 7px;
+    width: 36px;
+    height: 36px;
+    padding: 8px;
     background: var(--accent);
     color: var(--primary-text);
   }
@@ -777,60 +807,129 @@
     font-size: 12.5px;
   }
   .fd-figures dd {
-    margin-top: 5px;
+    justify-content: space-between;
+    margin-top: 13px;
   }
   .fd-figures dd > :first-child {
-    font-size: 25px;
+    font-size: 28px;
   }
   .fd-tiles:not(.some) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
+  /* The name on the left, its picture standing on the right. */
   .fd-tiles:not(.some) .fd-tile {
+    justify-content: center;
     grid-column: span 1;
-    min-height: 112px;
-    padding: 9px 8px;
+    min-height: 88px;
+    padding: 12px 84px 12px 14px;
   }
   .fd-tiles:not(.some) .fd-tile b {
-    font-size: 18px;
+    font-size: 22px;
   }
   .fd-tiles:not(.some) .fd-tile .hp,
   .fd-tiles:not(.some) .fd-tile .ar {
     display: none;
   }
   .fd-tiles:not(.some) .fd-tile .pic {
-    right: 6px;
-    width: calc(100% - 12px);
-    max-width: 84px;
+    right: 12px;
+    width: 68px;
   }
   .fd-tiles:not(.some) :is(.fd-big, .fd-second) {
-    grid-column: span 2;
-    min-height: 168px;
-    padding: 13px;
+    justify-content: flex-start;
+    min-height: 178px;
+    padding: 16px 14px;
   }
   .fd-tiles:not(.some) :is(.fd-big, .fd-second) b {
     font-size: 27px;
   }
   .fd-tiles:not(.some) :is(.fd-big, .fd-second) .hp {
     display: block;
-    margin-top: 4px;
+    margin-top: 6px;
     font-size: 13px;
   }
   .fd-tiles:not(.some) :is(.fd-big, .fd-second) .pic {
-    right: 8px;
-    width: min(84%, 146px);
-    max-width: none;
+    right: 12px;
+    width: min(76%, 140px);
+  }
+  .fd-home section {
+    padding: 18px 16px 14px;
+  }
+  .fd-home section.fd-tiles {
+    padding: 0;
+  }
+  /* The latest transactions: a taller row each. */
+  .fd-home section .grid-cols-\[26px_minmax\(0\2c 1fr\)_auto\] {
+    min-height: 58px;
+  }
+}
+
+/* Narrower than that, a figure's name gets the card's whole width: its picture above it, and the
+   change since yesterday in the corner. */
+@media screen and (max-width: 439px) {
+  .fd-company b {
+    font-size: 14px;
+  }
+  .fd-figures > div:nth-child(n) {
+    position: relative;
+  }
+  .fd-figures dt {
+    display: block;
+  }
+  .fd-figures dt svg {
+    margin-bottom: 11px;
+  }
+  .fd-figures dd {
+    margin-top: 9px;
+  }
+  .fd-figures dd > :first-child + span {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    max-width: calc(100% - 68px);
+    height: 36px;
+    font-size: 12px;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    text-align: right;
+  }
+}
+@media screen and (max-width: 379px) {
+  .fd-tiles:not(.some) :is(.fd-big, .fd-second) b {
+    font-size: 25px;
+  }
+  .fd-tiles:not(.some) .fd-tile {
+    padding-right: 74px;
+  }
+  .fd-tiles:not(.some) .fd-tile .pic {
+    right: 10px;
+    width: 60px;
+  }
+  .fd-tiles:not(.some) :is(.fd-big, .fd-second) {
+    padding-right: 12px;
+  }
+  .fd-tiles:not(.some) :is(.fd-big, .fd-second) .pic {
+    width: min(80%, 140px);
   }
 }
 
 /* ── The smallest phones ── Everything still has its place; the words give way first. */
 @media screen and (max-width: 349px) {
-  .fd-top > a > svg {
+  .fd-top > a svg {
     height: 31px;
   }
+  .fd-top {
+    gap: 6px;
+    padding-left: 10px;
+  }
   .fd-company small {
+    gap: 3px;
+    padding: 0 4px 0 6px;
     font-size: 11.5px;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.04em;
   }
   .fd-tabs a,
   .fd-tabs button {
@@ -843,19 +942,11 @@
   .fd-pick [id$='-help'] {
     display: none;
   }
-  .fd-figures dt {
-    grid-template-columns: 28px minmax(0, 1fr);
-    column-gap: 7px;
+  .fd-tiles:not(.some) :is(.fd-big, .fd-second) b {
+    font-size: 23px;
   }
-  .fd-figures dt svg {
-    width: 28px;
-    height: 28px;
-    padding: 5px;
-  }
-  .fd-figures dt .ledger-label {
-    font-size: 13px;
-    line-height: 1.2;
-    white-space: normal;
+  .fd-tiles:not(.some) .fd-tile b {
+    font-size: 20px;
   }
   .rp-total .top {
     gap: 10px;

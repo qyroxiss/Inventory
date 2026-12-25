@@ -313,6 +313,12 @@ const tyreClaimRoute = createRoute({
   path: 'tyre-claim',
   component: TyreClaimScreen,
 });
+// The same page by its Food & Dairy name.
+const damageClaimRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'damage-claim',
+  component: TyreClaimScreen,
+});
 
 // Reports: each menu item's own address.
 const reportRoute = (path: string, component: () => React.JSX.Element) =>
@@ -381,6 +387,7 @@ export const router = createRouter({
       salesReturnRoute,
       stockJournalRoute,
       tyreClaimRoute,
+      damageClaimRoute,
       ...reportRoutes,
       screenRoute,
     ]),

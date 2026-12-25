@@ -151,8 +151,13 @@ export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }
     if ((await inStock()) !== 'A2,OP1,OP2') throw new Error(`in stock: ${await inStock()}`);
   });
 
-  await check('tyre claim: a tyre given from stock makes a Sale bill', async () => {
-    await go('/app/tyre-claim');
+  // The Food & Dairy look calls the page Damage Claim (owner, 2026-12-26).
+  const claimPage = FOOD ? '/app/damage-claim' : '/app/tyre-claim';
+
+  await check('claim: a piece given from stock makes a Sale bill', async () => {
+    await go(claimPage);
+    const words = (await p.locator('main').innerText()).includes('Tyre');
+    if (words === FOOD) throw new Error(`the page ${words ? 'says' : 'does not say'} Tyre`);
     await pick('#tc-cust', 'Acme');
     await p.locator('#tc-vehicleNo').fill('up15t3634');
     await p.locator('#tc-tyreSize').fill('145/80 R12');
@@ -161,7 +166,7 @@ export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }
     await p.locator('#tc-adv').fill('Mittal Tyre');
     await p.locator('#tc-claimAmount').fill('1530');
     await p.locator('#tc-serviceCharge').fill('300');
-    await p.getByText('Tyre given now').click();
+    await p.getByText(`${FOOD ? 'Item' : 'Tyre'} given now`).click();
     await pick('#tc-item', 'MRF');
     await pickSerial('#tc-sn', 'OP1');
     await shot('23-claim');
@@ -174,7 +179,7 @@ export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }
   });
 
   await check('receiving the company tyre brings it into stock', async () => {
-    await go('/app/tyre-claim');
+    await go(claimPage);
     await p.getByRole('button', { name: 'View', exact: true }).click();
     await dialog().getByRole('button', { name: /Acme/ }).click();
     await p.waitForTimeout(800);
@@ -295,6 +300,17 @@ export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }
     await p.setViewportSize(size);
     if (wide.length) throw new Error(`wider than the phone: ${wide.join(', ')}`);
   });
+
+  if (!FOOD)
+    await check('Show All Sale is as it was: nothing to tick, nothing to delete', async () => {
+      await go('/app/sales-invoice');
+      await p.getByRole('button', { name: /Show All Sale/ }).click();
+      const list = p.locator('dialog[open]').last();
+      await list.getByRole('button', { name: /TI-0001/ }).waitFor({ timeout: 5000 });
+      if ((await list.getByRole('checkbox').count()) + (await list.locator('.bin').count()))
+        throw new Error('the usual look has a Delete');
+      await list.getByRole('button', { name: 'Close', exact: true }).click();
+    });
 
   if (!FOOD)
     await check('a receipt with several parties opens to look at only, its rows kept', async () => {

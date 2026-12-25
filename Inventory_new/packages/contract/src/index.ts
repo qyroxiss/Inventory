@@ -2,6 +2,7 @@
 // Only the *shape* is checked here; business rules and their exact messages stay in
 // @qi/core so the wording matches MDA everywhere.
 
+import { DELETE_AT_ONCE, DOCUMENT_KINDS } from '@qi/core';
 import { z } from 'zod';
 
 const opt = z.string().optional();
@@ -422,6 +423,13 @@ export const mdaImport = z.object({
       ),
     }),
   ),
+});
+
+// ── Delete from a list (core delete-documents.ts) ────────────────────────────────
+/** `keys`: bill, return and claim numbers; ids for vouchers and stock journals. */
+export const documentsDelete = z.object({
+  kind: z.enum(DOCUMENT_KINDS),
+  keys: z.array(z.string().min(1).max(100)).min(1).max(DELETE_AT_ONCE),
 });
 
 // ── Role Permissions (core permissions.ts) ──────────────────────────────────────

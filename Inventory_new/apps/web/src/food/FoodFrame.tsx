@@ -17,7 +17,7 @@ import { NAV, SECTION_ICONS, findItem, slug, type NavGroup } from '../screens/ma
 import './food.css';
 import { ITEM_ICONS } from './icons.ts';
 import { MENU_BUTTON } from './phone.tsx';
-import { HELP } from './words.ts';
+import { HELP, foodName } from './words.ts';
 
 const CLOSE = 'M6 6l12 12M18 6 6 18';
 const BACK = 'M19 12H5M11 18l-6-6 6-6';
@@ -100,7 +100,7 @@ export function SectionCards({
             <Link
               key={name}
               to="/app/$screen"
-              params={{ screen: item.slug }}
+              params={{ screen: slug(foodName(name)) }}
               aria-current={screenSlug === item.slug ? 'page' : undefined}
               className="fd-card"
               style={nth(i)}
@@ -109,7 +109,7 @@ export function SectionCards({
                 <Icon d={ITEM_ICONS[name] ?? icon} size={21} />
               </span>
               <span className="min-w-0">
-                <b>{name}</b>
+                <b>{foodName(name)}</b>
                 <span className="hp">{HELP[name]}</span>
               </span>
               <span aria-hidden="true" className="go">

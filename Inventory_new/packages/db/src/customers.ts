@@ -28,6 +28,9 @@ export type CustomerFolders = {
   /** Makes a new folder named after the customer, with every table: all of it or nothing. `undo`
    *  removes it again when the account could not be made. */
   create(customer: string): Promise<{ folder: string; undo: () => Promise<void> }>;
+  /** Deletes a customer's folder with everything in it. `also` (the account itself) is done in the
+   *  same step: both are gone, or nothing has changed. */
+  drop(folder: string, also: (tx: Db) => Promise<void>): Promise<void>;
   /** Brings every folder up to date after a new version. Returns the ones that failed. */
   updateAll(folders: string[]): Promise<{ folder: string; error: unknown }[]>;
   close(): Promise<void>;
@@ -121,6 +124,13 @@ export function customerFolders(main: Db): CustomerFolders {
     return { db: drizzlePg(pool, { schema }) as unknown as Db, close: () => pool.end() };
   };
 
+  /** Closes the connections that look in this folder. */
+  const forget = async (folder: string) => {
+    const p = opened.get(folder);
+    opened.delete(folder);
+    await p?.then((o) => o.close()).catch(() => undefined);
+  };
+
   return {
     async open(folder) {
       checked(folder);
@@ -161,13 +171,23 @@ export function customerFolders(main: Db): CustomerFolders {
         return {
           folder,
           undo: async () => {
-            const p = opened.get(folder);
-            opened.delete(folder);
-            await p?.then((o) => o.close()).catch(() => undefined);
+            await forget(folder);
             await main.execute(sql.raw(`drop schema "${folder}" cascade`));
           },
         };
       }
+    },
+    async drop(folder, also) {
+      checked(folder);
+      await main.transaction(async (raw) => {
+        const tx = raw as unknown as Db;
+        // The customer may be in the middle of something: wait for that a little, not for ever.
+        await tx.execute(sql`set local lock_timeout = '10s'`);
+        await also(tx);
+        // "if exists": an account whose folder has gone missing can still be deleted.
+        await tx.execute(sql.raw(`drop schema if exists "${folder}" cascade`));
+      });
+      await forget(folder);
     },
     async updateAll(folders) {
       const failed: { folder: string; error: unknown }[] = [];

@@ -38,10 +38,10 @@ export const claimMessages = {
   received: 'This claim is already received.',
   notReceived: 'This claim has not been received.',
   undoFirst: 'Undo the receipt first.',
-  itemRequired: 'Choose the tyre given.',
+  itemRequired: 'Choose the item given.',
   serviceRequired: 'Choose the service item for the service charge.',
   creditNeedsLedger: 'A credit bill needs a customer ledger.',
-  recvItemRequired: 'Choose the tyre received.',
+  recvItemRequired: 'Choose the item received.',
   recvDateRequired: 'Received date is required.',
   recvBeforeClaim: 'Received date cannot be before the claim date.',
   fileTooBig: 'The bill scan is too large. Use a smaller photo or PDF (up to 1.5 MB).',
@@ -263,7 +263,7 @@ export async function saveClaim(db: Db, ctx: Ctx, input: ClaimInput) {
       status: PENDING,
       createdBy: ctx.userName,
     });
-    await log(tx, ctx, 'CREATE', claimNo, saleBillNo ? `Sale ${saleBillNo}` : 'No tyre given');
+    await log(tx, ctx, 'CREATE', claimNo, saleBillNo ? `Sale ${saleBillNo}` : 'Nothing given');
     return { claimNo, saleBillNo };
   });
 }
@@ -299,7 +299,7 @@ export async function updateClaim(db: Db, ctx: Ctx, input: ClaimInput) {
       .update(claims)
       .set({ ...values(input), saleBillNo, modifiedBy: ctx.userName, modifiedAt: new Date() })
       .where(eq(claims.id, old.id));
-    await log(tx, ctx, 'UPDATE', old.claimNo, saleBillNo ? `Sale ${saleBillNo}` : 'No tyre given');
+    await log(tx, ctx, 'UPDATE', old.claimNo, saleBillNo ? `Sale ${saleBillNo}` : 'Nothing given');
     return { claimNo: old.claimNo, saleBillNo };
   });
 }

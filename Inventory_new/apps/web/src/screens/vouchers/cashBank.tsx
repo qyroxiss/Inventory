@@ -264,6 +264,19 @@ export function useCashBank(kind: Kind, { many = false }: { many?: boolean } = {
     }
   };
 
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; only its number moves up when the last one is gone. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await fetchList(receipt ? ['RCP', 'BNK'] : ['PAY', 'BPAY']);
+    const saved = !!form.editId || shownCancelled;
+    const shown = saved && list?.some((r) => r.vchrNo === form.vchrNo && gone.includes(r.id));
+    setList((was) => (was ? rows : was));
+    if (shown) return clearForm();
+    if (saved) return;
+    const vchrNo = await fetchNextNo(typeOf(form.bank));
+    setForm((x) => (x ? { ...x, vchrNo } : x));
+  };
+
   /** Opens a voucher (`_loadRow`): the account must be in the cash/bank list of its type, the
    *  party in all ledgers; a cancelled one opens without its id, so it can't be edited. */
   const open = async (row: VoucherRow) => {
@@ -341,6 +354,7 @@ export function useCashBank(kind: Kind, { many = false }: { many?: boolean } = {
     doCancel,
     view,
     open,
+    afterDelete,
     fail,
     list,
     setList,
@@ -366,6 +380,7 @@ export function CashBankPopups({ s }: { s: CashBank }) {
         rows={list ?? []}
         onPick={(r) => void open(r).catch(fail)}
         onClose={() => setList(null)}
+        onDeleted={s.afterDelete}
       />
       <ConfirmDelete
         open={confirm}

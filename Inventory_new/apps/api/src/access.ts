@@ -141,6 +141,9 @@ export async function ruleFor(call: CallInfo): Promise<Rule | null> {
   // Serial numbers in stock: a lookup for the bills.
   if (path === '/api/serials/in-stock' || path === '/api/serials/on-bill') return null;
 
+  // Deleting from a list is the Admin's alone; the route checks that itself.
+  if (path === '/api/documents/delete') return null;
+
   // Tools.
   if (path === '/api/backup') return rule(['Backup Data']);
   if (under(path, '/api/logs')) return rule(['Logs']);

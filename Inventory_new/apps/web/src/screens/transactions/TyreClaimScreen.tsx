@@ -20,6 +20,14 @@ import { SerialPickBox, type SerialChoice } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { fa } from '../../format.ts';
 import { DateBox, defaultVoucherDate, errorText } from '../vouchers/shared.tsx';
+import {
+  DeleteHead,
+  DeleteRow,
+  ListFooter,
+  useListDelete,
+  type Doc,
+} from '../../food/ListDelete.tsx';
+import { useClaimWords } from './claimWords.ts';
 import { PrintInvoice } from './print.tsx';
 import {
   BAR_BTN,
@@ -112,6 +120,7 @@ function openDataUrl(url: string) {
 }
 
 export function TyreClaimScreen() {
+  const w = useClaimWords();
   const canEdit = useCanEdit();
   const once = useOnce();
   const queryClient = useQueryClient();
@@ -176,7 +185,7 @@ export function TyreClaimScreen() {
   }, [setup.data, sale.data, me.data]);
 
   if (!f || !setup.data || !sale.data || !me.data) {
-    return <TransactionPage title={['Tyre', 'Claim']}>{null}</TransactionPage>;
+    return <TransactionPage title={w.title}>{null}</TransactionPage>;
   }
   const set = (p: Partial<Form>) => setF((x) => ({ ...x!, ...p }));
   const data = sale.data;
@@ -211,9 +220,9 @@ export function TyreClaimScreen() {
   const save = async () => {
     if (!f.custName.trim()) return toast('Customer name is required.', 'error');
     if (f.given) {
-      if (!f.item) return toast('Choose the tyre given.', 'error');
+      if (!f.item) return toast(`Choose the ${w.thing} given.`, 'error');
       if (serialOn && f.item.serialNo && !f.serial)
-        return toast('Pick the serial number of the tyre given.', 'error');
+        return toast(`Pick the serial number of the ${w.thing} given.`, 'error');
       if (num(f.serviceCharge) > 0 && !f.serviceItemCode)
         return toast('Make a Service item (Stock Item › Service) for the service charge.', 'error');
       if (!f.isCash && !f.customer) return toast('A credit bill needs a customer ledger.', 'error');
@@ -261,6 +270,17 @@ export function TyreClaimScreen() {
       toast(errorText(err), 'error');
     }
     setSaving(false);
+  };
+
+  /** After a Delete in the list: the list again, and a fresh page if it showed one of them. A new
+   *  one being typed stays; its number moves up, unless it was typed by hand. */
+  const afterDelete = async (gone: string[]) => {
+    const rows = await unwrap(api.api.claims.$get());
+    setList((was) => (was ? rows : was));
+    if (editing && gone.includes(editing.claimNo)) return fresh();
+    const given = setup.data.nextNo;
+    const next = (await setup.refetch()).data?.nextNo;
+    if (!editing && next) setF((x) => (x?.claimNo === given ? { ...x, claimNo: next } : x));
   };
 
   const open = async (no: string) => {
@@ -369,7 +389,7 @@ export function TyreClaimScreen() {
   return (
     <>
       <TransactionPage
-        title={['Tyre', 'Claim']}
+        title={w.title}
         chips={
           <>
             {editing && <Chip tone="warn">Editing {editing.claimNo}</Chip>}
@@ -428,12 +448,12 @@ export function TyreClaimScreen() {
 
           {/* ── The old tyre ── */}
           <div className={section}>
-            <h2 className={heading}>Claimed Tyre</h2>
+            <h2 className={heading}>Claimed {w.Thing}</h2>
             <div className="grid grid-cols-4 gap-x-3.5 gap-y-2 max-lg:grid-cols-2">
-              <Cell id="tc-tyreSize" label="Tyre Size">
+              <Cell id="tc-tyreSize" label={w.size}>
                 {text('tyreSize')}
               </Cell>
-              <Cell id="tc-serialNo" label="Serial No.">
+              <Cell id="tc-serialNo" label={w.serial}>
                 {text('serialNo', true)}
               </Cell>
               <Cell id="tc-supplier" label="Supplier (bought from)">
@@ -501,7 +521,7 @@ export function TyreClaimScreen() {
           {/* ── Amounts and the tyre given ── */}
           <div className={section}>
             <div className="flex flex-wrap items-center gap-x-4">
-              <h2 className={heading}>Claim Amount &amp; Tyre Given</h2>
+              <h2 className={heading}>Claim Amount &amp; {w.Thing} Given</h2>
               <label className="flex h-[30px] cursor-pointer items-center gap-2 text-sm font-semibold">
                 <input
                   type="checkbox"
@@ -510,7 +530,7 @@ export function TyreClaimScreen() {
                   onChange={(e) => set({ given: e.target.checked })}
                   className="size-4 accent-primary"
                 />
-                Tyre given now (makes a Sale bill)
+                {w.Thing} given now (makes a Sale bill)
               </label>
               {saleBillNo && (
                 <button
@@ -548,12 +568,17 @@ export function TyreClaimScreen() {
             </div>
             {f.given && (
               <div className="grid grid-cols-[3fr_2fr_2fr_2fr_auto_2fr] items-end gap-x-3.5 gap-y-2 max-lg:grid-cols-2">
-                <Cell id="tc-item" label="Tyre Given" required className="max-lg:col-span-2">
+                <Cell
+                  id="tc-item"
+                  label={`${w.Thing} Given`}
+                  required
+                  className="max-lg:col-span-2"
+                >
                   <Lookup<Item>
                     id="tc-item"
                     value={f.item}
                     items={tyres}
-                    hint="Type to search the tyre"
+                    hint={`Type to search the ${w.thing}`}
                     onChange={(item) => {
                       set({ item, serial: '' });
                       if (serialOn && item.serialNo) {
@@ -660,7 +685,7 @@ export function TyreClaimScreen() {
             <div className={`${section} flex-row flex-wrap items-center gap-x-5`}>
               <h2 className={heading}>Received</h2>
               <Total label="Date" value={dmy(editing.receivedDate)} />
-              <Total label="Tyre" value={editing.recvItemName} />
+              <Total label={w.Thing} value={editing.recvItemName} />
               {editing.recvSerial && <Total label="Serial No." value={editing.recvSerial} />}
             </div>
           )}
@@ -753,11 +778,12 @@ export function TyreClaimScreen() {
         rows={list ?? []}
         onPick={(r) => void open(r.claimNo)}
         onClose={() => setList(null)}
+        onDeleted={afterDelete}
       />
       <ConfirmDelete
         open={confirm}
         title={['Cancel', 'Claim']}
-        text={`Cancel claim ${f.claimNo}?${saleBillNo ? ` Its Sale bill ${saleBillNo} is cancelled too, and the tyre goes back into stock.` : ''}`}
+        text={`Cancel claim ${f.claimNo}?${saleBillNo ? ` Its Sale bill ${saleBillNo} is cancelled too, and the ${w.thing} goes back into stock.` : ''}`}
         confirmLabel="Cancel claim"
         cancelLabel="Keep it"
         onCancel={() => setConfirm(false)}
@@ -796,6 +822,7 @@ function ReceiveDialog({
   onClose: () => void;
   onDone: () => Promise<void>;
 }) {
+  const w = useClaimWords();
   const [date, setDate] = useState('');
   const [item, setItem] = useState<Item | null>(null);
   const [serial, setSerial] = useState('');
@@ -809,7 +836,7 @@ function ReceiveDialog({
     setLocation('');
   }, [open]);
   const go = async () => {
-    if (!item) return toast('Choose the tyre received.', 'error');
+    if (!item) return toast(`Choose the ${w.thing} received.`, 'error');
     setBusy(true);
     try {
       await unwrap(
@@ -834,8 +861,8 @@ function ReceiveDialog({
     <Dialog open={open} onClose={onClose} title={['Receive', 'Claim']} className="w-[560px]">
       <div className="flex flex-col gap-3 px-[26px] pb-[22px] pt-3">
         <p className="m-0 text-sm text-muted-foreground">
-          The tyre the company sent comes into stock (at its purchase rate) and the claim is marked
-          Received.
+          The {w.thing} the company sent comes into stock (at its purchase rate) and the claim is
+          marked Received.
         </p>
         <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
           <Cell id="rc-date" label="Received Date" required>
@@ -870,7 +897,7 @@ function ReceiveDialog({
           </Cell>
           <Cell
             id="rc-item"
-            label="Tyre Received"
+            label={`${w.Thing} Received`}
             required
             className="col-span-2 max-sm:col-span-1"
           >
@@ -878,7 +905,7 @@ function ReceiveDialog({
               id="rc-item"
               value={item}
               items={items}
-              hint="Type to search the tyre"
+              hint={`Type to search the ${w.thing}`}
               onChange={setItem}
             />
           </Cell>
@@ -921,17 +948,29 @@ function ReceiveDialog({
   );
 }
 
+const docOf = (r: ClaimRow): Doc => ({
+  key: r.claimNo,
+  no: r.claimNo,
+  who: r.custName,
+  amount: r.total,
+  cancelled: r.status === 'Cancelled',
+});
+
 function ClaimList({
   open,
   rows,
   onPick,
   onClose,
+  onDeleted,
 }: {
   open: boolean;
   rows: ClaimRow[];
   onPick: (r: ClaimRow) => void;
   onClose: () => void;
+  /** Some were deleted from the list (Food & Dairy, the Admin). */
+  onDeleted: (keys: string[]) => Promise<void>;
 }) {
+  const w = useClaimWords();
   const [find, setFind] = useState('');
   const q = find.trim().toLowerCase();
   const shown = rows.filter(
@@ -943,8 +982,16 @@ function ClaimList({
   );
   const cols =
     'grid grid-cols-[70px_92px_minmax(0,1fr)_110px_96px_84px] gap-3 max-sm:grid-cols-[60px_minmax(0,1fr)_84px] max-sm:gap-2';
+  const del = useListDelete({
+    kind: 'claim',
+    noun: 'claim',
+    open,
+    rows: shown,
+    doc: docOf,
+    onDeleted,
+  });
   return (
-    <Dialog open={open} onClose={onClose} title={['Tyre', 'Claims']} className="w-[820px]">
+    <Dialog open={open} onClose={onClose} title={w.list} className="w-[820px]">
       <div className="px-[26px] pt-3 max-sm:px-4">
         <input
           value={find}
@@ -955,51 +1002,46 @@ function ClaimList({
           className={boxClass()}
         />
       </div>
-      <div
-        className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
-      >
-        <span>Claim</span>
-        <span className="max-sm:hidden">Date</span>
-        <span>Name</span>
-        <span className="max-sm:hidden">Vehicle</span>
-        <span className="max-sm:hidden text-right">Total</span>
-        <span>Status</span>
-      </div>
+      <DeleteHead del={del}>
+        <div
+          className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
+        >
+          <span>Claim</span>
+          <span className="max-sm:hidden">Date</span>
+          <span>Name</span>
+          <span className="max-sm:hidden">Vehicle</span>
+          <span className="max-sm:hidden text-right">Total</span>
+          <span>Status</span>
+        </div>
+      </DeleteHead>
       <div className="h-[46vh] overflow-y-auto max-sm:h-auto max-sm:max-h-[50vh]">
         {shown.length === 0 && (
           <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">No claims.</p>
         )}
         {shown.map((r) => (
-          <button
-            key={r.claimNo}
-            type="button"
-            onClick={() => onPick(r)}
-            className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4 ${r.status === 'Cancelled' ? 'text-muted-foreground line-through' : ''}`}
-          >
-            <span className="font-mono text-xs font-semibold">{r.claimNo}</span>
-            <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
-              {dmy(r.claimDate)}
-            </span>
-            <span className="truncate">{r.custName}</span>
-            <span className="truncate font-mono text-xs max-sm:hidden">{r.vehicleNo}</span>
-            <span className="text-right font-mono max-sm:hidden">{fa(r.total)}</span>
-            <span
-              className={`text-xs font-semibold ${r.status === 'Pending' ? 'text-amber-700 dark:text-amber-400' : ''}`}
+          <DeleteRow key={r.claimNo} del={del} doc={docOf(r)}>
+            <button
+              type="button"
+              onClick={() => onPick(r)}
+              className={`${cols} min-h-11 w-full cursor-pointer items-center border-b border-border px-[26px] text-left text-sm hover:bg-accent max-sm:px-4 ${r.status === 'Cancelled' ? 'text-muted-foreground line-through' : ''}`}
             >
-              {r.status}
-            </span>
-          </button>
+              <span className="font-mono text-xs font-semibold">{r.claimNo}</span>
+              <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
+                {dmy(r.claimDate)}
+              </span>
+              <span className="truncate">{r.custName}</span>
+              <span className="truncate font-mono text-xs max-sm:hidden">{r.vehicleNo}</span>
+              <span className="text-right font-mono max-sm:hidden">{fa(r.total)}</span>
+              <span
+                className={`text-xs font-semibold ${r.status === 'Pending' ? 'text-amber-700 dark:text-amber-400' : ''}`}
+              >
+                {r.status}
+              </span>
+            </button>
+          </DeleteRow>
         ))}
       </div>
-      <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-11 cursor-pointer items-center border-[1.5px] border-foreground px-[18px] text-sm font-semibold"
-        >
-          Close
-        </button>
-      </div>
+      <ListFooter del={del} onClose={onClose} />
     </Dialog>
   );
 }

@@ -97,6 +97,28 @@ export async function ownerSteps({ p, check, go, shot, EMAIL, PASS }) {
     await p.getByText('LATEST PAYMENTS').waitFor({ timeout: 10_000 });
   });
 
+  // Owner, 2026-12-25: "the super admin should have the power to delete accounts also".
+  await check('a customer deleted for good: the name is typed, the payment stays', async () => {
+    await p.getByRole('tab', { name: 'Customers' }).click();
+    const row = p.getByRole('listitem').filter({ hasText: 'Gupta Tyres' });
+    await row.getByRole('button').click();
+    await dialog().getByRole('tab', { name: 'Account' }).click();
+    await dialog().getByRole('button', { name: 'Delete Account', exact: true }).click();
+    const sure = dialog().getByRole('button', { name: 'Delete for Good', exact: true });
+    await dialog().locator('#own-delete-name').fill('Gupta');
+    if (!(await sure.isDisabled())) throw new Error('half the name was enough');
+    await dialog().locator('#own-delete-name').fill('Gupta Tyres');
+    await shot('37-owner-delete');
+    await sure.click();
+    await row.waitFor({ state: 'detached', timeout: 15_000 });
+    await p.getByRole('tab', { name: 'Payments' }).click();
+    await p
+      .getByRole('listitem')
+      .filter({ hasText: 'Gupta Tyres · deleted' })
+      .waitFor({ timeout: 10_000 });
+    await p.getByRole('tab', { name: 'Dashboard' }).click();
+  });
+
   await check('two-step login turns on with the password and a first code', async () => {
     await p.getByRole('button', { name: /Two-Step Login: Off/ }).click();
     await dialog().locator('#tf-pass').fill(PASS);
