@@ -249,6 +249,7 @@ export function DayBookScreen() {
       head: 'Debit',
       w: '110px',
       num: true,
+      main: true,
       cell: (r) => amt(r.debit),
       total: amt(sum(active, (r) => r.debit)),
     },

@@ -31,6 +31,7 @@ export function LabeledField({
   id,
   label,
   error,
+  leading,
   trailing,
   inputRef,
   ...input
@@ -38,6 +39,8 @@ export function LabeledField({
   id: string;
   label: string;
   error?: string;
+  /** A small picture before the text. */
+  leading?: ReactNode;
   trailing?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
 }) {
@@ -46,9 +49,8 @@ export function LabeledField({
       <label htmlFor={id} className="ledger-label">
         {label}
       </label>
-      <div
-        className={cn('flex items-center field-box pr-1.5', error && 'field-error')}
-      >
+      <div className={cn('flex items-center field-box pr-1.5', error && 'field-error')}>
+        {leading}
         <input
           id={id}
           ref={inputRef}

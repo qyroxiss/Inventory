@@ -418,7 +418,7 @@ export function RolePermissionsScreen() {
                   ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-3 max-lg:sticky max-lg:bottom-[-16px] max-lg:z-[2] max-sm:bottom-[-8px]">
+              <div className="role-acts flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-3 max-lg:sticky max-lg:bottom-[-16px] max-lg:z-[2] max-sm:bottom-[-8px]">
                 <button
                   type="button"
                   disabled={!dirty || busy}

@@ -41,6 +41,35 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot,
     if (!years.some((y) => /\d{4}-\d{4}/.test(y))) throw new Error(`no year: ${years}`);
   });
 
+  // Owner, 2026-12-25: "the second login page still needs improvement."
+  if (FOOD)
+    await check('the second sign-in page is the company’s own shop, at every size', async () => {
+      const size = p.viewportSize();
+      const button = p.getByRole('button', { name: 'Sign In', exact: true });
+      const change = p.getByRole('button', { name: 'Choose another company or year' });
+      for (const [w, h] of [
+        [1536, 730],
+        [1366, 625],
+        [820, 1180],
+        [390, 844],
+        [320, 640],
+      ]) {
+        await p.setViewportSize({ width: w, height: h });
+        await p.locator('.fd-sign', { hasText: 'E2E Traders' }).waitFor({ timeout: 5000 });
+        await button.scrollIntoViewIfNeeded();
+        await shot(`02-food-shop-${w}`);
+        const wide = await p.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        if (wide > 0) throw new Error(`${wide}px too wide at ${w}`);
+        const box = await button.boundingBox();
+        if (!box || box.y < 0 || box.y + box.height > h)
+          throw new Error(`Sign In is at ${JSON.stringify(box)} at ${w} x ${h}`);
+        if ((await change.isVisible()) !== w < 1024) throw new Error(`Change at ${w}`);
+      }
+      await p.setViewportSize(size);
+    });
+
   await check('book login: admin/admin, then the forced password change', async () => {
     await p
       .locator('[aria-label="Financial year"] button', { hasText: /\d{4}-\d{4}/ })

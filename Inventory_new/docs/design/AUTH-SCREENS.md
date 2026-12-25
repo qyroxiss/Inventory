@@ -26,6 +26,7 @@ The other directions on the canvas (A–A5, B, C) are kept for reference only.
 
 | Part | File |
 |---|---|
+| The same screen in a Food & Dairy account: the sign-in as a shop (2026-12-25) | `apps/web/src/food/ShopFront.tsx`, `apps/web/src/food/books.css`; see [../../design/food-dairy/README.md](../../design/food-dairy/README.md) |
 | Whole screen (joins the two halves, loads the data, follows MDA's selection rules) | `apps/web/src/screens/books/BooksScreen.tsx` |
 | Left half: index of books, search, A–Z, keyboard | `apps/web/src/screens/books/BookIndex.tsx` |
 | Right half: sign in, forced password change | `apps/web/src/screens/books/SignInPanel.tsx` |

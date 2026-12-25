@@ -1,12 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 842 842">
-  <style>
-    .q { fill: #1c1b18 }
-    .d { fill: #004aad }
-    @media (prefers-color-scheme: dark) {
-      .q { fill: #ece8de }
-      .d { fill: #2f74e6 }
-    }
-  </style>
-  <path class="q" fill-rule="evenodd" d="M842 842H421A421 421 0 1 1 718 719ZM424 75A347 347 0 1 0 424 769A347 347 0 1 0 424 75Z"/>
-  <circle class="d" cx="421" cy="421" r="248"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" fill="oklch(0.42 0.09 160)" />
+  <polygon points="22,8 16,8 10,24 16,24" fill="#fbf9f3" />
+  <rect x="17.3" y="2" width="5" height="5" fill="rgb(196 80 60)" />
 </svg>

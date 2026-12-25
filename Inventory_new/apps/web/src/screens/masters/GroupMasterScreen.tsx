@@ -15,6 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../../api.ts';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { BackButton } from '../../components/BackButton.tsx';
 import { ConfirmDelete, ConfirmUpdate, Dialog, MessageDialog } from '../../components/Dialog.tsx';
 import { Heading } from '../../components/ledger.tsx';
@@ -282,16 +283,19 @@ export function GroupMasterScreen() {
             </Row>
           </div>
 
-          <div className="flex max-w-[640px] flex-none items-center gap-2.5 border-t-[3px] max-sm:flex-wrap border-double border-foreground bg-background py-3.5">
+          <div className="page-acts flex max-w-[640px] flex-none items-center gap-2.5 border-t-[3px] max-sm:flex-wrap border-double border-foreground bg-background py-3.5">
             {editing && (
               <button type="button" onClick={clearForm} className={BAR_BTN}>
+                <BarIcon of="Cancel" />
                 Cancel
               </button>
             )}
             <button type="button" onClick={view} className={BAR_BTN}>
+              <BarIcon of="View" />
               View
             </button>
             <button type="button" onClick={() => window.print()} className={BAR_BTN}>
+              <BarIcon of="Print" />
               Print
             </button>
             <span className="flex-1" />
@@ -303,6 +307,7 @@ export function GroupMasterScreen() {
                 onClick={() => setDeleteConfirm(true)}
                 className={`${BAR_BTN} border-destructive text-destructive`}
               >
+                <BarIcon of="Remove" />
                 Remove
               </button>
             )}

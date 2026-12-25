@@ -8,6 +8,7 @@ import { useCanEdit } from '../access.tsx';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode, type Ref } from 'react';
 import { BackButton } from './BackButton.tsx';
+import { BarIcon } from './BarIcon.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Heading } from './ledger.tsx';
 
@@ -167,18 +168,21 @@ export function ActionBar({
   );
   return (
     <div
-      className={`flex flex-none items-center gap-2.5 border-t-[3px] border-double border-foreground bg-background py-3.5 max-sm:flex-wrap ${wide ? 'max-w-[940px]' : 'max-w-[640px]'}`}
+      className={`page-acts flex flex-none items-center gap-2.5 border-t-[3px] border-double border-foreground bg-background py-3.5 max-sm:flex-wrap ${wide ? 'max-w-[940px]' : 'max-w-[640px]'}`}
     >
       <button type="button" onClick={() => window.print()} className={BAR_BTN}>
+        <BarIcon of="Print" />
         Print
       </button>
       <button type="button" onClick={onView} className={BAR_BTN}>
+        <BarIcon of="View" />
         View
       </button>
       <span className="flex-1 max-sm:hidden" />
       {editing ? (
         <>
           <button type="button" onClick={onCancel} className={BAR_BTN}>
+            <BarIcon of="Cancel" />
             Cancel
           </button>
           <button
@@ -197,6 +201,7 @@ export function ActionBar({
             disabled={!canEdit}
             className={`${BAR_BTN} border-destructive text-destructive`}
           >
+            <BarIcon of="Remove" />
             Remove
           </button>
         </>

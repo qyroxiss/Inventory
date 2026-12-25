@@ -1,7 +1,7 @@
 // The Food & Dairy frame around every page (approved design, 2026-12-24: design/food-dairy): the
 // menu with a plain-word line under each name, its sections opening beside it as cards, and the
-// top bar. MainShell.tsx holds what they do (Quick find, years, logout, permissions); on a phone
-// or tablet the menu is a drawer and the top bar's buttons move into it. On a computer the
+// top bar. MainShell.tsx holds what they do (Quick find, years, logout, permissions). On a phone or
+// tablet the menu is a page of tiles, opened from the bar at the foot (phone.tsx). On a computer the
 // top bar's Hide slides the menu away, so the page gets its room, and Menu slides it back (owner,
 // 2026-12-24).
 
@@ -15,10 +15,17 @@ import { setTheme, useTheme } from '../lib/theme.ts';
 import { useHere } from '../screens/main/here.ts';
 import { NAV, SECTION_ICONS, findItem, slug, type NavGroup } from '../screens/main/nav.ts';
 import './food.css';
+import { ITEM_ICONS } from './icons.ts';
+import { MENU_BUTTON } from './phone.tsx';
 import { HELP } from './words.ts';
 
 const CLOSE = 'M6 6l12 12M18 6 6 18';
-const MENU = 'M4 7h16M4 12h16M4 17h16';
+const BACK = 'M19 12H5M11 18l-6-6 6-6';
+const YEAR = 'M4 5h16v15H4zM4 9.5h16M8 3v4M16 3v4M9 14.7l2 2 4-4';
+const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
+const SUN =
+  'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
+const OUT = 'M14 4H5v16h9M10 12h11M17.5 8.5 21 12l-3.5 3.5';
 /** How long a section takes to roll back (.fd-panel.out in food.css). */
 const ROLL_UP_MS = 200;
 /** A row's place in line, for food.css to bring the rows in one after another. */
@@ -26,7 +33,6 @@ const nth = (i: number) => ({ '--i': i }) as CSSProperties;
 const SEARCH = 'M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M20 20l-3.9-3.9';
 
 const HIDDEN_KEY = 'qi-menu-hidden';
-const MENU_BUTTON = 'fd-menu-button';
 const focusMenuButton = () =>
   requestAnimationFrame(() => document.getElementById(MENU_BUTTON)?.focus());
 
@@ -100,7 +106,7 @@ export function SectionCards({
               style={nth(i)}
             >
               <span className="bx">
-                <Icon d={icon} size={19} />
+                <Icon d={ITEM_ICONS[name] ?? icon} size={21} />
               </span>
               <span className="min-w-0">
                 <b>{name}</b>
@@ -129,11 +135,17 @@ export function FoodSidebar({
   open,
   onClose,
   hidden,
+  company,
+  user,
+  role,
   fy,
   onFind,
   onYear,
   onLogout,
 }: FrameActions & {
+  company?: string;
+  user: string;
+  role?: string;
   open: boolean;
   onClose: () => void;
   hidden: boolean;
@@ -227,7 +239,7 @@ export function FoodSidebar({
       >
         <span aria-hidden="true" className="fd-margin left-11" />
         <span aria-hidden="true" className="fd-margin left-12" />
-        <div className="relative flex min-h-16 flex-none items-center gap-2.5 border-b border-border pl-16 pr-3.5">
+        <div className="fd-side-head relative flex min-h-16 flex-none items-center gap-2.5 border-b border-border pl-16 pr-3.5">
           <span className="flex-1">
             <Logo industry={industryLabel('food')} className="h-[34px]" />
           </span>
@@ -243,8 +255,24 @@ export function FoodSidebar({
             Close
           </button>
         </div>
-        <span className="ledger-label pb-2 pl-16 pr-5 pt-4">Navigation</span>
-        <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <span className="ledger-label pb-2 pl-16 pr-5 pt-4 max-lg:hidden">Navigation</span>
+        <div className="fd-me lg:hidden">
+          <span aria-hidden="true" className="who">
+            {user.charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0">
+            <b>{company}</b>
+            <small>
+              {user}
+              {role && ` · ${role}`}
+            </small>
+          </span>
+        </div>
+        <button type="button" onClick={from(onFind)} className="fd-search lg:hidden">
+          <Icon d={SEARCH} size={19} width={2} />
+          Quick find...
+        </button>
+        <div className="fd-rows lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {sections.map((s, i) => {
             const isHere = s.label === here.section;
             // One row at a time: the section opened beside the menu, else the page's own.
@@ -301,22 +329,24 @@ export function FoodSidebar({
               </button>
             );
           })}
-          <div className="flex flex-wrap gap-2 py-4 pl-16 pr-3.5 lg:hidden">
-            <button type="button" onClick={from(onFind)} className="fd-btn light">
-              <Icon d={SEARCH} size={17} width={2} />
-              Quick find...
-            </button>
-            <button type="button" onClick={from(onYear)} className="fd-btn light">
-              Change Year{fy && ` (${fy})`}
-            </button>
+          <button type="button" onClick={from(onYear)} className="fd-nav lg:hidden" style={nth(7)}>
+            <Icon d={YEAR} size={19} />
+            <span className="min-w-0">
+              <b>Change Year</b>
+              <small>{fy}</small>
+            </span>
+          </button>
+          <div className="fd-last lg:hidden">
             <button
               type="button"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               className="fd-btn light"
             >
+              <Icon d={theme === 'dark' ? SUN : MOON} size={18} />
               {theme === 'dark' ? 'Light' : 'Dark'}
             </button>
             <button type="button" onClick={from(onLogout)} className="fd-btn">
+              <Icon d={OUT} size={18} />
               Logout
             </button>
           </div>
@@ -330,7 +360,7 @@ export function FoodSidebar({
             aria-label={current.label}
             className={`fd-panel outline-none ${shown ? '' : 'out'}`}
           >
-            <div className="flex items-end justify-between gap-3 border-b-2 border-foreground pb-3.5">
+            <div className="fd-panel-head flex items-end justify-between gap-3 border-b-2 border-foreground pb-3.5">
               <div className="min-w-0">
                 <span className="ledger-label">Navigation › {current.label}</span>
                 <h2 className="m-0 my-1.5 font-serif text-[42px] font-normal leading-none max-sm:text-[34px]">
@@ -340,9 +370,14 @@ export function FoodSidebar({
                   {sectionCount(current.groups)}
                 </span>
               </div>
-              <button type="button" onClick={() => setShown(null)} className="fd-btn">
+              <button type="button" onClick={() => setShown(null)} className="fd-btn max-lg:hidden">
                 <Icon d={CLOSE} size={17} width={2.2} />
                 Close
+              </button>
+              {/* On a phone it's back to the menu's tiles. */}
+              <button type="button" onClick={() => setShown(null)} className="fd-btn lg:hidden">
+                <Icon d={BACK} size={18} width={2.2} />
+                Back
               </button>
             </div>
             {/* A key of its own, so another section's cards come in afresh. */}
@@ -356,14 +391,13 @@ export function FoodSidebar({
   );
 }
 
+/** The computer's top bar; a phone or tablet has PhoneTop and PhoneTabs instead. */
 export function FoodHeader({
   company,
   user,
   role,
   viewOnly,
-  menuOpen,
   menuHidden,
-  onMenu,
   onHide,
   fy,
   onFind,
@@ -374,33 +408,20 @@ export function FoodHeader({
   user: string;
   role?: string;
   viewOnly: boolean;
-  menuOpen: boolean;
   menuHidden: boolean;
-  /** The menu over the page, on a phone or tablet. */
-  onMenu: () => void;
   /** The side menu away or back, on a computer. */
   onHide: () => void;
 }) {
   const theme = useTheme();
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
-    <header className="flex min-h-16 flex-none items-center gap-3.5 border-b border-border px-8 print:hidden max-lg:gap-3 max-lg:px-4 max-lg:py-2.5">
-      <button
-        id={MENU_BUTTON}
-        type="button"
-        onClick={onMenu}
-        aria-expanded={menuOpen}
-        className="fd-btn px-3 lg:hidden"
-      >
-        <Icon d={MENU} size={19} width={2} />
-        Menu
-      </button>
+    <header className="flex min-h-16 flex-none items-center gap-3.5 border-b border-border px-8 max-lg:hidden print:hidden">
       <button
         type="button"
         onClick={onHide}
         aria-expanded={!menuHidden}
         title={menuHidden ? 'Bring the menu back' : 'Hide the menu and give the page more room'}
-        className="fd-btn light h-10 w-[98px] flex-none gap-2.5 px-0 text-sm max-lg:hidden"
+        className="fd-btn light h-10 w-[98px] flex-none gap-2.5 px-0 text-sm"
       >
         <span aria-hidden="true" className="fd-burger">
           <i />
@@ -409,16 +430,14 @@ export function FoodHeader({
         </span>
         {menuHidden ? 'Menu' : 'Hide'}
       </button>
-      <span className="min-w-0 truncate font-serif text-[27px] leading-tight max-lg:text-[23px]">
-        {company}
-      </span>
+      <span className="min-w-0 truncate font-serif text-[27px] leading-tight">{company}</span>
       {fy && (
         <button
           type="button"
           onClick={onYear}
           title="Change Year"
           aria-haspopup="dialog"
-          className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-foreground px-3 py-[5px] font-mono text-[12.5px] hover:bg-accent max-lg:hidden"
+          className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-foreground px-3 py-[5px] font-mono text-[12.5px] hover:bg-accent"
         >
           {fy}
           <span aria-hidden="true" className="text-[9px]">
@@ -439,7 +458,7 @@ export function FoodHeader({
         type="button"
         onClick={onFind}
         aria-label="Quick find"
-        className="fd-btn light h-10 flex-[0_1_230px] pl-3 pr-2 text-sm font-normal text-muted-foreground max-lg:hidden"
+        className="fd-btn light h-10 flex-[0_1_230px] pl-3 pr-2 text-sm font-normal text-muted-foreground"
       >
         <Icon d={SEARCH} size={16} width={2} />
         <span className="flex-1 truncate text-left">Quick find...</span>
@@ -451,12 +470,12 @@ export function FoodHeader({
         type="button"
         onClick={() => setTheme(next)}
         aria-label={`Switch to ${next} theme`}
-        className="fd-btn light h-10 rounded-full bg-transparent text-sm font-normal text-muted-foreground max-lg:hidden"
+        className="fd-btn light h-10 rounded-full bg-transparent text-sm font-normal text-muted-foreground"
       >
         {theme === 'dark' ? 'Light' : 'Dark'}
       </button>
       {user && (
-        <span className="flex items-center gap-2.5 max-lg:hidden">
+        <span className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
             className="grid size-[38px] place-items-center bg-foreground font-serif text-[21px] text-card"
@@ -472,12 +491,7 @@ export function FoodHeader({
       <button type="button" onClick={onYear} className="fd-btn light h-10 text-sm max-xl:hidden">
         Change Year
       </button>
-      <button
-        type="button"
-        onClick={onLogout}
-        title="Sign Out"
-        className="fd-btn h-10 text-sm max-lg:hidden"
-      >
+      <button type="button" onClick={onLogout} title="Sign Out" className="fd-btn h-10 text-sm">
         Logout
       </button>
     </header>

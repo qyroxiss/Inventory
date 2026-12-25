@@ -30,6 +30,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../../api.ts';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { BackButton } from '../../components/BackButton.tsx';
 import { ConfirmDelete, ConfirmUpdate, Dialog, MessageDialog } from '../../components/Dialog.tsx';
 import { Heading } from '../../components/ledger.tsx';
@@ -716,16 +717,19 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
           </div>
         </div>
 
-        <div className="flex flex-none items-center gap-2.5 border-t-[3px] max-sm:flex-wrap border-double border-foreground bg-background py-3.5">
+        <div className="page-acts flex flex-none items-center gap-2.5 border-t-[3px] max-sm:flex-wrap border-double border-foreground bg-background py-3.5">
           <button type="button" onClick={() => window.print()} className={BAR_BTN}>
+            <BarIcon of="Print" />
             Print
           </button>
           <button type="button" onClick={view} className={BAR_BTN}>
+            <BarIcon of="View" />
             View
           </button>
           <span className="flex-1" />
           {/* Cancel always leaves the screen in MDA, and is always shown, unlike Group/Sub Group Master. */}
           <button type="button" onClick={cancel} className={BAR_BTN}>
+            <BarIcon of="Cancel" />
             Cancel
           </button>
           {editing && (
@@ -735,6 +739,7 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
               disabled={!canEdit}
               className={`${BAR_BTN} border-destructive text-destructive`}
             >
+              <BarIcon of="Remove" />
               Remove Ledger
             </button>
           )}

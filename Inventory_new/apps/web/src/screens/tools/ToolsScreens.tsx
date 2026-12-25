@@ -212,7 +212,7 @@ function CompanyDetails() {
           ))}
         </div>
       </div>
-      <div className="flex flex-none justify-end border-t-[3px] border-double border-foreground pt-3">
+      <div className="page-acts flex flex-none justify-end border-t-[3px] border-double border-foreground pt-3">
         <button
           type="button"
           disabled={busy || !canChange}

@@ -1,9 +1,12 @@
 // Left half of the company & year screen (MDA "Company & Year Setup"), on ruled ledger paper.
 // Rebuilds MDA's company and year lists (company_setup_page.dart) in the approved A6 layout.
 // Layout lives here only; colours come from packages/ui/src/styles.css.
+// In a Food & Dairy account each company is a card (food/books.css); the keys and picks are the same.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Icon } from '../../components/Icon.tsx';
 import { InkButton, OutlineButton, Heading } from '../../components/ledger.tsx';
+import { useIndustry } from '../../industry.tsx';
 import { ImportFromMda } from './ImportFromMda.tsx';
 import { BOOK_INDEX_ID, yearRange, type IndexCompany } from './types.ts';
 
@@ -16,6 +19,9 @@ const placeOf = (c: IndexCompany) => {
   const v = (c.city ?? '').trim() || (c.state ?? '').trim();
   return v === 'Not Applicable' ? '' : v;
 };
+
+/** Fewer than this are all in view at once: the Food & Dairy page needs no A–Z to jump by. */
+const MANY = 8;
 
 const later = (fn: () => void) => setTimeout(fn, 0);
 
@@ -40,6 +46,8 @@ export function BookIndex({
   /** The software owner only: opens the Owner Panel (added 2026-11-13). */
   onOwnerPanel?: () => void;
 }) {
+  const food = useIndustry() === 'food';
+  const jumps = !food || companies.length >= MANY;
   const [q, setQ] = useState('');
   const qRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -154,7 +162,7 @@ export function BookIndex({
     <section
       id={BOOK_INDEX_ID}
       aria-label="Company & Year Setup"
-      className="ledger-paper relative flex min-h-0 min-w-0 flex-1 flex-col gap-[22px] border-r border-border pb-6 pl-[120px] pr-12 pt-9 max-lg:flex-none max-lg:border-r-0 max-lg:px-6 max-lg:pt-6 max-sm:px-4"
+      className="bk-index ledger-paper relative flex min-h-0 min-w-0 flex-1 flex-col gap-[22px] border-r border-border pb-6 pl-[120px] pr-12 pt-9 max-lg:flex-none max-lg:border-r-0 max-lg:px-6 max-lg:pt-6 max-sm:px-4"
     >
       {/* Red double margin line, as on ledger paper */}
       <div
@@ -178,7 +186,7 @@ export function BookIndex({
             className="text-[52px] max-md:text-[36px]"
           />
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="bk-tools flex flex-wrap gap-3">
           <InkButton type="button" onClick={onNewCompany}>
             <svg
               width="18"
@@ -292,14 +300,16 @@ export function BookIndex({
 
       <div className="flex min-h-0 flex-1 gap-4 max-lg:flex-none">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div
-            className={`${COLS} border-b-2 border-foreground px-3 pb-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground`}
-          >
-            <span>No.</span>
-            <span>Company Name</span>
-            <span className="max-sm:hidden">State</span>
-            <span className="text-right">Years</span>
-          </div>
+          {!food && (
+            <div
+              className={`${COLS} border-b-2 border-foreground px-3 pb-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground`}
+            >
+              <span>No.</span>
+              <span>Company Name</span>
+              <span className="max-sm:hidden">State</span>
+              <span className="text-right">Years</span>
+            </div>
+          )}
 
           <div
             ref={listRef}
@@ -309,11 +319,28 @@ export function BookIndex({
             {shown.map(({ c, no }, k) => {
               const selected = c.id === companyId;
               const at = needle ? c.compName.toLowerCase().indexOf(needle) : -1;
+              const name =
+                at >= 0 ? (
+                  <>
+                    {c.compName.slice(0, at)}
+                    <mark className="bg-transparent text-inherit underline decoration-2 underline-offset-[3px]">
+                      {c.compName.slice(at, at + needle.length)}
+                    </mark>
+                    {c.compName.slice(at + needle.length)}
+                  </>
+                ) : (
+                  c.compName
+                );
+              const years = `${c.years.length || 'No'} ${c.years.length === 1 ? 'year' : 'years'}`;
               return (
                 <div
                   key={c.id}
                   role="listitem"
-                  className={`flex flex-col border-b border-border ${selected ? 'bg-accent' : ''}`}
+                  className={
+                    food
+                      ? `bk-row ${selected ? 'on' : ''}`
+                      : `flex flex-col border-b border-border ${selected ? 'bg-accent' : ''}`
+                  }
                 >
                   <button
                     type="button"
@@ -323,32 +350,49 @@ export function BookIndex({
                     onClick={() => pick(c.id)}
                     onKeyDown={rowKey(k)}
                     aria-expanded={selected}
-                    className={`${COLS} min-h-[52px] cursor-pointer items-center px-3 text-left text-base`}
+                    className={
+                      food
+                        ? 'bk-co'
+                        : `${COLS} min-h-[52px] cursor-pointer items-center px-3 text-left text-base`
+                    }
                   >
-                    <span
-                      className={`font-mono text-[13px] ${selected ? 'text-primary-text' : 'text-muted-foreground'}`}
-                    >
-                      {no}
-                    </span>
-                    <span className={`truncate ${selected ? 'font-semibold' : ''}`}>
-                      {at >= 0 ? (
-                        <>
-                          {c.compName.slice(0, at)}
-                          <mark className="bg-transparent text-inherit underline decoration-2 underline-offset-[3px]">
-                            {c.compName.slice(at, at + needle.length)}
-                          </mark>
-                          {c.compName.slice(at + needle.length)}
-                        </>
-                      ) : (
-                        c.compName
-                      )}
-                    </span>
-                    <span className="truncate text-sm text-muted-foreground max-sm:hidden">
-                      {placeOf(c)}
-                    </span>
-                    <span className="text-right font-mono text-[13px] text-muted-foreground">
-                      {c.years.length}
-                    </span>
+                    {food ? (
+                      <>
+                        <span className="mono" aria-hidden="true">
+                          {c.compName.charAt(0).toUpperCase()}
+                        </span>
+                        <span className="min-w-0">
+                          <b>{name}</b>
+                          <small>
+                            {[`No. ${no}`, placeOf(c), years].filter(Boolean).join(' · ')}
+                          </small>
+                        </span>
+                        <span className="go">
+                          <Icon
+                            d={selected ? 'M5 12.5l4.500 4.500L19 7.500' : 'M9 6l6 6-6 6'}
+                            size={20}
+                            width={2}
+                          />
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className={`font-mono text-[13px] ${selected ? 'text-primary-text' : 'text-muted-foreground'}`}
+                        >
+                          {no}
+                        </span>
+                        <span className={`truncate ${selected ? 'font-semibold' : ''}`}>
+                          {name}
+                        </span>
+                        <span className="truncate text-sm text-muted-foreground max-sm:hidden">
+                          {placeOf(c)}
+                        </span>
+                        <span className="text-right font-mono text-[13px] text-muted-foreground">
+                          {c.years.length}
+                        </span>
+                      </>
+                    )}
                   </button>
 
                   {selected && (
@@ -434,33 +478,37 @@ export function BookIndex({
           </div>
         </div>
 
-        <nav
-          aria-label="Jump to letter"
-          className="flex min-h-0 w-7 flex-none flex-col justify-between pt-[34px] max-lg:hidden"
-        >
-          {ALPHA.map((ch) => {
-            const on = initials.has(ch);
-            return (
-              <button
-                key={ch}
-                type="button"
-                disabled={!on}
-                onClick={() => jump(ch)}
-                aria-label={`Jump to ${ch}`}
-                className={`grid min-h-0 max-h-[22px] flex-1 place-items-center leading-none font-mono text-[11px] ${on ? 'cursor-pointer text-foreground' : 'text-ledger-faint'}`}
-              >
-                {ch}
-              </button>
-            );
-          })}
-        </nav>
+        {jumps && (
+          <nav
+            aria-label="Jump to letter"
+            className="flex min-h-0 w-7 flex-none flex-col justify-between pt-[34px] max-lg:hidden"
+          >
+            {ALPHA.map((ch) => {
+              const on = initials.has(ch);
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  disabled={!on}
+                  onClick={() => jump(ch)}
+                  aria-label={`Jump to ${ch}`}
+                  className={`grid min-h-0 max-h-[22px] flex-1 place-items-center leading-none font-mono text-[11px] ${on ? 'cursor-pointer text-foreground' : 'text-ledger-faint'}`}
+                >
+                  {ch}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
-      <div className="flex min-h-7 flex-none items-center max-lg:hidden">
-        <span className="ml-auto font-mono text-xs text-muted-foreground">
-          Type a letter to jump · ↑ ↓ move · Enter open
-        </span>
-      </div>
+      {jumps && (
+        <div className="flex min-h-7 flex-none items-center max-lg:hidden">
+          <span className="ml-auto font-mono text-xs text-muted-foreground">
+            Type a letter to jump · ↑ ↓ move · Enter open
+          </span>
+        </div>
+      )}
     </section>
   );
 }

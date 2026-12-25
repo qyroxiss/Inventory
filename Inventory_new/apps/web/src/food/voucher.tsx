@@ -4,8 +4,9 @@
 // does is in screens/vouchers (cashBank.tsx, journal.tsx, note.tsx), the same for every look.
 
 import { Link, useNavigate } from '@tanstack/react-router';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { useAccess, useCanEdit } from '../access.tsx';
+import { BarIcon } from '../components/BarIcon.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { findItem } from '../screens/main/nav.ts';
 import { Chip } from '../screens/transactions/shared.tsx';
@@ -38,6 +39,13 @@ export function FoodVoucherPage({
   const navigate = useNavigate();
   const access = useAccess();
   const [lead, tail] = TITLES[tab];
+  // On a phone the others are a row that slides: the open one is never out of sight.
+  const others = useRef<HTMLElement>(null);
+  useEffect(() => {
+    others.current
+      ?.querySelector('[aria-current]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [tab]);
   return (
     <section className="fd-sheet print:hidden">
       <span aria-hidden="true" className="fd-margin left-[46px]" />
@@ -67,7 +75,7 @@ export function FoodVoucherPage({
       </div>
       <div className="flex flex-1 gap-[26px] max-lg:flex-col max-lg:gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-3">{children}</div>
-        <nav aria-label="Accounting Vouchers" className="fd-others">
+        <nav ref={others} aria-label="Accounting Vouchers" className="fd-others">
           <h2 className="ledger-label m-0 pb-1 font-medium text-primary-text max-lg:hidden">
             Accounting Vouchers
           </h2>
@@ -117,10 +125,11 @@ export function VoucherBar({
 }: ComponentProps<typeof VoucherButtons>) {
   // Role Permissions: on a View only page nothing can be saved, changed or cancelled.
   const canEdit = useCanEdit();
-  const btn = 'fd-btn h-12 px-5 max-sm:flex-[1_1_40%]';
+  const btn = 'fd-btn h-12 px-5';
   return (
-    <div className="flex flex-none flex-wrap items-center gap-2.5 border-t-4 border-double border-foreground pt-3">
+    <div className="page-acts flex flex-none flex-wrap items-center gap-2.5 border-t-4 border-double border-foreground pt-3">
       <button type="button" onClick={onView} className={btn}>
+        <BarIcon of="View" />
         View
       </button>
       <button
@@ -129,20 +138,23 @@ export function VoucherBar({
         disabled={!canRemove || !canEdit}
         className={`${btn} danger`}
       >
+        <BarIcon of="Remove" />
         {removeLabel}
       </button>
       <button type="button" onClick={onPrint} className={btn}>
+        <BarIcon of="Print" />
         Print
       </button>
       <span className="flex-1 max-sm:hidden" />
       <button type="button" onClick={onClear} className={btn}>
+        <BarIcon of="Clear" />
         Clear
       </button>
       <button
         type="button"
         onClick={onSave}
         disabled={busy || !canEdit || !!saveDisabled}
-        className="fd-btn main h-12 min-w-[200px] justify-between px-5 text-[17px] max-sm:w-full"
+        className="fd-btn main h-12 min-w-[200px] justify-between px-5 text-[17px]"
       >
         <span>{saveLabel}</span>
         <span aria-hidden="true" className="text-xl">

@@ -159,6 +159,38 @@ The options are the same. These are layout choices:
   "_Inventory._" in the heading font (../brand/README.md). Never redraw the Q, and never change the website's fonts to suit a logo.
 - Reports has GSTR-9 (docs/design/GST-REPORTS.md).
 
+**Phones and tablets** (owner, 25 Dec 2026: "I don't like the mobile version of this website. No logo or
+any icons visible anywhere?"). Replaces the phone drawings here. Below 1024 px:
+
+- **Top:** the logo, the company with its year (tap to change it) and Quick find. It slips away while the
+  page is read downwards and is back at the first pull up.
+- **At the thumb:** Dashboard, Transactions, a green **+ New** with the six quick actions, Reports, Menu.
+  Every button has its picture **and** its word. The menu is a page of picture tiles, two across.
+- **Every page has its own picture** (`icons.ts`), the same one on its card, in the menu and in Quick find.
+  On a computer it shows on the section's cards only.
+- **The main button is always in view:** a bill has its total beside Save, a voucher or a master has its
+  buttons in one bar, a report has its Total.
+- **A report is cards,** two across on a tablet, so nothing is cut off at the side: the name, the figure
+  that matters, the date and number, then "All details" for every column. On paper it is still the
+  table. A new report marks its main figure with `main: true` on the column.
+- Boxes are 44 px high with 16 px letters (an iPhone zooms in on smaller ones). Popups without boxes to
+  type in come up from the bottom. Checked at 320, 360, 390 and 820 px, light and dark.
+- The first login page shows the big logo first, in **both** looks; it is the one page they share.
+- It is all in `phone.tsx`, `phone.css` and `ReportCards.tsx`. The Tyre look's pages are unchanged.
+
+**The second login page** (owner, 25 Dec 2026: "the second login page still needs improvement"): company,
+year, then User Name and Password. The sign-in form is **the customer's own shop**: the company's name on
+the signboard, the year on a tag hanging from the awning, and milk, ghee and a bill standing on the Sign In
+button like a counter. On a computer a road runs across the foot of the page and a van drives up to the
+shop; with four or more companies the list takes the van's place. On a phone the shop comes first, Change
+on its sign goes to the companies, and New Company, Manage Years and Import from MDA are picture tiles.
+
+- What it does is unchanged: `BooksScreen.tsx`, `BookIndex.tsx` and `SignInPanel.tsx` serve both looks, with
+  one sign-in form. `food/ShopFront.tsx` and `food/books.css` are the shop. The Tyre look keeps A6.
+- Each company is a card with its number, state and years. The A–Z strip shows from eight companies up.
+- The awning unrolls, the tag swings and the van arrives once, as the page or another company opens. A
+  wrong password gives the shop a small shake. Nothing moves when the device asks for less motion.
+
 **Never drawn:** the Other Details, + New, Quick find, Change Year and Logout popups; the Serial No.
 boxes; IGST columns; editing or cancelling a saved bill. The app uses its usual popups for these.
 

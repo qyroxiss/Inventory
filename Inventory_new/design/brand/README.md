@@ -1,9 +1,10 @@
 # Logo
 
 The logo in use is under "With the Qyroxis logo" below. The first part is the older green mark, kept for
-reference: the browser tab had it until 2026-12-25.
+reference. **The browser tab, bookmarks and a phone's home screen still use it**: the owner asked on
+2026-12-25 to "keep the favicon as inventory only", so the Q isn't used there.
 
-## The older mark (not in use)
+## The older mark (now only the browser tab's icon)
 
 **Status:** designed on 2026-10-03, at the owner's request, for later use. The app stays
 **unbranded** until the owner says otherwise — nothing here is wired into the site or build.
@@ -43,7 +44,7 @@ The owner's own logo files are in [qyroxis/](qyroxis/): the Q alone and the whol
 and a dark background. The site draws them in
 [apps/web/src/components/Logo.tsx](../../apps/web/src/components/Logo.tsx), traced from these files.
 
-- **The name is "Q Inventory", everywhere** (owner, 2026-12-25): the logo, the browser tab, the bottom bar,
+- **The name is "Q Inventory", everywhere** (owner, 2026-12-25): the logo, the browser tab's words, the bottom bar,
   "Printed by" lines, two-step login, a phone's home screen and messages. `packages/core/src/brand.ts`
   has it as text.
 - The logo is in **the site's own heading font**, Instrument Serif: the first word upright, the second in
@@ -64,8 +65,8 @@ and a dark background. The site draws them in
 - The blue is Qyroxis's `#004aad`; in dark mode `#2f74e6`, or the small dots would be lost.
 - As files, for use elsewhere: `q-inventory-light.svg`, `q-inventory-dark.svg` (big) and
   `q-inventory-short-light.svg`, `q-inventory-short-dark.svg`.
-- The browser tab, bookmarks and a phone's home screen show the Q (`apps/web/public`). The tab's follows
-  the browser's light or dark; the others stand on the site's cream paper.
+- The icon files (`apps/web/public`: the browser tab, bookmarks and a phone's home screen) are the original
+  Inventory mark, not the Q (owner, 2026-12-25).
 
 Turned down by the owner on 2026-12-25, so don't go back to them: "by Qyroxis™" in words; "Qyroxis
 Inventory" in full, which took too much room in the menu; the bold

@@ -7,10 +7,13 @@ import { useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { api, unwrap } from '../../api.ts';
 import { BackButton } from '../../components/BackButton.tsx';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { faIN, fqIN } from '../../format.ts';
 import { Heading } from '../../components/ledger.tsx';
+import { useFoodPhone } from '../../food/phone.tsx';
 import { DateBox, defaultVoucherDate } from '../vouchers/shared.tsx';
 import { boxClass, dmy } from '../transactions/shared.tsx';
+import { ReportCards } from './ReportCards.tsx';
 
 /** 12,34,567.89 — Indian grouping, the company's decimal places; a negative shows its minus. */
 export const amt = faIN;
@@ -49,6 +52,7 @@ export function ReportPage({
 }) {
   const navigate = useNavigate();
   const book = useBook();
+  const phone = useFoodPhone();
   return (
     <section className="report-page ledger-paper relative flex min-h-full flex-col gap-3 md:h-full md:min-h-[480px] print:h-auto border border-border pb-4 pl-[76px] pr-8 pt-5 max-md:px-4 max-md:pb-6 max-md:pt-4 print:min-h-0 print:border-0 print:bg-white print:p-0 print:text-black">
       <div
@@ -59,7 +63,7 @@ export function ReportPage({
         aria-hidden="true"
         className="absolute inset-y-0 left-[50px] w-px bg-ledger-margin max-md:hidden print:hidden"
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b-2 border-foreground pb-3 max-md:gap-x-3 print:border-black">
+      <div className="report-head flex flex-wrap items-center gap-x-4 gap-y-2 border-b-2 border-foreground pb-3 max-md:gap-x-3 print:border-black">
         <span className="print:hidden">
           <BackButton
             onClick={() => void navigate({ to: '/app/section/$section', params: { section } })}
@@ -75,18 +79,31 @@ export function ReportPage({
           />
         </div>
         <span className="flex-1" />
-        <span className="font-mono text-xs text-muted-foreground print:text-black">{subtitle}</span>
+        <span className="report-sub font-mono text-xs text-muted-foreground print:text-black">
+          {phone
+            ? // A date is never split over two lines.
+              subtitle.split(' · ').map((s, i, all) => (
+                <span key={i} className="inline-block">
+                  {s}
+                  {i < all.length - 1 && <>&nbsp;·&nbsp;</>}
+                </span>
+              ))
+            : subtitle}
+        </span>
         {print && (
           <button
             type="button"
             onClick={() => window.print()}
             className="flex h-11 cursor-pointer items-center border-[1.5px] border-foreground px-4 text-[15px] font-semibold print:hidden"
           >
+            <BarIcon of="Print" />
             Print
           </button>
         )}
       </div>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2 print:hidden">{filters}</div>
+      <div className="report-filters flex flex-wrap items-end gap-x-3 gap-y-2 print:hidden">
+        {filters}
+      </div>
       {children}
     </section>
   );
@@ -155,11 +172,14 @@ export type Col<T> = {
   cell: (row: T) => ReactNode;
   /** The totals row's cell. */
   total?: ReactNode;
+  /** The figure that leads the row's card on a phone; without one, the last figure does. */
+  main?: boolean;
 };
 
 /**
  * A report table: a sticky header, the rows, and a totals row. It fills the space left and
- * scrolls inside itself on screen; printed, it runs to full length.
+ * scrolls inside itself on screen; printed, it runs to full length. A Food & Dairy book on a phone
+ * has cards instead (ReportCards.tsx), and still prints the table.
  */
 export function ReportTable<T>({
   cols,
@@ -191,6 +211,7 @@ export function ReportTable<T>({
   /** Keep every column on phones and scroll sideways inside the table instead. */
   scrollOnPhone?: boolean;
 }) {
+  const cards = useFoodPhone();
   const tracks = cols.map((c) => c.w).join(' ');
   const phone = cols
     .filter((c) => scrollOnPhone || !c.wide)
@@ -201,9 +222,9 @@ export function ReportTable<T>({
   const hasTotals = cols.some((c) => c.total !== undefined);
   const cellClass = (c: Col<T>) =>
     `truncate px-1 ${c.num ? 'text-right font-mono' : ''} ${c.wide && !scrollOnPhone ? 'max-sm:hidden' : ''}`;
-  return (
+  const table = (
     <div
-      className={`flex flex-col overflow-auto border border-border bg-card ${grow ? 'min-h-[120px] flex-1' : 'flex-none'} print:overflow-visible print:border-black print:bg-white`}
+      className={`${cards ? 'hidden print:flex' : 'flex'} flex-col overflow-auto border border-border bg-card ${grow ? 'min-h-[120px] flex-1' : 'flex-none'} print:overflow-visible print:border-black print:bg-white`}
     >
       <div
         style={style}
@@ -258,6 +279,13 @@ export function ReportTable<T>({
         </div>
       )}
     </div>
+  );
+  if (!cards) return table;
+  return (
+    <>
+      <ReportCards {...{ cols, rows, rowKey, empty, muted, onRow, fullRow, rowClass }} />
+      {table}
+    </>
   );
 }
 

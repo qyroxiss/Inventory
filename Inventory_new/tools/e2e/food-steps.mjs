@@ -576,4 +576,50 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
       await p.setViewportSize({ width: 1366, height: 800 });
     },
   );
+
+  // Owner, 2026-12-25: "No logo or any icons visible anywhere?"
+  await check('phone: logo on top, icons at the thumb, and + New opens a bill', async () => {
+    await p.setViewportSize({ width: 390, height: 844 });
+    await go('/app');
+    await p.locator('.fd-top').getByRole('img').first().waitFor({ timeout: 5000 });
+    const tabs = p.getByRole('navigation', { name: 'Main pages' });
+    for (const name of ['Dashboard', 'Transactions', 'Reports'])
+      await tabs.getByRole('link', { name, exact: true }).waitFor({ timeout: 5000 });
+    const bare = await tabs
+      .locator('a, button')
+      .evaluateAll((all) => all.filter((e) => !e.querySelector('svg')).length);
+    if (bare) throw new Error(`${bare} buttons without a picture`);
+    await tabs.getByRole('button', { name: 'New', exact: true }).click();
+    await shot('48-food-phone-new');
+    await p
+      .locator('dialog[open]')
+      .getByRole('link', { name: /^New Sale/ })
+      .click();
+    await p.waitForURL('**/app/sales-invoice', { timeout: 10_000 });
+  });
+
+  await check('phone: a bill shows its total and Save without scrolling', async () => {
+    await line('si', '2', '100');
+    const bar = p.locator('.fd-savebar');
+    const box = await bar.getByRole('button', { name: /^Save/ }).boundingBox();
+    if (!box || box.y + box.height > 844) throw new Error(`Save is at ${JSON.stringify(box)}`);
+    const total = await bar.locator('b').innerText();
+    if (!/[1-9]/.test(total)) throw new Error(`the bar says ${total}`);
+    await shot('49-food-phone-bill');
+  });
+
+  await check('phone: a report is cards on the screen, and still a table on paper', async () => {
+    await go('/app/sales-register');
+    await p.locator('.rp-card').first().waitFor({ timeout: 10_000 });
+    await p.locator('.rp-card').getByRole('button', { name: 'All details' }).first().click();
+    await p.locator('.rp-card').getByRole('button', { name: 'Less' }).waitFor({ timeout: 5000 });
+    await p.getByRole('button', { name: 'All totals' }).click();
+    await shot('50-food-phone-cards');
+    await p.emulateMedia({ media: 'print' });
+    const cards = await p.locator('.rp-cards').isVisible();
+    const table = await p.locator('.rp-cards').locator('xpath=following-sibling::*[1]').isVisible();
+    await p.emulateMedia({ media: 'screen' });
+    await p.setViewportSize({ width: 1366, height: 800 });
+    if (cards || !table) throw new Error(`on paper: cards ${cards}, table ${table}`);
+  });
 }

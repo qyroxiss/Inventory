@@ -460,8 +460,8 @@ export function TrialBalanceScreen() {
     },
     money('Debit', (r) => r.trDebit, true),
     money('Credit', (r) => r.trCredit, true),
-    money('Closing Dr', (r) => r.debit),
-    money('Closing Cr', (r) => r.credit),
+    { ...money('Closing Dr', (r) => r.debit), main: true },
+    { ...money('Closing Cr', (r) => r.credit), main: true },
   ];
   if (!p)
     return (
@@ -661,6 +661,7 @@ export function OutstandingScreen() {
       head: 'Pending',
       w: '104px',
       num: true,
+      main: true,
       cell: (b) => amt(b.pending),
       total: amt(sum(rows, (b) => b.pending)),
     },

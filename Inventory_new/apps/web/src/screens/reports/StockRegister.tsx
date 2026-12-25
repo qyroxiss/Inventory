@@ -133,6 +133,7 @@ export function StockRegisterScreen() {
       head: 'Balance',
       w: '96px',
       num: true,
+      main: true,
       cell: (r) =>
         r.kind === 'open'
           ? qty(r.item.opening)

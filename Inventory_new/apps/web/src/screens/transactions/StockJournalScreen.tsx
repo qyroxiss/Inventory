@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { fa, faIN, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { NewItemButton } from '../../components/NewLedger.tsx';
 import { SerialBoxes, serialNav, type SerialChoice } from '../../components/Serials.tsx';
@@ -590,7 +591,7 @@ export function StockJournalScreen() {
           </div>
         </div>
 
-        <div className="flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
+        <div className="page-acts flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
           <button
             type="button"
             onClick={async () => {
@@ -602,9 +603,11 @@ export function StockJournalScreen() {
             }}
             className={BAR_BTN}
           >
+            <BarIcon of="View" />
             View
           </button>
           <button type="button" onClick={() => void fresh()} className={BAR_BTN}>
+            <BarIcon of="New" />
             New
           </button>
           {/* Only on a saved voucher brought back; there's nothing to cancel on a new one. */}
@@ -615,6 +618,7 @@ export function StockJournalScreen() {
               onClick={() => setConfirm(true)}
               className={`${BAR_BTN} border-destructive text-destructive`}
             >
+              <BarIcon of="Cancel" />
               Cancel Vchr
             </button>
           )}

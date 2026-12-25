@@ -21,6 +21,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { SerialPickDialog } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
@@ -546,14 +547,17 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
         </div>
 
         {/* ── Footer ── */}
-        <div className="flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
+        <div className="page-acts flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
           <button type="button" onClick={() => setPrintOpen(true)} className={BAR_BTN}>
+            <BarIcon of="Print" />
             {rm.noteTitle(kind)} Print
           </button>
           <button type="button" onClick={() => void showAll()} className={BAR_BTN}>
+            <BarIcon of="List" />
             Show All Returns
           </button>
           <button type="button" onClick={() => void fresh()} className={BAR_BTN}>
+            <BarIcon of="New" />
             New Return
           </button>
           {/* Only on a saved return brought back; there's nothing to cancel on a new one. */}
@@ -564,6 +568,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
               onClick={() => setConfirm(true)}
               className={`${BAR_BTN} border-destructive text-destructive`}
             >
+              <BarIcon of="Cancel" />
               Cancel Return
             </button>
           )}

@@ -19,7 +19,7 @@ export function FoodSection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-2 border-b-2 border-foreground pb-4">
+      <div className="fd-section-head flex flex-wrap items-end justify-between gap-x-5 gap-y-2 border-b-2 border-foreground pb-4">
         <div>
           <span className="ledger-label">Navigation&nbsp;&nbsp;›&nbsp;&nbsp;{s.label}</span>
           <h1 className="m-0 my-1.5 font-serif text-[46px] font-normal leading-none max-md:text-[34px]">

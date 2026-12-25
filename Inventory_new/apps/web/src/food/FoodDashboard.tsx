@@ -1,56 +1,25 @@
 // The Food & Dairy dashboard (approved design, 2026-12-24: design/food-dairy): the same greeting,
 // figures, quick actions, week and latest transactions as the usual one, with a picture tile for
 // each quick action and a plain-word line under every name. One screen on a laptop, no scrolling;
-// a phone gets one column.
+// on a phone the figures and all six actions fill the first screen, the week and the list follow.
 
 import { compact, inr } from '@qi/core';
 import { Link } from '@tanstack/react-router';
-import type { ComponentType } from 'react';
 import { useAccess } from '../access.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { ICONS, QUICK_ACTIONS, slug } from '../screens/main/nav.ts';
+import { ICONS, slug } from '../screens/main/nav.ts';
 import { useDashboard } from '../screens/main/useDashboard.ts';
-import { JournalArt, PartyArt, PaymentArt, PurchaseArt, ReceiptArt, SaleArt } from './art.tsx';
+import { FIGURE_ICONS } from './icons.ts';
+import { QUICK_TILES, TileName } from './tiles.tsx';
 import { FIGURE_HELP, TILE_HELP } from './words.ts';
-
-type Action = (typeof QUICK_ACTIONS)[number]['label'];
-const ART: Record<Action, ComponentType> = {
-  'New Sale': SaleArt,
-  'New Purchase': PurchaseArt,
-  Receipt: ReceiptArt,
-  Payment: PaymentArt,
-  'Journal Entry': JournalArt,
-  'New Party': PartyArt,
-};
-/** New Sale leads, then the app's own order. */
-const TILES = [...QUICK_ACTIONS].sort(
-  (a, b) => Number(b.label === 'New Sale') - Number(a.label === 'New Sale'),
-);
-
-/** A name with its last word in italics, as the site's headings have. */
-const Name = ({ text }: { text: string }) => {
-  const words = text.split(' ');
-  const last = words.pop();
-  return (
-    <b>
-      {words.length ? (
-        <>
-          {words.join(' ')} <i>{last}</i>
-        </>
-      ) : (
-        last
-      )}
-    </b>
-  );
-};
 
 export function FoodDashboard() {
   const access = useAccess();
   const { me, d, figures, greeting, today, isError, refetch } = useDashboard();
-  const tiles = TILES.filter((a) => access.view(a.screen));
+  const tiles = QUICK_TILES.filter((a) => access.view(a.screen));
 
   return (
-    <div className="flex h-full min-h-[560px] flex-col gap-5 max-lg:h-auto max-lg:min-h-0 max-lg:gap-4">
+    <div className="fd-home flex h-full min-h-[560px] flex-col gap-5 max-lg:h-auto max-lg:min-h-0 max-lg:gap-4">
       <div className="flex flex-none flex-wrap items-end justify-between gap-x-5 gap-y-1.5">
         <div>
           <h1 className="m-0 mb-1.5 font-serif text-[40px] font-normal leading-none max-md:text-[34px]">
@@ -67,6 +36,7 @@ export function FoodDashboard() {
         {figures.map(([title, value, t], i) => (
           <div key={title} className="min-w-0">
             <dt>
+              <Icon d={FIGURE_ICONS[i]!} size={20} />
               <span className="ledger-label block truncate">{title}</span>
               <span className="block text-sm leading-tight text-muted-foreground">
                 {FIGURE_HELP[i]}
@@ -101,10 +71,10 @@ export function FoodDashboard() {
         {tiles.length > 0 && (
           <section
             aria-label="Quick Actions"
-            className={`fd-tiles min-w-0 flex-[1.62_1_0] ${tiles.length < TILES.length ? 'some' : ''}`}
+            className={`fd-tiles min-w-0 flex-[1.62_1_0] ${tiles.length < QUICK_TILES.length ? 'some' : ''}`}
           >
             {tiles.map((a) => {
-              const Art = ART[a.label];
+              const { Art } = a;
               const size =
                 a.label === 'New Sale' ? 'fd-big' : a.label === 'New Purchase' ? 'fd-second' : '';
               return (
@@ -114,7 +84,7 @@ export function FoodDashboard() {
                   params={{ screen: slug(a.screen) }}
                   className={`fd-tile ${size}`}
                 >
-                  <Name text={a.label} />
+                  <TileName text={a.label} />
                   <span className="hp">{TILE_HELP[a.label]}</span>
                   {a.label === 'New Sale' && (
                     <span aria-hidden="true" className="ar">

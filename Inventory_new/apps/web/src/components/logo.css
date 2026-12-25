@@ -242,3 +242,10 @@
     clip-path: inset(-20% 0 -20% 0);
   }
 }
+
+/* Too small to read on a phone or tablet, where the login page has the line under the logo. */
+@media (max-width: 1023px) {
+  .logo-hero .logo-what {
+    display: none;
+  }
+}

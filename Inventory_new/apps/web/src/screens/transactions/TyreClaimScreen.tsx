@@ -14,6 +14,7 @@ import { cleanSerial, round2 } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
 import { SerialPickBox, type SerialChoice } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
@@ -665,7 +666,7 @@ export function TyreClaimScreen() {
           )}
         </div>
 
-        <div className="flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
+        <div className="page-acts flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
           <button
             type="button"
             onClick={async () => {
@@ -677,9 +678,11 @@ export function TyreClaimScreen() {
             }}
             className={BAR_BTN}
           >
+            <BarIcon of="View" />
             View
           </button>
           <button type="button" onClick={() => void fresh()} className={BAR_BTN}>
+            <BarIcon of="New" />
             New
           </button>
           {editing?.status === 'Pending' && (
@@ -689,6 +692,7 @@ export function TyreClaimScreen() {
               onClick={() => setReceiving(true)}
               className={BAR_BTN}
             >
+              <BarIcon of="Receive" />
               Receive
             </button>
           )}
@@ -699,6 +703,7 @@ export function TyreClaimScreen() {
               onClick={() => void undoReceive()}
               className={BAR_BTN}
             >
+              <BarIcon of="Clear" />
               Undo Receive
             </button>
           )}
@@ -710,6 +715,7 @@ export function TyreClaimScreen() {
               onClick={() => setConfirm(true)}
               className={`${BAR_BTN} border-destructive text-destructive`}
             >
+              <BarIcon of="Cancel" />
               Cancel Claim
             </button>
           )}

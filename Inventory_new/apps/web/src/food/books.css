@@ -1,0 +1,585 @@
+/* The company, year and sign-in page of a Food & Dairy account: ShopFront.tsx draws the shop,
+   BookIndex.tsx the companies. Not in a layer, so it wins over the utilities the usual look has. */
+
+.fd-books {
+  --art-ink: #1c1b18;
+  --art-paper: #fbf9f3;
+  --art-green: oklch(0.42 0.09 160);
+  --art-red: rgb(196 80 60);
+  --art-tan: #ded8c9;
+  --art-line: #fbf9f3;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* What the shop is drawn with; lighter than the paper's ink in the dark. */
+  --wall: var(--foreground);
+  --road: 46px;
+  position: relative;
+}
+.dark .fd-books {
+  --art-ink: #0f1012;
+  --art-paper: #ece8de;
+  --art-green: oklch(0.55 0.1 160);
+  --art-tan: #a6a194;
+  --art-line: #ece8de;
+  --wall: #8b877c;
+}
+
+/* ── The shop ── */
+.fd-shop-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 0 0 620px;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 20px 48px var(--road);
+  overflow: hidden auto;
+}
+/* It stands on the road; the space is above it, and if there is none the panel scrolls. */
+.fd-shop {
+  display: flex;
+  flex: none;
+  margin-top: auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 500px;
+}
+.fd-sign {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 74px;
+  margin: 0 14px;
+  padding: 10px 20px;
+  border: 2px solid var(--wall);
+  border-bottom: 0;
+  /* A painted board with a line inside its edge. */
+  outline: 1px solid rgb(251 249 243 / 0.55);
+  outline-offset: -8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  animation: fd-board 0.5s var(--ease) backwards;
+}
+.dark .fd-sign {
+  background: oklch(0.36 0.075 160);
+  color: #fbf9f3;
+}
+.fd-sign .name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--font-serif);
+  font-size: 34px;
+  line-height: 1.02;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.fd-sign .name.long {
+  -webkit-line-clamp: 3;
+  font-size: 27px;
+}
+.fd-sign button {
+  display: none;
+}
+
+.fd-awning {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 46px;
+  border-top: 9px solid var(--wall);
+}
+.fd-awning i {
+  flex: 1;
+  border: 2px solid var(--wall);
+  border-top: 0;
+  border-left-width: 0;
+  border-radius: 0 0 50% 50% / 0 0 15px 15px;
+  background: var(--art-paper);
+  transform-origin: top;
+  /* It unrolls from the middle of the shop outwards. */
+  animation: fd-unfurl 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  animation-delay: calc(0.18s + max(var(--i) - 5, 5 - var(--i)) * 38ms);
+}
+.fd-awning i:first-child {
+  border-left-width: 2px;
+}
+.fd-awning i:nth-child(odd) {
+  background: var(--art-green);
+}
+
+.fd-front {
+  position: relative;
+  margin: -14px 14px 0;
+  padding: 40px 30px 26px;
+  border: 2px solid var(--wall);
+  border-block: 0;
+  background: var(--card);
+}
+.fd-front:has([role='alert'], .field-error) {
+  animation: fd-no 0.4s;
+}
+.fd-front form {
+  gap: 17px;
+}
+.fd-front h2 {
+  font-size: 38px;
+}
+/* The tag hangs from the awning on two strings. */
+.fd-tag {
+  position: absolute;
+  top: 38px;
+  right: 28px;
+  padding: 7px 12px 6px;
+  border: 1.5px solid var(--wall);
+  background: var(--art-tan);
+  color: #1c1b18;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  transform-origin: 50% -26px;
+  animation: fd-swing 1.7s 0.55s ease-out backwards;
+}
+.fd-tag small {
+  font-size: 12px;
+  font-weight: 500;
+}
+.fd-tag::before,
+.fd-tag::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 1.5px;
+  height: 26px;
+  background: var(--wall);
+}
+.fd-tag::before {
+  left: 13px;
+}
+.fd-tag::after {
+  right: 13px;
+}
+/* Clear of the tag. */
+.fd-tag ~ * h2,
+.fd-tag ~ form h2 {
+  padding-right: 150px;
+}
+.fd-front .lead {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 46px;
+  color: var(--muted-foreground);
+}
+.fd-front .lead + input {
+  padding-left: 2px;
+}
+.fd-front .field-box:focus-within .lead {
+  color: var(--primary-text);
+}
+
+/* Milk, ghee and a bill on the counter, which is the green button. */
+.fd-counter {
+  display: flex;
+  order: 1;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: -17px;
+}
+.fd-counter ~ button {
+  order: 2;
+}
+.fd-counter > label {
+  align-self: center;
+}
+.fd-counter .goods {
+  width: 104px;
+  margin-right: 16px;
+  transform-origin: bottom;
+  animation: fd-set-down 0.55s 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+.fd-shop [type='submit'] > :last-child {
+  transition: transform 0.25s var(--ease);
+}
+.fd-shop [type='submit']:hover > :last-child {
+  transform: translateX(6px);
+}
+
+/* ── The road ── */
+.fd-road {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  height: var(--road);
+  border-top: 3px solid var(--wall);
+  background: var(--muted);
+}
+.fd-road::after {
+  content: '';
+  position: absolute;
+  inset: 20px 0 auto;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--field-border) 0 34px, transparent 34px 62px);
+}
+.fd-road .van {
+  position: absolute;
+  bottom: 100%;
+  left: calc(100% - 620px - 300px);
+  z-index: 1;
+  width: 236px;
+  margin-bottom: -7px;
+  animation: fd-arrive 1.9s 0.3s cubic-bezier(0.16, 0.8, 0.3, 1) backwards;
+}
+
+/* ── The companies ── */
+.fd-books .bk-co {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 74px;
+  padding: 10px 16px 10px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.fd-books .bk-co .mono {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  background: var(--accent);
+  font-family: var(--font-serif);
+  font-size: 27px;
+  line-height: 1;
+  color: var(--primary-text);
+  transition: background-color 0.2s;
+}
+.fd-books .bk-co b {
+  display: block;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-books .bk-co small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.fd-books .bk-co .go {
+  color: var(--muted-foreground);
+  transition: transform 0.25s var(--ease);
+}
+.fd-books .bk-co:hover .go {
+  transform: translateX(4px);
+}
+.fd-books .bk-row {
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+/* The keyboard's outline goes round the card, not through it. */
+.fd-books .bk-co:focus-visible {
+  outline: none;
+}
+.fd-books .bk-row:has(.bk-co:focus-visible) {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
+.fd-books .bk-row.on {
+  border: 1.5px solid var(--primary-text);
+  background: var(--accent);
+}
+.fd-books .bk-row.on .mono {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.fd-books .bk-row.on .go {
+  color: var(--primary-text);
+}
+.fd-books .bk-row [role='group'] {
+  padding: 0 16px 14px 76px;
+}
+
+@media (min-width: 1024px) {
+  .fd-books .bk-index {
+    gap: 18px;
+    padding: 30px 40px calc(var(--road) + 14px) 120px;
+    border-right: 0;
+  }
+  /* The van stands under a short list; a long one has the room to itself. */
+  .fd-books .bk-index:has(+ * + .fd-road .van) {
+    padding-bottom: calc(var(--road) + 142px);
+  }
+}
+/* A tall one: a bigger board and awning. */
+@media (min-width: 1024px) and (min-height: 700px) {
+  .fd-sign {
+    min-height: 98px;
+  }
+  .fd-sign .name:not(.long) {
+    font-size: 42px;
+  }
+  .fd-awning {
+    height: 56px;
+  }
+  .fd-front {
+    padding: 46px 32px 30px;
+  }
+  .fd-tag {
+    top: 44px;
+  }
+  .fd-front form {
+    gap: 20px;
+  }
+  .fd-counter {
+    margin-bottom: -20px;
+  }
+}
+/* A low window: the shop closes up a little, so the page doesn't scroll. */
+@media (min-width: 1024px) and (max-height: 660px) {
+  .fd-shop-panel {
+    padding-top: 6px;
+  }
+  .fd-road .van {
+    width: 184px;
+    margin-bottom: -6px;
+  }
+  .fd-books .bk-index:has(+ * + .fd-road .van) {
+    padding-bottom: calc(var(--road) + 108px);
+  }
+  /* 26 letters would run into each other; typing a letter still jumps. */
+  .fd-books .bk-index nav {
+    display: none;
+  }
+  /* Two companies need the van's place. */
+  .fd-road .more {
+    display: none;
+  }
+  .fd-books .bk-index:has(+ * + .fd-road .more) {
+    padding-bottom: calc(var(--road) + 14px);
+  }
+  .fd-sign {
+    min-height: 56px;
+  }
+  .fd-front {
+    padding: 30px 28px 16px;
+  }
+  .fd-awning {
+    height: 42px;
+  }
+  .fd-front h2 {
+    font-size: 34px;
+  }
+  .fd-tag {
+    top: 32px;
+  }
+  .fd-front form {
+    gap: 12px;
+  }
+  .fd-counter {
+    margin-bottom: -12px;
+  }
+}
+
+/* ── Phones and tablets ── The shop first, then the companies. */
+@media (max-width: 1023px) {
+  .fd-shop-panel {
+    flex: none;
+    order: -1;
+    padding: 16px 16px 0;
+    overflow: visible;
+  }
+  .fd-shop-panel::after {
+    /* Its own piece of road; the page goes on below. */
+    content: '';
+    flex: none;
+    align-self: stretch;
+    height: 30px;
+    margin-inline: -16px;
+    border-block: 3px solid var(--wall);
+    border-bottom-width: 1px;
+    background:
+      repeating-linear-gradient(90deg, var(--field-border) 0 26px, transparent 26px 48px) 0 12px /
+        100% 3px no-repeat,
+      var(--muted);
+  }
+  .fd-road {
+    display: none;
+  }
+  .fd-sign {
+    justify-content: space-between;
+    min-height: 66px;
+    margin: 0 8px;
+    padding: 10px 10px 10px 20px;
+  }
+  .fd-sign .name {
+    font-size: 27px;
+    text-align: left;
+  }
+  .fd-sign .name.long {
+    font-size: 21px;
+  }
+  .fd-sign button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    margin-right: 4px;
+    padding: 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fd-awning {
+    height: 40px;
+  }
+  .fd-front {
+    margin-inline: 8px;
+    padding: 32px 16px 16px;
+  }
+  .fd-front form {
+    gap: 13px;
+  }
+  .fd-front h2 {
+    font-size: 32px;
+  }
+  .fd-tag {
+    top: 32px;
+    right: 14px;
+    font-size: 14px;
+  }
+  .fd-counter {
+    margin-bottom: -13px;
+  }
+  .fd-counter .goods {
+    width: 88px;
+    margin-right: 12px;
+  }
+
+  .fd-books .bk-index {
+    gap: 14px;
+    padding: 18px 16px 24px;
+  }
+  .fd-books .bk-index h1 {
+    font-size: 30px;
+  }
+  /* New Company, Manage Years, Import: tiles with their pictures, as everywhere on a phone. */
+  .fd-books .bk-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 9px;
+    width: 100%;
+  }
+  .fd-books .bk-tools > button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    width: auto;
+    height: auto;
+    min-height: 92px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    font-size: 14.5px;
+    line-height: 1.2;
+    text-align: left;
+    color: var(--foreground);
+  }
+  .fd-books .bk-tools > button svg {
+    width: 38px;
+    height: 38px;
+    padding: 8px;
+    background: var(--accent);
+    color: var(--primary-text);
+  }
+  .fd-books .bk-row [role='group'] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    padding: 0 12px 12px;
+  }
+  .fd-books [data-year] {
+    padding-inline: 10px;
+  }
+  .fd-books [data-year] > :last-child {
+    letter-spacing: -0.05em;
+    white-space: nowrap;
+  }
+  .fd-books .bk-co {
+    padding-inline: 12px;
+  }
+}
+
+/* ── How it moves: once, as the page or another company opens ── */
+@keyframes fd-board {
+  from {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+}
+@keyframes fd-unfurl {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes fd-swing {
+  0% {
+    opacity: 0;
+    transform: rotate(-16deg);
+  }
+  20% {
+    opacity: 1;
+    transform: rotate(11deg);
+  }
+  42% {
+    transform: rotate(-7deg);
+  }
+  62% {
+    transform: rotate(4deg);
+  }
+  80% {
+    transform: rotate(-2deg);
+  }
+}
+@keyframes fd-set-down {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) scaleY(1.05);
+  }
+}
+@keyframes fd-arrive {
+  from {
+    transform: translateX(-100vw);
+  }
+}
+@keyframes fd-no {
+  25% {
+    transform: translateX(-7px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-books * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

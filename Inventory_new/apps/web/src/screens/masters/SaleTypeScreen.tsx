@@ -9,6 +9,7 @@ import { SALE_BY_OPTIONS, cleanSalePrefix, saleTypeMessages as msg } from '@qi/c
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../../api.ts';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { ConfirmDelete, Dialog, MessageDialog } from '../../components/Dialog.tsx';
 import { FieldRow, FormBlock, MasterPage, inputClass } from '../../components/master.tsx';
 import { useCanEdit } from '../../access.tsx';
@@ -200,7 +201,7 @@ export function SaleTypeScreen() {
               </FieldRow>
             </FormBlock>
 
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t-[3px] border-double border-foreground bg-background py-3.5">
+            <div className="page-acts flex flex-wrap items-center justify-end gap-2.5 border-t-[3px] border-double border-foreground bg-background py-3.5">
               {editing && (
                 <>
                   <button
@@ -209,9 +210,11 @@ export function SaleTypeScreen() {
                     disabled={!canEdit}
                     className={`${BTN} border-destructive text-destructive`}
                   >
+                    <BarIcon of="Remove" />
                     Remove
                   </button>
                   <button type="button" onClick={clearForm} className={`${BTN} border-foreground`}>
+                    <BarIcon of="Clear" />
                     Clear
                   </button>
                 </>

@@ -346,6 +346,7 @@ export function Gstr3bScreen() {
       w: '120px',
       num: true,
       wide: true,
+      main: true,
       cell: (x) => (x.taxable === undefined ? '' : amt(x.taxable)),
     },
     { head: 'IGST', w: '110px', num: true, cell: (x) => amt(x.igst) },

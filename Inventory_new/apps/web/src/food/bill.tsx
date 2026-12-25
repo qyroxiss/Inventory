@@ -10,6 +10,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { SaveBar, useSmallScreen } from './phone.tsx';
 import { fa, faIN, fq } from '../format.ts';
 import { preferences } from '../prefs.ts';
 import { Chip, NumBox } from '../screens/transactions/shared.tsx';
@@ -515,48 +516,60 @@ export function TotalPanel({
   /** The other buttons, two to a row where they fit. */
   children: ReactNode;
 }) {
+  // On a phone the total and Save stay at the foot of the page, however long the bill is.
+  const small = useSmallScreen();
+  const save = (
+    <button
+      type="button"
+      data-nav={saveNav}
+      onClick={onSave}
+      disabled={saveOff}
+      className="fd-btn main h-[60px] justify-between px-5 text-[19px]"
+    >
+      <span>{saveLabel}</span>
+      <span aria-hidden="true" className="text-2xl">
+        →
+      </span>
+    </button>
+  );
   return (
-    <aside aria-label="Bill total" className="w-[268px] flex-none max-lg:w-auto">
-      <div className="fd-total">
-        <div className="border-b-4 border-double border-foreground pb-[9px]">
-          <span className={`font-semibold ${alert ? 'text-destructive' : ''}`}>{label}</span>
-          <div
-            // A crore and more still fits the panel.
-            className={`font-mono font-semibold leading-[1.15] tracking-[-0.03em] ${net.length > 14 ? 'text-[24px]' : net.length > 12 ? 'text-[27px]' : net.length > 10 ? 'text-[31px]' : 'text-4xl'}`}
-          >
-            {net}
+    <>
+      <aside aria-label="Bill total" className="w-[268px] flex-none max-lg:w-auto">
+        <div className="fd-total">
+          <div className="border-b-4 border-double border-foreground pb-[9px]">
+            <span className={`font-semibold ${alert ? 'text-destructive' : ''}`}>{label}</span>
+            <div
+              // A crore and more still fits the panel.
+              className={`font-mono font-semibold leading-[1.15] tracking-[-0.03em] ${net.length > 14 ? 'text-[24px]' : net.length > 12 ? 'text-[27px]' : net.length > 10 ? 'text-[31px]' : 'text-4xl'}`}
+            >
+              {net}
+            </div>
           </div>
+          <dl className="m-0">
+            {figures.map(
+              (f) =>
+                f && (
+                  <div
+                    key={f[0]}
+                    className="flex items-baseline justify-between gap-3 border-b border-border py-1.5"
+                  >
+                    <dt className="text-[15px] text-muted-foreground">{f[0]}</dt>
+                    <dd className="m-0 font-mono text-[15.5px] font-medium">{f[1]}</dd>
+                  </div>
+                ),
+            )}
+          </dl>
+          <div className="fd-small flex flex-wrap gap-x-2.5 gap-y-2">{boxes}</div>
+          {!small && save}
+          <div className="flex flex-wrap gap-2 [&>button]:grow [&>button]:px-2">{children}</div>
         </div>
-        <dl className="m-0">
-          {figures.map(
-            (f) =>
-              f && (
-                <div
-                  key={f[0]}
-                  className="flex items-baseline justify-between gap-3 border-b border-border py-1.5"
-                >
-                  <dt className="text-[15px] text-muted-foreground">{f[0]}</dt>
-                  <dd className="m-0 font-mono text-[15.5px] font-medium">{f[1]}</dd>
-                </div>
-              ),
-          )}
-        </dl>
-        <div className="fd-small flex flex-wrap gap-x-2.5 gap-y-2">{boxes}</div>
-        <button
-          type="button"
-          data-nav={saveNav}
-          onClick={onSave}
-          disabled={saveOff}
-          className="fd-btn main h-[60px] justify-between px-5 text-[19px]"
-        >
-          <span>{saveLabel}</span>
-          <span aria-hidden="true" className="text-2xl">
-            →
-          </span>
-        </button>
-        <div className="flex flex-wrap gap-2 [&>button]:grow [&>button]:px-2">{children}</div>
-      </div>
-    </aside>
+      </aside>
+      {small && (
+        <SaveBar label={label} figure={net} alert={alert}>
+          {save}
+        </SaveBar>
+      )}
+    </>
   );
 }
 

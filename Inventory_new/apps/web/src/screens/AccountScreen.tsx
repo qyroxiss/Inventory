@@ -145,11 +145,12 @@ export function AccountScreen() {
 
   return (
     <div className="flex h-app-screen min-h-[600px] flex-col max-sm:min-h-0">
-      <AppHeader />
-      <div className="flex min-h-0 flex-1 max-lg:flex-col-reverse max-lg:justify-end max-lg:overflow-y-auto">
+      <AppHeader hero />
+      {/* On a phone or tablet the logo opens the page and the boxes follow it (owner, 2026-12-25). */}
+      <div className="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
         <section
           aria-label={brand.appName}
-          className="ledger-paper relative flex min-w-0 flex-1 flex-col border-r border-border pb-12 pl-[120px] pr-16 pt-[72px] max-lg:flex-none max-lg:border-r-0 max-lg:border-t max-lg:px-6 max-lg:py-8 max-sm:hidden"
+          className="ledger-paper relative flex min-w-0 flex-1 flex-col border-r border-border pb-12 pl-[120px] pr-16 pt-[72px] max-lg:flex-none max-lg:items-center max-lg:border-b-2 max-lg:border-r-0 max-lg:border-foreground max-lg:px-4 max-lg:pb-4 max-lg:pt-5"
         >
           <div
             aria-hidden="true"
@@ -159,11 +160,18 @@ export function AccountScreen() {
             aria-hidden="true"
             className="absolute inset-y-0 left-[89px] w-px bg-ledger-margin max-lg:hidden"
           />
-          <div className="mt-auto flex flex-col gap-3.5">
-            <span className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
+          <div className="mt-auto flex flex-col gap-3.5 max-lg:mt-0 max-lg:items-center max-lg:gap-0">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground max-lg:hidden">
               {today()}
             </span>
-            <LogoHero className="mt-3 h-[min(540px,calc(62dvh/var(--ui-scale)))] max-w-full self-start max-lg:mt-1 max-lg:h-[270px]" />
+            <LogoHero className="mt-3 h-[min(540px,calc(62dvh/var(--ui-scale)))] max-w-full self-start max-lg:mt-0 max-lg:h-[min(230px,30dvh)] max-lg:self-center" />
+            {/* The logo's own last line is too small to read at this size. */}
+            <span
+              aria-hidden="true"
+              className="-mt-3 whitespace-nowrap font-mono text-[11px] font-medium tracking-[0.02em] text-primary-text lg:hidden"
+            >
+              STOCK · SALES · PURCHASE · ACCOUNTS · GST
+            </span>
           </div>
         </section>
 

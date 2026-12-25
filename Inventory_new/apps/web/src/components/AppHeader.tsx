@@ -59,13 +59,22 @@ function AccountChip() {
   );
 }
 
-export function AppHeader() {
+/** `hero`: the page has the big logo of its own, so on a phone or tablet the date takes its place. */
+export function AppHeader({ hero = false }: { hero?: boolean }) {
   const theme = useTheme();
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
-    <header className="grid h-16 flex-none grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-border px-12 max-lg:px-6 max-md:flex max-md:justify-between max-md:px-4">
-      <Logo className="h-7" />
-      <span className="font-mono text-[13px] text-muted-foreground max-md:hidden">{today()}</span>
+    <header
+      className={`grid h-16 flex-none grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-border px-12 max-lg:px-6 max-md:flex max-md:justify-between max-md:px-4 ${hero ? 'max-lg:flex max-lg:h-14 max-lg:justify-between' : ''}`}
+    >
+      <div className={hero ? 'max-lg:hidden' : 'contents'}>
+        <Logo className="h-7" />
+      </div>
+      <span
+        className={`font-mono text-[13px] text-muted-foreground ${hero ? '' : 'max-md:hidden'}`}
+      >
+        {today()}
+      </span>
       <div className="flex min-w-0 items-center justify-end gap-3">
         <AccountChip />
         <button

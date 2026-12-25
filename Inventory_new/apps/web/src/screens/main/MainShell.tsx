@@ -6,15 +6,18 @@
 import { brand, permissionMessages } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ACCESS_KEY, PageAccessProvider, pageOfPath, useAccess } from '../../access.tsx';
 import { api, unwrap } from '../../api.ts';
 import { ConfirmUpdate, Dialog } from '../../components/Dialog.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import { BrandLine, Logo } from '../../components/Logo.tsx';
 import { setDecimals } from '../../format.ts';
 import { setPreferences } from '../../prefs.ts';
 import { NewLedgerHost } from '../../components/NewLedger.tsx';
 import { FoodHeader, FoodSidebar, useMenuHidden } from '../../food/FoodFrame.tsx';
+import { ITEM_ICONS } from '../../food/icons.ts';
+import { PhoneTabs, PhoneTop } from '../../food/phone.tsx';
 import { HELP } from '../../food/words.ts';
 import { useIndustry } from '../../industry.tsx';
 import { getAccount } from '../../lib/account.ts';
@@ -57,6 +60,7 @@ export function MainShell() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   /** Food & Dairy: the side menu put away on a computer. */
   const [menuHidden, setMenuHidden] = useMenuHidden();
+  const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   useEffect(() => setMenuOpen(false), [pathname]);
   // Nothing typed is kept once a page is left, and opening the page you are already on starts it
@@ -142,11 +146,19 @@ export function MainShell() {
         const newTab = e.ctrlKey || e.metaKey || e.shiftKey || link?.target === '_blank';
         if (link && !newTab && link.origin === location.origin) again(link.pathname);
       }}
-      className="flex h-app-screen min-h-[600px] flex-col print:block print:h-auto"
+      className={`flex h-app-screen flex-col print:block print:h-auto ${food ? 'lg:min-h-[600px]' : 'min-h-[600px]'}`}
     >
       <div className="flex min-h-0 flex-1 print:block">
         {food ? (
-          <FoodSidebar open={menuOpen} onClose={closeMenu} hidden={menuHidden} {...actions} />
+          <FoodSidebar
+            open={menuOpen}
+            onClose={closeMenu}
+            hidden={menuHidden}
+            company={me.data?.companyName}
+            user={name}
+            role={me.data?.role}
+            {...actions}
+          />
         ) : (
           <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
         )}
@@ -158,16 +170,17 @@ export function MainShell() {
           />
         )}
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col print:block">
+          {food && (
+            <PhoneTop company={me.data?.companyName} viewOnly={viewOnly} page={main} {...actions} />
+          )}
           {food ? (
             <FoodHeader
               company={me.data?.companyName}
               user={name}
               role={me.data?.role}
               viewOnly={viewOnly}
-              menuOpen={menuOpen}
               menuHidden={menuHidden}
-              onMenu={() => setMenuOpen(true)}
               onHide={() => setMenuHidden(!menuHidden)}
               {...actions}
             />
@@ -277,7 +290,10 @@ export function MainShell() {
 
           {/* Pages never shrink below their content ([&>*]:shrink-0): a page taller than the
               window (long forms on a phone) scrolls here instead of spilling past its paper. */}
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-5 print:block print:overflow-visible print:p-0 max-lg:px-4 max-lg:py-4 max-sm:px-2 max-sm:py-2 [&>*]:shrink-0">
+          <main
+            ref={main}
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-5 print:block print:overflow-visible print:p-0 max-lg:px-4 max-lg:py-4 max-sm:px-2 max-sm:py-2 [&>*]:shrink-0"
+          >
             {(decimals.data || decimals.isError) && (prefs.data || prefs.isError) && (
               // "+ New" beside a ledger box opens Ledger Creation over the page, keeping it.
               <PageAccessProvider page={page}>
@@ -288,7 +304,10 @@ export function MainShell() {
         </div>
       </div>
 
-      <footer className="flex h-[30px] flex-none items-center gap-[18px] border-t border-border bg-card px-5 font-mono text-[11px] text-muted-foreground print:hidden">
+      {food && <PhoneTabs menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />}
+      <footer
+        className={`flex h-[30px] flex-none items-center gap-[18px] border-t border-border bg-card px-5 font-mono text-[11px] text-muted-foreground print:hidden ${food ? 'max-lg:hidden' : ''}`}
+      >
         <span className="flex items-center gap-1.5">
           <span aria-hidden="true" className="size-[7px] rounded-full bg-primary" />
           Ready
@@ -567,7 +586,12 @@ function QuickFind({
   );
 
   return (
-    <Dialog open={open} onClose={onClose} title={['Quick', 'find']} className="w-[640px]">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={['Quick', 'find']}
+      className="quick-find w-[640px]"
+    >
       <div className="mt-3 flex items-center gap-3 border-y-2 border-foreground px-[26px]">
         <SearchIcon size={18} />
         <input
@@ -592,8 +616,18 @@ function QuickFind({
           placeholder="Quick find..."
           aria-label="Quick find"
           autoComplete="off"
-          className="h-14 flex-1 border-0 bg-transparent text-lg outline-none focus-visible:outline-none"
+          className="h-14 min-w-0 flex-1 border-0 bg-transparent text-lg outline-none focus-visible:outline-none"
         />
+        {food && (
+          // A phone has no Esc key.
+          <button
+            type="button"
+            onClick={onClose}
+            className="-mr-2 h-11 flex-none cursor-pointer px-2 text-[15px] font-semibold text-primary-text lg:hidden"
+          >
+            Close
+          </button>
+        )}
       </div>
       <div className="max-h-[50vh] overflow-y-auto">
         {hits.map((i, k) => (
@@ -602,18 +636,23 @@ function QuickFind({
             type="button"
             onClick={() => onOpen(i)}
             onMouseEnter={() => setHit(k)}
-            className={`flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-3 border-b border-border px-[26px] text-left ${
+            className={`hit flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-3 border-b border-border px-[26px] text-left ${
               k === hit ? 'bg-accent' : ''
             }`}
           >
+            {food && ITEM_ICONS[i.label] && (
+              <span className="bx sm:hidden">
+                <Icon d={ITEM_ICONS[i.label]!} size={20} />
+              </span>
+            )}
             <span
-              className={`flex items-center gap-2.5 text-[15px] ${i.built ? '' : 'text-muted-foreground'}`}
+              className={`name flex items-center gap-2.5 text-[15px] ${i.built ? '' : 'text-muted-foreground'}`}
             >
               {i.label}
               {food && <span className="text-sm text-muted-foreground">{HELP[i.label]}</span>}
               {!i.built && <NotBuiltTag />}
             </span>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="path font-mono text-[11px] text-muted-foreground">
               {i.section}
               {i.group && ` › ${i.group}`}
             </span>
