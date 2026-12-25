@@ -165,7 +165,7 @@ export function JournalTab() {
             </FieldRow>
           </div>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 max-lg:contents">
           <VoucherButtons
             removeLabel="Cancel Vchr"
             canRemove={inEdit}

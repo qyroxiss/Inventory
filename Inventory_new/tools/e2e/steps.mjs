@@ -42,33 +42,30 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot,
   });
 
   // Owner, 2026-12-25: "the second login page still needs improvement."
-  if (FOOD)
-    await check('the second sign-in page is the company’s own shop, at every size', async () => {
-      const size = p.viewportSize();
-      const button = p.getByRole('button', { name: 'Sign In', exact: true });
-      const change = p.getByRole('button', { name: 'Choose another company or year' });
-      for (const [w, h] of [
-        [1536, 730],
-        [1366, 625],
-        [820, 1180],
-        [390, 844],
-        [320, 640],
-      ]) {
-        await p.setViewportSize({ width: w, height: h });
-        await p.locator('.fd-sign', { hasText: 'E2E Traders' }).waitFor({ timeout: 5000 });
-        await button.scrollIntoViewIfNeeded();
-        await shot(`02-food-shop-${w}`);
-        const wide = await p.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth,
-        );
-        if (wide > 0) throw new Error(`${wide}px too wide at ${w}`);
-        const box = await button.boundingBox();
-        if (!box || box.y < 0 || box.y + box.height > h)
-          throw new Error(`Sign In is at ${JSON.stringify(box)} at ${w} x ${h}`);
-        if ((await change.isVisible()) !== w < 1024) throw new Error(`Change at ${w}`);
-      }
-      await p.setViewportSize(size);
-    });
+  await check('the second sign-in page is the company’s own shop, at every size', async () => {
+    const size = p.viewportSize();
+    const button = p.getByRole('button', { name: 'Sign In', exact: true });
+    const change = p.getByRole('button', { name: 'Choose another company or year' });
+    for (const [w, h] of [
+      [1536, 730],
+      [1366, 625],
+      [820, 1180],
+      [390, 844],
+      [320, 640],
+    ]) {
+      await p.setViewportSize({ width: w, height: h });
+      await p.locator('.fd-sign', { hasText: 'E2E Traders' }).waitFor({ timeout: 5000 });
+      await button.scrollIntoViewIfNeeded();
+      await shot(`02-${FOOD ? 'food' : 'tyre'}-shop-${w}`);
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (wide > 0) throw new Error(`${wide}px too wide at ${w}`);
+      const box = await button.boundingBox();
+      if (!box || box.y < 0 || box.y + box.height > h)
+        throw new Error(`Sign In is at ${JSON.stringify(box)} at ${w} x ${h}`);
+      if ((await change.isVisible()) !== w < 1024) throw new Error(`Change at ${w}`);
+    }
+    await p.setViewportSize(size);
+  });
 
   await check('book login: admin/admin, then the forced password change', async () => {
     await p
@@ -211,7 +208,11 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot,
   });
 
   await check('reports: Trial Balance agrees and Outstanding shows the sale', async () => {
-    const api = async (path) => (await p.request.get(`${new URL(p.url()).origin}${path}`)).json();
+    const api = async (path) => {
+      // The server closes an idle connection after 5 seconds: ask again on a new one.
+      const url = `${new URL(p.url()).origin}${path}`;
+      return (await p.request.get(url, { maxRetries: 2 })).json();
+    };
     const me = await api('/api/book/me');
     const tb = await api(`/api/reports/trial-balance?to=${me.fyTo}`);
     if (tb.difference !== 0 || tb.debit !== tb.credit)

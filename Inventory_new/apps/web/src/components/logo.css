@@ -9,6 +9,11 @@
 .dark .logo-blue {
   fill: #2f74e6;
 }
+.logo-rule {
+  fill: none;
+  stroke: var(--primary-text);
+  stroke-width: 34;
+}
 .logo-industry {
   fill: var(--primary-text);
   font-family: var(--font-mono);

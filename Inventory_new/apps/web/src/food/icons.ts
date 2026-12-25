@@ -72,6 +72,17 @@ export const ITEM_ICONS: Record<string, string> = {
   Logs: `${SHEET}M8.5 8h.01M11.5 8h4M8.5 12h.01M11.5 12h4M8.5 16h.01M11.5 16h4`,
 };
 
+const TYRE =
+  'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M15.300 12a3.300 3.300 0 1 1-6.600 0 3.300 3.300 0 0 1 6.600 0M12 3v2.600M12 18.400V21M3 12h2.600M18.400 12H21M5.600 5.600l1.900 1.900M16.500 16.500l1.900 1.900M18.400 5.600l-1.900 1.900M7.500 16.500l-1.900 1.900';
+/** Tyre's own pictures, over the ones above. */
+export const TYRE_ICONS: Record<string, string> = {
+  ...ITEM_ICONS,
+  'Stock Item': TYRE,
+  // One with a nail in it.
+  'Tyre Claim':
+    'M19.500 14.500a8.500 8.500 0 1 1-10-10M14 14a3 3 0 1 1-4.500-3.500M12.500 11.500 20 4M17 3.500 20.500 7M7.500 7.500 9 9M5.500 14h2M11 20.500v-2.300M16 19l-1.200-1.800',
+};
+
 /** The dashboard's four figures, in its order. */
 export const FIGURE_ICONS = [
   ITEM_ICONS['Stock Sub Group']!,

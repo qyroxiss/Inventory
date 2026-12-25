@@ -1,7 +1,8 @@
-// The Food & Dairy dashboard (approved design, 2026-12-24: design/food-dairy): the same greeting,
-// figures, quick actions, week and latest transactions as the usual one, with a picture tile for
-// each quick action and a plain-word line under every name. One screen on a laptop, no scrolling;
-// on a phone the figures and all six actions fill the first screen, the week and the list follow.
+// The dashboard of every industry (approved design, 2026-12-24: design/food-dairy; Tyre too since
+// 2026-12-26): MDA's greeting, figures, quick actions, week and latest transactions, with a picture
+// tile for each quick action and a plain-word line under every name, both the industry's own
+// (trade/trade.tsx). One screen on a laptop, no scrolling; on a phone the figures and all six actions
+// fill the first screen, the week and the list follow.
 
 import { compact, inr } from '@qi/core';
 import { Link } from '@tanstack/react-router';
@@ -9,12 +10,13 @@ import { useAccess } from '../access.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { ICONS, slug } from '../screens/main/nav.ts';
 import { useDashboard } from '../screens/main/useDashboard.ts';
+import { useTrade } from '../trade/trade.tsx';
 import { FIGURE_ICONS } from './icons.ts';
 import { QUICK_TILES, TileName } from './tiles.tsx';
-import { FIGURE_HELP, TILE_HELP } from './words.ts';
 
 export function FoodDashboard() {
   const access = useAccess();
+  const trade = useTrade();
   const { me, d, figures, greeting, today, isError, refetch } = useDashboard();
   const tiles = QUICK_TILES.filter((a) => access.view(a.screen));
 
@@ -39,7 +41,7 @@ export function FoodDashboard() {
               <Icon d={FIGURE_ICONS[i]!} size={20} />
               <span className="ledger-label block truncate">{title}</span>
               <span className="block text-sm leading-tight text-muted-foreground">
-                {FIGURE_HELP[i]}
+                {trade.figureHelp[i]}
               </span>
             </dt>
             <dd className="m-0 mt-[7px] flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -74,7 +76,7 @@ export function FoodDashboard() {
             className={`fd-tiles min-w-0 flex-[1.62_1_0] ${tiles.length < QUICK_TILES.length ? 'some' : ''}`}
           >
             {tiles.map((a) => {
-              const { Art } = a;
+              const Art = trade.art[a.label];
               const size =
                 a.label === 'New Sale' ? 'fd-big' : a.label === 'New Purchase' ? 'fd-second' : '';
               return (
@@ -85,7 +87,7 @@ export function FoodDashboard() {
                   className={`fd-tile ${size}`}
                 >
                   <TileName text={a.label} />
-                  <span className="hp">{TILE_HELP[a.label]}</span>
+                  <span className="hp">{trade.tileHelp[a.label]}</span>
                   {a.label === 'New Sale' && (
                     <span aria-hidden="true" className="ar">
                       →

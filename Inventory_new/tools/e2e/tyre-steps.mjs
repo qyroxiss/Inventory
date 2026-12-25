@@ -6,7 +6,11 @@ import { supplierBill } from './steps.mjs';
 
 /** @param {{ p: import('playwright-core').Page, check: Function, go: Function, message: Function, billSaved: Function, shot: Function, FOOD: boolean }} t */
 export async function tyreSteps({ p, check, go, message, billSaved, shot, FOOD }) {
-  const api = async (path) => (await p.request.get(`${new URL(p.url()).origin}${path}`)).json();
+  const api = async (path) => {
+    // The server closes an idle connection after 5 seconds: ask again on a new one.
+    const url = `${new URL(p.url()).origin}${path}`;
+    return (await p.request.get(url, { maxRetries: 2 })).json();
+  };
   const inStock = async () =>
     (await api('/api/serials/in-stock?item=TYRE1'))
       .map((s) => s.serial)

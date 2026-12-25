@@ -2,7 +2,7 @@
 // (docs/design/AUTH-SCREENS.md). MDA shows these as two pages, company_setup_page.dart then
 // auth_page.dart; the design puts them side by side. Selection follows MDA: on open the first
 // company and its first year are chosen; picking another company chooses its first year.
-// A Food & Dairy account sees the same page as a shop on a road (food/ShopFront.tsx).
+// Since 2026-12-26 every industry sees it as a shop on a road (food/ShopFront.tsx).
 
 import { useQuery } from '@tanstack/react-query';
 import { Waiting } from '../../components/Logo.tsx';
@@ -11,7 +11,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, unwrap } from '../../api.ts';
 import { AppHeader } from '../../components/AppHeader.tsx';
 import { Road } from '../../food/ShopFront.tsx';
-import { useIndustry } from '../../industry.tsx';
 import { BookIndex } from './BookIndex.tsx';
 import { NothingToOpen, SignInPanel } from './SignInPanel.tsx';
 import { SIGN_IN_ID } from './types.ts';
@@ -19,7 +18,6 @@ import { SIGN_IN_ID } from './types.ts';
 export function BooksScreen() {
   const navigate = useNavigate();
   const search = useSearch({ from: '/' });
-  const food = useIndustry() === 'food';
   const index = useQuery({
     queryKey: ['book-index'],
     queryFn: () => unwrap(api.api['book-index'].$get()),
@@ -66,9 +64,7 @@ export function BooksScreen() {
   return (
     <div className="flex h-app-screen min-h-[600px] flex-col max-sm:min-h-0">
       <AppHeader />
-      <div
-        className={`flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto ${food ? 'fd-books' : ''}`}
-      >
+      <div className="fd-books flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
         {index.isPending ? (
           <Waiting className="m-auto" />
         ) : index.isError ? (
@@ -121,7 +117,7 @@ export function BooksScreen() {
                 Create one with New Company, add its year with Manage Years, then sign in here.
               </NothingToOpen>
             )}
-            {food && <Road companies={companies.length} />}
+            <Road companies={companies.length} />
           </>
         )}
       </div>

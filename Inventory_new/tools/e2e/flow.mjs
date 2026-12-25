@@ -12,6 +12,7 @@ import { chromium } from 'playwright-core';
 import { signUp, steps } from './steps.mjs';
 import { foodCustomer, foodSteps } from './food-steps.mjs';
 import { tyreSteps } from './tyre-steps.mjs';
+import { frameSteps } from './frame-steps.mjs';
 import { ownerSteps } from './owner-steps.mjs';
 
 const URL = process.env.E2E_URL ?? 'http://localhost:5174';
@@ -25,7 +26,10 @@ mkdirSync(SHOTS, { recursive: true });
 function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
   const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
-  const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().pop();
+  const dir = readdirSync(root)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort()
+    .pop();
   return join(root, dir, 'chrome-win64', 'chrome.exe');
 }
 
@@ -78,6 +82,7 @@ await signUp({ p, check, go, EMAIL, PASS });
 if (FOOD) await foodCustomer({ p, check, go, shot });
 await steps({ p, check, go, message, billSaved, BOOK_PASS, shot, FOOD });
 await tyreSteps({ p, check, go, message, billSaved, shot, FOOD });
+await frameSteps({ p, check, go, shot, FOOD });
 if (FOOD) await foodSteps({ p, check, go, message, billSaved, shot });
 else await ownerSteps({ p, check, go, shot, EMAIL, PASS });
 

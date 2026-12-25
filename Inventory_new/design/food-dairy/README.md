@@ -100,9 +100,10 @@ this work from a different Claude account, so don't rely on the old account's pa
   account. If you are signed in to that account, read the live files before replacing any, send only
   changed ones, and add to its `canvas.json` instead of overwriting it.
 
-## Where the design differs from the Tyre look
+## Where the design differs from the original app
 
-The options are the same. These are layout choices:
+The options are the same. These are layout choices. The Tyre look now shares the menu, background,
+movement, Dashboard and section pages (see "The Tyre look"); the bills and vouchers are Food & Dairy only.
 
 - **Menu:** a section opens a panel with cards and plain-word lines, instead of a separate page.
 - **Background:** `#ebe7dd` inside a company, a touch darker than the drawings' `#f1eee6` (owner's
@@ -196,7 +197,7 @@ any icons visible anywhere?"). Replaces the phone drawings here. Below 1024 px:
   type in come up from the bottom. Checked at 320, 360, 390, 464 (the owner's phone)
   and 820 px, light and dark.
 - The first login page shows the big logo first, in **both** looks; it is the one page they share.
-- It is all in `phone.tsx`, `phone.css` and `ReportCards.tsx`. The Tyre look's pages are unchanged.
+- It is all in `phone.tsx`, `phone.css` and `ReportCards.tsx`, and serves the Tyre look too since 26 Dec.
 
 **The second login page** (owner, 25 Dec 2026: "the second login page still needs improvement"): company,
 year, then User Name and Password. The sign-in form is **the customer's own shop**: the company's name on
@@ -206,7 +207,7 @@ shop; with four or more companies the list takes the van's place. On a phone the
 on its sign goes to the companies, and New Company, Manage Years and Import from MDA are picture tiles.
 
 - What it does is unchanged: `BooksScreen.tsx`, `BookIndex.tsx` and `SignInPanel.tsx` serve both looks, with
-  one sign-in form. `food/ShopFront.tsx` and `food/books.css` are the shop. The Tyre look keeps A6.
+  one sign-in form. `food/ShopFront.tsx` and `food/books.css` are the shop. The Tyre look has a tyre shop here (below).
 - Each company is a card with its number, state and years. The A–Z strip shows from eight companies up.
 - The awning unrolls, the tag swings and the van arrives once, as the page or another company opens. A
   wrong password gives the shop a small shake. Nothing moves when the device asks for less motion.
@@ -215,6 +216,25 @@ on its sign goes to the companies, and New Company, Manage Years and Import from
 boxes; IGST columns; editing or cancelling a saved bill. The app uses its usual popups for these.
 
 All figures, shops, items and codes in the design are samples. Shri Durga's real items aren't used.
+
+## The Tyre look
+
+The owner, 26 Dec 2026: "we should also improve the other industry". They chose **same family, tyre
+character** (same colours, fonts and layout, with tyre drawings and words) and **only the look**: its bills,
+vouchers and lists keep working exactly as they do. So the State and GST boxes, the discount off the Sub
+Total, one party per Receipt or Payment, and the name Tyre Claim all stay, and there is no Delete in lists.
+
+It is done in three steps, each shown to the owner before the next:
+
+1. **Menu, Dashboard, phone design, second login page.** Built and pushed 26 Dec.
+   The shop has a steel shutter that rolls up once, tyres and a bill on the counter, and a truck of tyres.
+2. Sales and Purchase, with serial numbers easier to enter. Not started.
+3. Vouchers, lists, Tyre Claim and Serial No. Status. Not started.
+
+- One set of files draws both looks; `apps/web/src/trade/trade.tsx` holds what differs. A change to the frame
+  reaches both, so look at both.
+- The styles hang on `html.book` (any open company), not on an industry.
+- Accounts from before industries existed are Tyre, so they get this look too.
 
 ## Questions still open
 

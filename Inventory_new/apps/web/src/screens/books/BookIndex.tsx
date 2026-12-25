@@ -1,26 +1,22 @@
 // Left half of the company & year screen (MDA "Company & Year Setup"), on ruled ledger paper.
 // Rebuilds MDA's company and year lists (company_setup_page.dart) in the approved A6 layout.
 // Layout lives here only; colours come from packages/ui/src/styles.css.
-// In a Food & Dairy account each company is a card (food/books.css); the keys and picks are the same.
+// Each company is a card (food/books.css).
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { InkButton, OutlineButton, Heading } from '../../components/ledger.tsx';
-import { useIndustry } from '../../industry.tsx';
 import { ImportFromMda } from './ImportFromMda.tsx';
 import { BOOK_INDEX_ID, yearRange, type IndexCompany } from './types.ts';
 
 const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-const COLS =
-  'grid grid-cols-[56px_minmax(0,1fr)_150px_56px] gap-4 max-sm:grid-cols-[36px_minmax(0,1fr)_44px] max-sm:gap-3';
-
 /** MDA's company form records State, never City; show City when present, else State. */
 const placeOf = (c: IndexCompany) => {
   const v = (c.city ?? '').trim() || (c.state ?? '').trim();
   return v === 'Not Applicable' ? '' : v;
 };
 
-/** Fewer than this are all in view at once: the Food & Dairy page needs no A–Z to jump by. */
+/** Fewer than this are all in view at once, so there is no A–Z to jump by. */
 const MANY = 8;
 
 const later = (fn: () => void) => setTimeout(fn, 0);
@@ -46,8 +42,7 @@ export function BookIndex({
   /** The software owner only: opens the Owner Panel (added 2026-11-13). */
   onOwnerPanel?: () => void;
 }) {
-  const food = useIndustry() === 'food';
-  const jumps = !food || companies.length >= MANY;
+  const jumps = companies.length >= MANY;
   const [q, setQ] = useState('');
   const qRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -300,17 +295,6 @@ export function BookIndex({
 
       <div className="flex min-h-0 flex-1 gap-4 max-lg:flex-none">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!food && (
-            <div
-              className={`${COLS} border-b-2 border-foreground px-3 pb-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground`}
-            >
-              <span>No.</span>
-              <span>Company Name</span>
-              <span className="max-sm:hidden">State</span>
-              <span className="text-right">Years</span>
-            </div>
-          )}
-
           <div
             ref={listRef}
             role="list"
@@ -333,15 +317,7 @@ export function BookIndex({
                 );
               const years = `${c.years.length || 'No'} ${c.years.length === 1 ? 'year' : 'years'}`;
               return (
-                <div
-                  key={c.id}
-                  role="listitem"
-                  className={
-                    food
-                      ? `bk-row ${selected ? 'on' : ''}`
-                      : `flex flex-col border-b border-border ${selected ? 'bg-accent' : ''}`
-                  }
-                >
+                <div key={c.id} role="listitem" className={`bk-row ${selected ? 'on' : ''}`}>
                   <button
                     type="button"
                     ref={(el) => {
@@ -350,49 +326,22 @@ export function BookIndex({
                     onClick={() => pick(c.id)}
                     onKeyDown={rowKey(k)}
                     aria-expanded={selected}
-                    className={
-                      food
-                        ? 'bk-co'
-                        : `${COLS} min-h-[52px] cursor-pointer items-center px-3 text-left text-base`
-                    }
+                    className="bk-co"
                   >
-                    {food ? (
-                      <>
-                        <span className="mono" aria-hidden="true">
-                          {c.compName.charAt(0).toUpperCase()}
-                        </span>
-                        <span className="min-w-0">
-                          <b>{name}</b>
-                          <small>
-                            {[`No. ${no}`, placeOf(c), years].filter(Boolean).join(' · ')}
-                          </small>
-                        </span>
-                        <span className="go">
-                          <Icon
-                            d={selected ? 'M5 12.5l4.500 4.500L19 7.500' : 'M9 6l6 6-6 6'}
-                            size={20}
-                            width={2}
-                          />
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span
-                          className={`font-mono text-[13px] ${selected ? 'text-primary-text' : 'text-muted-foreground'}`}
-                        >
-                          {no}
-                        </span>
-                        <span className={`truncate ${selected ? 'font-semibold' : ''}`}>
-                          {name}
-                        </span>
-                        <span className="truncate text-sm text-muted-foreground max-sm:hidden">
-                          {placeOf(c)}
-                        </span>
-                        <span className="text-right font-mono text-[13px] text-muted-foreground">
-                          {c.years.length}
-                        </span>
-                      </>
-                    )}
+                    <span className="mono" aria-hidden="true">
+                      {c.compName.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0">
+                      <b>{name}</b>
+                      <small>{[`No. ${no}`, placeOf(c), years].filter(Boolean).join(' · ')}</small>
+                    </span>
+                    <span className="go">
+                      <Icon
+                        d={selected ? 'M5 12.5l4.500 4.500L19 7.500' : 'M9 6l6 6-6 6'}
+                        size={20}
+                        width={2}
+                      />
+                    </span>
                   </button>
 
                   {selected && (

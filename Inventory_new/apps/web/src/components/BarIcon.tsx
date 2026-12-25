@@ -1,4 +1,4 @@
-// The small picture over the word on a page's buttons (Print, View, Cancel…). Only a Food & Dairy
+// The small picture over the word on a page's buttons (Print, View, Cancel…). Only a
 // page on a phone shows it (food/phone.css); everywhere else the button is its word alone.
 
 const PATHS = {

@@ -1,11 +1,12 @@
-// The Food & Dairy frame around every page (approved design, 2026-12-24: design/food-dairy): the
+// The frame around every page of an open book, whatever its industry (approved design, 2026-12-24:
+// design/food-dairy; Tyre too since 2026-12-26; trade/trade.tsx has what each says and draws): the
 // menu with a plain-word line under each name, its sections opening beside it as cards, and the
 // top bar. MainShell.tsx holds what they do (Quick find, years, logout, permissions). On a phone or
 // tablet the menu is a page of tiles, opened from the bar at the foot (phone.tsx). On a computer the
 // top bar's Hide slides the menu away, so the page gets its room, and Menu slides it back (owner,
 // 2026-12-24).
 
-import { industryLabel, permissionMessages } from '@qi/core';
+import { permissionMessages } from '@qi/core';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAccess } from '../access.tsx';
@@ -14,10 +15,9 @@ import { Logo } from '../components/Logo.tsx';
 import { setTheme, useTheme } from '../lib/theme.ts';
 import { useHere } from '../screens/main/here.ts';
 import { NAV, SECTION_ICONS, findItem, slug, type NavGroup } from '../screens/main/nav.ts';
+import { useTrade } from '../trade/trade.tsx';
 import './food.css';
-import { ITEM_ICONS } from './icons.ts';
 import { MENU_BUTTON } from './phone.tsx';
-import { HELP, foodName } from './words.ts';
 
 const CLOSE = 'M6 6l12 12M18 6 6 18';
 const BACK = 'M19 12H5M11 18l-6-6 6-6';
@@ -90,6 +90,7 @@ export function SectionCards({
   label: string;
 }) {
   const { screenSlug } = useHere();
+  const { help, icons, pageName } = useTrade();
   return groups.map((g) => (
     <section key={g.label || label} className="flex flex-col gap-2.5">
       {g.label && <h3 className="ledger-label m-0 font-medium text-primary-text">{g.label}</h3>}
@@ -100,17 +101,17 @@ export function SectionCards({
             <Link
               key={name}
               to="/app/$screen"
-              params={{ screen: slug(foodName(name)) }}
+              params={{ screen: slug(pageName(name)) }}
               aria-current={screenSlug === item.slug ? 'page' : undefined}
               className="fd-card"
               style={nth(i)}
             >
               <span className="bx">
-                <Icon d={ITEM_ICONS[name] ?? icon} size={21} />
+                <Icon d={icons[name] ?? icon} size={21} />
               </span>
               <span className="min-w-0">
-                <b>{foodName(name)}</b>
-                <span className="hp">{HELP[name]}</span>
+                <b>{pageName(name)}</b>
+                <span className="hp">{help[name]}</span>
               </span>
               <span aria-hidden="true" className="go">
                 →
@@ -151,6 +152,7 @@ export function FoodSidebar({
   hidden: boolean;
 }) {
   const access = useAccess();
+  const { label: tradeName, help } = useTrade();
   const here = useHere();
   const theme = useTheme();
   /** The section opened beside the menu. */
@@ -241,7 +243,7 @@ export function FoodSidebar({
         <span aria-hidden="true" className="fd-margin left-12" />
         <div className="fd-side-head relative flex min-h-16 flex-none items-center gap-2.5 border-b border-border pl-16 pr-3.5">
           <span className="flex-1">
-            <Logo industry={industryLabel('food')} className="h-[34px]" />
+            <Logo industry={tradeName} className="h-[34px]" />
           </span>
           <button
             type="button"
@@ -285,7 +287,7 @@ export function FoodSidebar({
                 <Icon d={s.icon} size={19} />
                 <span className="min-w-0">
                   <b>{s.label}</b>
-                  <small>{HELP[s.label]}</small>
+                  <small>{help[s.label]}</small>
                 </span>
               </>
             );

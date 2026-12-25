@@ -179,7 +179,7 @@ export function NoteTab({ kind }: { kind: Kind }) {
             </FieldRow>
           </div>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 max-lg:contents">
           <VoucherButtons
             removeLabel="Cancel Note"
             canRemove={inEdit}

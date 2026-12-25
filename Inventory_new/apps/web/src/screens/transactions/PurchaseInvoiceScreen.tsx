@@ -3,6 +3,7 @@
 // layout; what the bill does, and what was kept or changed from MDA, is in purchaseBill.tsx.
 
 import { SUPPLIER_GROUP, f2, purchaseMessages as pm, type PurcLine } from '@qi/core';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { Waiting } from '../../components/Logo.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../../components/Serials.tsx';
@@ -473,14 +474,17 @@ export function PurchaseInvoiceScreen() {
         </div>
 
         {/* ── Footer ── */}
-        <div className="flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
+        <div className="page-acts flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground pt-2 max-sm:[&>button]:flex-[1_1_40%]">
           <button type="button" onClick={() => setPrintOpen(true)} className={BAR_BTN}>
+            <BarIcon of="Print" />
             Purchase Print
           </button>
           <button type="button" onClick={() => void showAll()} className={BAR_BTN}>
+            <BarIcon of="List" />
             Show All Purchase
           </button>
           <button type="button" onClick={() => void newBill()} className={BAR_BTN}>
+            <BarIcon of="New" />
             New Bill
           </button>
           {/* Only on a saved bill brought back; there's nothing to cancel on a new one. */}
@@ -491,6 +495,7 @@ export function PurchaseInvoiceScreen() {
               onClick={() => setConfirm(true)}
               className={`${BAR_BTN} border-destructive text-destructive`}
             >
+              <BarIcon of="Cancel" />
               Cancel Bill
             </button>
           )}

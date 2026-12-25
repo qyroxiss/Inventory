@@ -34,10 +34,8 @@ import { OwnerScreen } from './screens/OwnerScreen.tsx';
 import { CompanyScreen } from './screens/company/CompanyScreen.tsx';
 import { YearsScreen } from './screens/company/YearsScreen.tsx';
 import { BooksScreen } from './screens/books/BooksScreen.tsx';
-import { Dashboard } from './screens/main/Dashboard.tsx';
 import { MainShell } from './screens/main/MainShell.tsx';
 import { ScreenPlaceholder } from './screens/main/ScreenPlaceholder.tsx';
-import { SectionPage } from './screens/main/SectionPage.tsx';
 import { GroupMasterScreen } from './screens/masters/GroupMasterScreen.tsx';
 import { LedgerCreationScreen } from './screens/masters/LedgerCreationScreen.tsx';
 import { SubGroupMasterScreen } from './screens/masters/SubGroupMasterScreen.tsx';
@@ -174,13 +172,13 @@ const appRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
-  component: byIndustry(Dashboard, FoodDashboard),
+  component: FoodDashboard,
 });
 
 const sectionRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'section/$section',
-  component: byIndustry(SectionPage, FoodSection),
+  component: FoodSection,
 });
 
 const groupMasterRoute = createRoute({

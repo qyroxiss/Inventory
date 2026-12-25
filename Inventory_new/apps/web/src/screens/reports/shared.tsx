@@ -10,7 +10,7 @@ import { BackButton } from '../../components/BackButton.tsx';
 import { BarIcon } from '../../components/BarIcon.tsx';
 import { faIN, fqIN } from '../../format.ts';
 import { Heading } from '../../components/ledger.tsx';
-import { useFoodPhone } from '../../food/phone.tsx';
+import { useSmallScreen } from '../../food/phone.tsx';
 import { DateBox, defaultVoucherDate } from '../vouchers/shared.tsx';
 import { boxClass, dmy } from '../transactions/shared.tsx';
 import { ReportCards } from './ReportCards.tsx';
@@ -52,7 +52,7 @@ export function ReportPage({
 }) {
   const navigate = useNavigate();
   const book = useBook();
-  const phone = useFoodPhone();
+  const phone = useSmallScreen();
   return (
     <section className="report-page ledger-paper relative flex min-h-full flex-col gap-3 md:h-full md:min-h-[480px] print:h-auto border border-border pb-4 pl-[76px] pr-8 pt-5 max-md:px-4 max-md:pb-6 max-md:pt-4 print:min-h-0 print:border-0 print:bg-white print:p-0 print:text-black">
       <div
@@ -211,7 +211,7 @@ export function ReportTable<T>({
   /** Keep every column on phones and scroll sideways inside the table instead. */
   scrollOnPhone?: boolean;
 }) {
-  const cards = useFoodPhone();
+  const cards = useSmallScreen();
   const tracks = cols.map((c) => c.w).join(' ');
   const phone = cols
     .filter((c) => scrollOnPhone || !c.wide)

@@ -1,4 +1,4 @@
-/* The company, year and sign-in page of a Food & Dairy account: ShopFront.tsx draws the shop,
+/* The company, year and sign-in page: ShopFront.tsx draws the shop,
    BookIndex.tsx the companies. Not in a layer, so it wins over the utilities the usual look has. */
 
 .fd-books {
@@ -112,6 +112,59 @@
 }
 .fd-awning i:nth-child(odd) {
   background: var(--art-green);
+}
+
+/* A roller shutter's box, with the last of its slats and the handle showing under it. */
+.fd-shutter {
+  --slat: 9px;
+  position: relative;
+  z-index: 1;
+  height: 46px;
+  margin: 0 4px;
+  border: 2px solid var(--wall);
+  border-top-width: 9px;
+  background: var(--slats);
+}
+.fd-shop.shutter {
+  /* Steel slats: each a flat face and the shadow under it. */
+  --slats: repeating-linear-gradient(
+    to bottom,
+    var(--art-tan) 0 6px,
+    color-mix(in srgb, var(--art-tan) 78%, var(--art-ink)) 6px 8px,
+    var(--art-ink) 8px 9px
+  );
+}
+.fd-shutter::after,
+.fd-roll i::after {
+  /* Its bottom rail, with the lock in the middle. */
+  content: '';
+  position: absolute;
+  inset: auto -2px -2px;
+  height: 11px;
+  border: 2px solid var(--wall);
+  background:
+    linear-gradient(var(--art-paper), var(--art-paper)) center / 40px 3px no-repeat,
+    var(--art-green);
+}
+.fd-roll {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fd-roll i {
+  position: absolute;
+  inset: 0;
+  background: var(--slats);
+  transform: translateY(-101%);
+  animation: fd-roll-up 0.85s 0.22s cubic-bezier(0.6, 0, 0.25, 1) backwards;
+}
+.shutter .fd-tag {
+  animation-delay: 0.85s;
+}
+.shutter .fd-counter .goods {
+  animation-delay: 0.95s;
 }
 
 .fd-front {
@@ -534,6 +587,11 @@
 @keyframes fd-unfurl {
   from {
     transform: scaleY(0);
+  }
+}
+@keyframes fd-roll-up {
+  from {
+    transform: none;
   }
 }
 @keyframes fd-swing {

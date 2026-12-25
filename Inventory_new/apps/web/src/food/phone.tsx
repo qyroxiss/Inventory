@@ -1,9 +1,9 @@
-// The Food & Dairy frame on a phone or tablet (owner, 2026-12-25: "No logo or any icons visible
+// The frame on a phone or tablet (owner, 2026-12-25: "No logo or any icons visible
 // anywhere?"): the logo, company and Quick find across the top, and a bar of icons at the thumb,
 // with the six quick actions behind its big + New. FoodFrame.tsx has the menu they open and the
 // computer's top bar; phone.css has how everything here looks and moves.
 
-import { industryLabel, permissionMessages } from '@qi/core';
+import { permissionMessages } from '@qi/core';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
   useEffect,
@@ -18,12 +18,11 @@ import { useAccess } from '../access.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Logo } from '../components/Logo.tsx';
-import { useIndustry } from '../industry.tsx';
 import { useHere } from '../screens/main/here.ts';
 import { ICONS, NAV, slug } from '../screens/main/nav.ts';
+import { useTrade } from '../trade/trade.tsx';
 import './phone.css';
 import { QUICK_TILES, TileName } from './tiles.tsx';
-import { TILE_HELP } from './words.ts';
 
 const SEARCH = 'M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M20 20l-3.9-3.9';
 const PLUS = 'M12 5v14M5 12h14';
@@ -47,13 +46,9 @@ function useMedia(query: string) {
     () => matchMedia(query).matches,
   );
 }
-/** A phone or tablet: the width below which the menu is not beside the page. */
+/** A phone or tablet: the width below which the menu is not beside the page, and reports are cards,
+ *  so no column is cut off. */
 export const useSmallScreen = () => useMedia('(max-width: 1023px)');
-/** A Food & Dairy book on a phone or tablet: reports are cards, so no column is cut off. */
-export const useFoodPhone = () => {
-  const small = useSmallScreen();
-  return useIndustry() === 'food' && small;
-};
 
 export function PhoneTop({
   company,
@@ -72,6 +67,7 @@ export function PhoneTop({
   onFind: () => void;
 }) {
   const bar = useRef<HTMLElement>(null);
+  const trade = useTrade();
   const { pathname } = useLocation();
   useEffect(() => {
     const el = page.current;
@@ -92,7 +88,7 @@ export function PhoneTop({
   return (
     <header ref={bar} className="fd-top lg:hidden print:hidden">
       <Link to="/app" aria-label="Dashboard" className="flex-none">
-        <Logo industry={industryLabel('food')} className="h-9" />
+        <Logo industry={trade.label} className="h-9" />
       </Link>
       <span className="flex-1" />
       {viewOnly && (
@@ -118,6 +114,7 @@ export function PhoneTop({
 
 export function PhoneTabs({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const access = useAccess();
+  const trade = useTrade();
   const { section } = useHere();
   const { pathname } = useLocation();
   const [adding, setAdding] = useState(false);
@@ -205,22 +202,25 @@ export function PhoneTabs({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () 
         className="w-[560px]"
       >
         <div className="fd-add">
-          {actions.map(({ label, screen, Art }, i) => (
-            <Link
-              key={label}
-              to="/app/$screen"
-              params={{ screen: slug(screen) }}
-              onClick={() => setAdding(false)}
-              className={label === 'New Sale' ? 'main' : ''}
-              style={{ '--i': i } as CSSProperties}
-            >
-              <TileName text={label} />
-              <small>{TILE_HELP[label]}</small>
-              <span className="pic">
-                <Art />
-              </span>
-            </Link>
-          ))}
+          {actions.map(({ label, screen }, i) => {
+            const Art = trade.art[label];
+            return (
+              <Link
+                key={label}
+                to="/app/$screen"
+                params={{ screen: slug(screen) }}
+                onClick={() => setAdding(false)}
+                className={label === 'New Sale' ? 'main' : ''}
+                style={{ '--i': i } as CSSProperties}
+              >
+                <TileName text={label} />
+                <small>{trade.tileHelp[label]}</small>
+                <span className="pic">
+                  <Art />
+                </span>
+              </Link>
+            );
+          })}
         </div>
         <button type="button" onClick={() => setAdding(false)} className="fd-add-close">
           Cancel

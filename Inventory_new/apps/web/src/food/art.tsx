@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 
-const Art = ({ box, children }: { box: string; children: ReactNode }) => (
+export const Art = ({ box, children }: { box: string; children: ReactNode }) => (
   <svg viewBox={box} className="fd-art" aria-hidden="true">
     {children}
   </svg>

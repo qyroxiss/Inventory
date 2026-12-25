@@ -1,9 +1,10 @@
-// The plain-word line under every menu section and page of the Food & Dairy look, so nobody has
-// to know what "Outstanding" or "GSTR-3B" means to find it (approved design, 2026-12-24:
-// design/food-dairy). Names stay the app's own; these lines only explain them.
+// The plain-word line under every menu section and page, so nobody has to know what "Outstanding"
+// or "GSTR-3B" means to find it (approved design, 2026-12-24: design/food-dairy). Names stay the
+// app's own; these lines only explain them. Tyre says some of them in its own way (the end of
+// this file); trade/trade.tsx hands each industry its set.
 
-/** Pages this look calls by a name of its own: a claim here is for spoiled or broken goods, not a
- *  tyre (owner, 2026-12-26). The page itself, its permission included, stays the app's. */
+/** Pages Food & Dairy calls by a name of its own: a claim there is for spoiled or broken goods, not
+ *  a tyre (owner, 2026-12-26). The page itself, its permission included, stays the app's. */
 export const PAGE_NAMES: Record<string, string> = {
   'Tyre Claim': 'Damage Claim',
 };
@@ -82,3 +83,22 @@ export const TILE_HELP: Record<string, string> = {
 
 /** The line under each dashboard figure, in the dashboard's order. */
 export const FIGURE_HELP = ['Goods in your shop', 'Sold today', 'Not yet paid', 'Cash in hand'];
+
+/** Tyre's own lines, over the ones above. */
+export const TYRE_HELP: Record<string, string> = {
+  ...HELP,
+  'Stock Item': 'Add tyres and tubes you deal in',
+  'Unit Master': 'Nos, Pair, Set and so on',
+  'Purchase Invoice': 'Bill for tyres you bought',
+  'Sales Invoice': 'Bill for tyres you sold',
+  'Purchase Return': 'Tyres sent back to a supplier',
+  'Sales Return': 'Tyres a customer gave back',
+  'Tyre Claim': 'Claim for a faulty tyre',
+  'Claim Register': 'List of all tyre claims',
+  'Serial No. Status': 'Find a tyre by its number',
+};
+export const TYRE_TILE_HELP: Record<string, string> = {
+  ...TILE_HELP,
+  'New Purchase': 'Add tyres you bought',
+};
+export const TYRE_FIGURE_HELP = ['Tyres in your shop', ...FIGURE_HELP.slice(1)];

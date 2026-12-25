@@ -55,6 +55,30 @@ const Name = ({ firm = false }: { firm?: boolean }) => (
   </>
 );
 
+/** The industry under the name, as wide as it. A short one keeps its letters together, with a rule
+ *  on each side to fill the line. */
+const Industry = ({ name }: { name: string }) =>
+  name.length > 7 ? (
+    <text x="8" y="551" textLength="3681" className="logo-industry">
+      {name}
+    </text>
+  ) : (
+    <>
+      <path
+        d={`M8 412H${1848 - name.length * 215 - 190}M${1848 + name.length * 215 + 190} 412H3689`}
+        className="logo-rule"
+      />
+      <text
+        x={1848 - name.length * 215}
+        y="551"
+        textLength={name.length * 430}
+        className="logo-industry"
+      >
+        {name}
+      </text>
+    </>
+  );
+
 /** The Q by itself, a little drawing for a line of text. */
 export const QMark = ({ className = '' }: { className?: string }) => (
   <svg
@@ -116,10 +140,7 @@ export function Logo({ industry, className = '' }: { industry?: string; classNam
           <Q size={1290} y={-735} />
           <g transform="translate(1610 0)">
             <Name firm />
-            {/* Spread to the width of the name above it, whatever the industry's name is. */}
-            <text x="8" y="551" textLength="3681" className="logo-industry">
-              {industry.toUpperCase()}
-            </text>
+            <Industry name={industry.toUpperCase()} />
           </g>
         </svg>
       ) : (

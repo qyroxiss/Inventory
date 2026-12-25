@@ -5,37 +5,31 @@
 
 import { brand, permissionMessages } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ACCESS_KEY, PageAccessProvider, pageOfPath, useAccess } from '../../access.tsx';
 import { api, unwrap } from '../../api.ts';
 import { ConfirmUpdate, Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { BrandLine, Logo } from '../../components/Logo.tsx';
+import { BrandLine } from '../../components/Logo.tsx';
 import { setDecimals } from '../../format.ts';
 import { setPreferences } from '../../prefs.ts';
 import { NewLedgerHost } from '../../components/NewLedger.tsx';
 import { FoodHeader, FoodSidebar, useMenuHidden } from '../../food/FoodFrame.tsx';
-import { ITEM_ICONS } from '../../food/icons.ts';
 import { PhoneTabs, PhoneTop } from '../../food/phone.tsx';
-import { HELP, foodName } from '../../food/words.ts';
-import { useIndustry } from '../../industry.tsx';
 import { getAccount } from '../../lib/account.ts';
-import { setTheme, useTheme } from '../../lib/theme.ts';
-import { useHere } from './here.ts';
-import { ALL_ITEMS, NAV, SECTION_ICONS, findItem, findSection, slug, type NavItem } from './nav.ts';
+import { useTrade } from '../../trade/trade.tsx';
+import { ALL_ITEMS, findSection, slug, type NavItem } from './nav.ts';
 
 export function MainShell() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const theme = useTheme();
-  // The customer's industry picks the frame (menu and top bar); everything it does is the same.
-  const food = useIndustry() === 'food';
+  const trade = useTrade();
   useLayoutEffect(() => {
-    // Food & Dairy's sizes and drawing colours (food/food.css).
-    document.documentElement.classList.toggle('food', food);
-    return () => document.documentElement.classList.remove('food');
-  }, [food]);
+    // The sizes and drawing colours of the pages inside a book (food/food.css, food/phone.css).
+    document.documentElement.classList.add('book');
+    return () => document.documentElement.classList.remove('book');
+  }, []);
   const me = useQuery({
     queryKey: ['book-me'],
     queryFn: () => unwrap(api.api.book.me.$get()),
@@ -58,7 +52,7 @@ export function MainShell() {
   // Phones and tablets: the sidebar is a drawer behind ☰, closed again once a page opens.
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
-  /** Food & Dairy: the side menu put away on a computer. */
+  /** The side menu put away on a computer. */
   const [menuHidden, setMenuHidden] = useMenuHidden();
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
@@ -130,7 +124,6 @@ export function MainShell() {
   };
 
   const fy = me.data ? `FY ${me.data.yearName}` : '';
-  const next = theme === 'dark' ? 'light' : 'dark';
   const name = me.data?.userName ?? '';
   const actions = {
     fy,
@@ -146,147 +139,30 @@ export function MainShell() {
         const newTab = e.ctrlKey || e.metaKey || e.shiftKey || link?.target === '_blank';
         if (link && !newTab && link.origin === location.origin) again(link.pathname);
       }}
-      className={`flex h-app-screen flex-col print:block print:h-auto ${food ? 'lg:min-h-[600px]' : 'min-h-[600px]'}`}
+      className="flex h-app-screen flex-col lg:min-h-[600px] print:block print:h-auto"
     >
       <div className="flex min-h-0 flex-1 print:block">
-        {food ? (
-          <FoodSidebar
-            open={menuOpen}
-            onClose={closeMenu}
-            hidden={menuHidden}
+        <FoodSidebar
+          open={menuOpen}
+          onClose={closeMenu}
+          hidden={menuHidden}
+          company={me.data?.companyName}
+          user={name}
+          role={me.data?.role}
+          {...actions}
+        />
+
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col print:block">
+          <PhoneTop company={me.data?.companyName} viewOnly={viewOnly} page={main} {...actions} />
+          <FoodHeader
             company={me.data?.companyName}
             user={name}
             role={me.data?.role}
+            viewOnly={viewOnly}
+            menuHidden={menuHidden}
+            onHide={() => setMenuHidden(!menuHidden)}
             {...actions}
           />
-        ) : (
-          <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
-        )}
-        {menuOpen && !food && (
-          <div
-            aria-hidden="true"
-            onClick={() => setMenuOpen(false)}
-            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-          />
-        )}
-
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col print:block">
-          {food && (
-            <PhoneTop company={me.data?.companyName} viewOnly={viewOnly} page={main} {...actions} />
-          )}
-          {food ? (
-            <FoodHeader
-              company={me.data?.companyName}
-              user={name}
-              role={me.data?.role}
-              viewOnly={viewOnly}
-              menuHidden={menuHidden}
-              onHide={() => setMenuHidden(!menuHidden)}
-              {...actions}
-            />
-          ) : (
-            <header className="flex h-16 flex-none items-center gap-4 border-b border-border pl-9 pr-8 print:hidden max-lg:gap-2.5 max-lg:px-4 max-sm:px-3">
-              <button
-                type="button"
-                onClick={() => setMenuOpen(true)}
-                aria-label="Open menu"
-                aria-expanded={menuOpen}
-                className="grid size-11 flex-none cursor-pointer place-items-center border-[1.5px] border-foreground lg:hidden"
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 7h16M4 12h16M4 17h16" />
-                </svg>
-              </button>
-              <div className="flex min-w-0 items-baseline gap-3.5 max-md:flex-col max-md:gap-1">
-                <span className="truncate font-serif text-[26px] leading-none max-md:max-w-full max-md:text-[20px]">
-                  {me.data?.companyName}
-                </span>
-                {fy && (
-                  <button
-                    type="button"
-                    onClick={() => setYearOpen(true)}
-                    title="Change Year"
-                    aria-haspopup="dialog"
-                    className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-foreground px-2.5 py-1 font-mono text-xs hover:bg-accent max-md:border-0 max-md:p-0 max-md:text-[11px] max-md:text-muted-foreground max-md:underline max-md:underline-offset-2"
-                  >
-                    {fy}
-                    <span aria-hidden="true" className="text-[9px]">
-                      ▼
-                    </span>
-                  </button>
-                )}
-              </div>
-              {viewOnly && (
-                <span
-                  title={permissionMessages.viewOnly}
-                  className="flex-none whitespace-nowrap border border-amber-600/50 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200"
-                >
-                  View only
-                </span>
-              )}
-              <span className="flex-1" />
-              <button
-                type="button"
-                onClick={() => setFindOpen(true)}
-                aria-label="Quick find"
-                className="flex h-10 w-[300px] flex-none cursor-pointer items-center gap-2.5 border border-border bg-card pl-3 pr-2 text-sm text-muted-foreground max-lg:size-11 max-lg:justify-center max-lg:p-0"
-              >
-                <SearchIcon size={15} />
-                <span className="flex-1 text-left max-lg:hidden">Quick find...</span>
-                <kbd className="border border-border px-1.5 py-0.5 font-mono text-[11px] text-foreground max-lg:hidden">
-                  Ctrl K
-                </kbd>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme(next)}
-                aria-label={`Switch to ${next} theme`}
-                className="flex h-10 cursor-pointer items-center rounded-full border border-border px-3.5 text-[13px] text-muted-foreground max-md:hidden"
-              >
-                {theme === 'dark' ? 'Light' : 'Dark'}
-              </button>
-              {me.data && (
-                <div className="flex items-center gap-2.5 pl-1.5 max-md:hidden">
-                  <span
-                    aria-hidden="true"
-                    className="grid size-9 place-items-center bg-foreground font-serif text-xl text-card"
-                  >
-                    {name.charAt(0).toUpperCase() || 'A'}
-                  </span>
-                  <span className="flex flex-col leading-tight">
-                    <span className="text-sm font-semibold">{name}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {me.data.role}
-                    </span>
-                  </span>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setYearOpen(true)}
-                className="flex h-10 flex-none cursor-pointer items-center border-[1.5px] border-border px-4 text-sm font-semibold max-xl:hidden"
-              >
-                Change Year
-              </button>
-              <button
-                type="button"
-                onClick={() => setLogoutAsk(true)}
-                title="Sign Out"
-                className="flex h-10 flex-none cursor-pointer items-center border-[1.5px] border-foreground px-4 text-sm font-semibold max-lg:h-11 max-sm:px-3"
-              >
-                Logout
-              </button>
-            </header>
-          )}
 
           {/* Pages never shrink below their content ([&>*]:shrink-0): a page taller than the
               window (long forms on a phone) scrolls here instead of spilling past its paper. */}
@@ -304,10 +180,8 @@ export function MainShell() {
         </div>
       </div>
 
-      {food && <PhoneTabs menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />}
-      <footer
-        className={`flex h-[30px] flex-none items-center gap-[18px] border-t border-border bg-card px-5 font-mono text-[11px] text-muted-foreground print:hidden ${food ? 'max-lg:hidden' : ''}`}
-      >
+      <PhoneTabs menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
+      <footer className="flex h-[30px] flex-none items-center gap-[18px] border-t border-border bg-card px-5 font-mono text-[11px] text-muted-foreground max-lg:hidden print:hidden">
         <span className="flex items-center gap-1.5">
           <span aria-hidden="true" className="size-[7px] rounded-full bg-primary" />
           Ready
@@ -377,157 +251,12 @@ export function MainShell() {
         onClose={() => setFindOpen(false)}
         onOpen={(item) => {
           setFindOpen(false);
-          const screen = food ? slug(foodName(item.label)) : item.slug;
+          const screen = slug(trade.pageName(item.label));
           again(`/app/${screen}`);
           void navigate({ to: '/app/$screen', params: { screen } });
         }}
       />
     </div>
-  );
-}
-
-/**
- * MDA's NAVIGATION sidebar on ruled paper. The section you are in is highlighted and opens
- * its items underneath; MDA's own placeholders carry "Not built yet".
- */
-function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { screenSlug, section: here } = useHere();
-  const access = useAccess();
-
-  return (
-    <nav
-      aria-label="Navigation"
-      // Tapping any link closes the drawer, even one to the page already open.
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest('a')) onClose();
-      }}
-      className={`relative flex min-h-0 flex-[0_0_272px] flex-col border-r border-border bg-card bg-[repeating-linear-gradient(to_bottom,transparent_0_39px,var(--ledger-ruled)_39px_40px)] print:hidden max-lg:fixed max-lg:top-0 max-lg:bottom-[var(--notice-h,0px)] max-lg:left-0 max-lg:z-40 max-lg:w-[288px] max-lg:max-w-[85vw] max-lg:shadow-2xl max-lg:transition-transform ${
-        open ? '' : 'max-lg:invisible max-lg:-translate-x-full'
-      }`}
-    >
-      <div aria-hidden="true" className="absolute inset-y-0 left-11 w-px bg-ledger-margin" />
-      <div aria-hidden="true" className="absolute inset-y-0 left-12 w-px bg-ledger-margin" />
-      <div className="relative flex h-16 flex-none items-center border-b border-border pl-16 pr-5 max-lg:pr-3">
-        <span className="flex-1">
-          <Logo className="h-[27px]" />
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close menu"
-          className="grid size-11 cursor-pointer place-items-center border-[1.5px] border-foreground lg:hidden"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-      </div>
-      <span className="pb-2 pl-16 pr-5 pt-5 font-mono text-[11px] tracking-[0.14em] text-muted-foreground">
-        NAVIGATION
-      </span>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        {NAV.map((s, i) => {
-          // Role Permissions: only the pages this user may open, and sections that have any.
-          const groups = s.groups
-            .map((g) => ({ ...g, items: g.items.filter((l) => access.view(l)) }))
-            .filter((g) => g.items.length);
-          if (i === 0 ? !access.view('Dashboard') : !groups.length) return null;
-          const on = s.label === here;
-          const row = `grid min-h-11 w-full grid-cols-[26px_22px_minmax(0,1fr)] items-center gap-3 pl-3 pr-4 text-[15px] ${
-            on ? 'bg-accent font-semibold' : ''
-          }`;
-          const inner = (
-            <>
-              <span
-                className={`text-right font-mono text-[11px] ${on ? 'text-primary-text' : 'text-muted-foreground'}`}
-              >
-                {String(i + 1).padStart(2, '0')}
-              </span>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className={on ? 'text-primary-text' : ''}
-              >
-                <path d={SECTION_ICONS[i]} />
-              </svg>
-              <span className="truncate">{s.label}</span>
-            </>
-          );
-          return (
-            <div key={s.label} className="flex flex-col">
-              {i === 0 ? (
-                // exact: otherwise the router counts every /app/... page as Dashboard's own and
-                // marks it current for screen readers too.
-                <Link
-                  to="/app"
-                  activeOptions={{ exact: true }}
-                  aria-current={on ? 'page' : undefined}
-                  className={row}
-                >
-                  {inner}
-                </Link>
-              ) : (
-                <Link
-                  to="/app/section/$section"
-                  params={{ section: slug(s.label) }}
-                  aria-current={on ? 'page' : undefined}
-                  className={row}
-                >
-                  {inner}
-                </Link>
-              )}
-              {on && groups.length > 0 && (
-                <div className="flex flex-col pb-2.5 pt-0.5">
-                  {groups.map((g) => (
-                    <div key={g.label || s.label} className="flex flex-col">
-                      {g.label && (
-                        <span className="pb-1 pl-[98px] pr-4 pt-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-                          {g.label}
-                        </span>
-                      )}
-                      {g.items.map((label) => {
-                        const item = findItem(slug(label))!;
-                        const active = screenSlug === item.slug;
-                        return (
-                          <Link
-                            key={label}
-                            to="/app/$screen"
-                            params={{ screen: item.slug }}
-                            aria-current={active ? 'page' : undefined}
-                            className={`flex min-h-[34px] items-center justify-between gap-2 pl-[98px] pr-4 text-sm hover:underline hover:underline-offset-4 ${
-                              item.built ? '' : 'text-muted-foreground'
-                            } ${active ? 'font-semibold' : ''}`}
-                          >
-                            <span className="truncate">{label}</span>
-                            {!item.built && <NotBuiltTag />}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </nav>
   );
 }
 
@@ -573,18 +302,17 @@ function QuickFind({
   }, [open]);
 
   const access = useAccess();
-  // Food & Dairy: each screen's plain-word line shows here too, and can be searched ("paid").
-  const food = useIndustry() === 'food';
-  const nameOf = (i: NavItem) => (food ? foodName(i.label) : i.label);
+  // Each screen's plain-word line shows here too, and can be searched ("paid").
+  const { help, icons, pageName } = useTrade();
   const needle = q.trim().toLowerCase();
   const hits = ALL_ITEMS.filter(
     (i) =>
       access.view(i.label) &&
       (!needle ||
-        nameOf(i).toLowerCase().includes(needle) ||
+        pageName(i.label).toLowerCase().includes(needle) ||
         i.section.toLowerCase().includes(needle) ||
         i.group.toLowerCase().includes(needle) ||
-        (food && !!HELP[i.label]?.toLowerCase().includes(needle))),
+        !!help[i.label]?.toLowerCase().includes(needle)),
   );
 
   return (
@@ -620,16 +348,14 @@ function QuickFind({
           autoComplete="off"
           className="h-14 min-w-0 flex-1 border-0 bg-transparent text-lg outline-none focus-visible:outline-none"
         />
-        {food && (
-          // A phone has no Esc key.
-          <button
-            type="button"
-            onClick={onClose}
-            className="-mr-2 h-11 flex-none cursor-pointer px-2 text-[15px] font-semibold text-primary-text lg:hidden"
-          >
-            Close
-          </button>
-        )}
+        {/* A phone has no Esc key. */}
+        <button
+          type="button"
+          onClick={onClose}
+          className="-mr-2 h-11 flex-none cursor-pointer px-2 text-[15px] font-semibold text-primary-text lg:hidden"
+        >
+          Close
+        </button>
       </div>
       <div className="max-h-[50vh] overflow-y-auto">
         {hits.map((i, k) => (
@@ -642,16 +368,16 @@ function QuickFind({
               k === hit ? 'bg-accent' : ''
             }`}
           >
-            {food && ITEM_ICONS[i.label] && (
+            {icons[i.label] && (
               <span className="bx sm:hidden">
-                <Icon d={ITEM_ICONS[i.label]!} size={20} />
+                <Icon d={icons[i.label]!} size={20} />
               </span>
             )}
             <span
               className={`name flex items-center gap-2.5 text-[15px] ${i.built ? '' : 'text-muted-foreground'}`}
             >
-              {nameOf(i)}
-              {food && <span className="text-sm text-muted-foreground">{HELP[i.label]}</span>}
+              {pageName(i.label)}
+              <span className="text-sm text-muted-foreground">{help[i.label]}</span>
               {!i.built && <NotBuiltTag />}
             </span>
             <span className="path font-mono text-[11px] text-muted-foreground">

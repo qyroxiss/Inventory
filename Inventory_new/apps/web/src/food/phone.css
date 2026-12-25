@@ -4,45 +4,45 @@
    Not in a layer, so it wins over the utilities a page carries for the computer. */
 
 @media screen and (max-width: 1023px) {
-  html.food {
+  html.book {
     --top-h: 66px;
     --tabs-h: 62px;
     /* The paper's own edge; its bars run out over it. */
     --pad: 24px;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  html.food main {
+  html.book main {
     padding: calc(var(--top-h) + 14px) 14px 20px;
     /* A box that takes the cursor is never left under the bars. */
     scroll-padding: calc(var(--top-h) + 40px) 0 96px;
   }
 
   /* The page is the paper, edge to edge. */
-  html.food main:has(.ledger-paper, .fd-sheet) {
+  html.book main:has(.ledger-paper, .fd-sheet) {
     padding: var(--top-h) 0 0;
   }
-  html.food main :is(.ledger-paper, .fd-sheet) {
+  html.book main :is(.ledger-paper, .fd-sheet) {
     /* As tall as what it holds, so the paper and its bars never end half-way. */
     flex: 1 0 auto;
     gap: 12px;
     padding: 10px var(--pad) 0;
     border: 0;
   }
-  html.food main .ledger-paper > .w-px {
+  html.book main .ledger-paper > .w-px {
     display: none;
   }
   /* A page without a bar of its own ends clear of the raised +. */
-  html.food main :is(.ledger-paper, .fd-sheet):not(:has(.page-acts, .fd-savebar, .role-acts)) {
+  html.book main :is(.ledger-paper, .fd-sheet):not(:has(.page-acts, .fd-savebar, .role-acts)) {
     padding-bottom: 26px;
   }
-  html.food main .ledger-paper:has(.rp-total) {
+  html.book main .ledger-paper:has(.rp-total) {
     padding-bottom: 0;
   }
   /* The bars run to the paper's edges. */
-  html.food main :is(.ledger-paper, .fd-sheet) .page-acts {
+  html.book main :is(.ledger-paper, .fd-sheet) .page-acts {
     margin-inline: calc(-1 * var(--pad));
   }
-  html.food main .role-acts {
+  html.book main .role-acts {
     bottom: 0;
   }
 
@@ -406,7 +406,7 @@
   }
 
   /* ── A page's buttons, always in view at its foot ── */
-  html.food .page-acts,
+  html.book .page-acts,
   .fd-savebar {
     position: sticky;
     bottom: 0;
@@ -422,14 +422,14 @@
     border-top: 1px solid var(--foreground);
     background: var(--card);
   }
-  html.food .page-acts {
+  html.book .page-acts {
     gap: 2px;
   }
-  html.food .page-acts > span {
+  html.book .page-acts > span {
     display: none;
   }
   /* A small picture over its word; the green button takes the room that's left. */
-  html.food .page-acts > button {
+  html.book .page-acts > button {
     display: flex;
     flex: 0 1 64px;
     flex-direction: column;
@@ -448,10 +448,10 @@
     line-height: 1.05;
     white-space: normal;
   }
-  html.food .page-acts > button.border-destructive {
+  html.book .page-acts > button.border-destructive {
     color: var(--destructive);
   }
-  html.food .page-acts > :is(.bg-primary, .main) {
+  html.book .page-acts > :is(.bg-primary, .main) {
     flex: 1 1 130px;
     flex-direction: row;
     justify-content: space-between;
@@ -465,7 +465,7 @@
     text-align: left;
     white-space: normal;
   }
-  html.food .bar-icon {
+  html.book .bar-icon {
     display: block;
     width: 22px;
     height: 22px;
@@ -475,18 +475,18 @@
     margin-inline: calc(-1 * var(--pad));
   }
   /* Five buttons leave less room for the green one's words. */
-  html.food .page-acts:has(> button:nth-of-type(5)) > :is(.bg-primary, .main) {
+  html.book .page-acts:has(> button:nth-of-type(5)) > :is(.bg-primary, .main) {
     padding-inline: 11px;
     font-size: 15px;
     line-height: 1.15;
   }
-  html.food .page-acts:has(> button:nth-of-type(5)) > button > span[aria-hidden] {
+  html.book .page-acts:has(> button:nth-of-type(5)) > button > span[aria-hidden] {
     display: none;
   }
-  html.food .page-acts:has(> button:nth-of-type(5)) > button:not(.bg-primary, .main) {
+  html.book .page-acts:has(> button:nth-of-type(5)) > button:not(.bg-primary, .main) {
     flex-basis: 56px;
   }
-  html.food .page-acts > button:only-of-type {
+  html.book .page-acts > button:only-of-type {
     margin-left: 0;
   }
   .fd-savebar .sum {
@@ -528,18 +528,18 @@
   }
 
   /* ── Older pages' boxes: big enough to tap, and an iPhone doesn't zoom in on 16px letters ── */
-  html.food main :is(input, select, textarea).field-box,
-  html.food main .field-box:not(textarea) {
+  html.book main :is(input, select, textarea).field-box,
+  html.book main .field-box:not(textarea) {
     min-height: 44px;
     font-size: 16px;
   }
-  html.food main input:not([type='checkbox'], [type='radio'], [type='date']) {
+  html.book main input:not([type='checkbox'], [type='radio'], [type='date']) {
     font-size: 16px;
   }
-  html.food main [class*='h-[34px]'] {
+  html.book main [class*='h-[34px]'] {
     height: 44px;
   }
-  html.food main button:is(.h-7, .h-8, .h-9),
+  html.book main button:is(.h-7, .h-8, .h-9),
   .fd-pick.small {
     height: 42px;
   }
@@ -582,34 +582,34 @@
 
 /* ── Phones ── The heading is one line, and popups come up from the thumb. */
 @media screen and (max-width: 767px) {
-  html.food {
+  html.book {
     --pad: 14px;
   }
   /* The tile this page was opened from has just said it. */
-  html.food main :is(.ledger-paper, .fd-sheet) h1 + p {
+  html.book main :is(.ledger-paper, .fd-sheet) h1 + p {
     display: none;
   }
 
   /* Back and the heading. */
-  html.food .report-head {
+  html.book .report-head {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 6px 12px;
     padding-bottom: 9px;
   }
-  html.food .report-head > .flex-1 {
+  html.book .report-head > .flex-1 {
     display: none;
   }
-  html.food .report-head .report-sub {
+  html.book .report-head .report-sub {
     grid-row: 2;
     grid-column: 1 / -1;
     font-size: 12.5px;
   }
-  html.food .report-head h1 {
+  html.book .report-head h1 {
     font-size: 27px;
     line-height: 1.02;
   }
-  html.food .report-head > button {
+  html.book .report-head > button {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
@@ -622,41 +622,41 @@
     font-weight: 500;
     line-height: 1;
   }
-  html.food .report-filters {
+  html.book .report-filters {
     gap: 10px;
   }
-  html.food .report-filters > label[for='rp-month'] {
+  html.book .report-filters > label[for='rp-month'] {
     flex: 1 1 100%;
     width: auto;
   }
-  html.food .report-filters > label:not([for='rp-month']):has(.field-box, select) {
+  html.book .report-filters > label:not([for='rp-month']):has(.field-box, select) {
     flex: 1 1 calc(50% - 10px);
     width: auto;
     min-width: 0;
   }
-  html.food .master-head {
+  html.book .master-head {
     flex-direction: row;
     align-items: center;
     gap: 12px;
     padding-bottom: 9px;
   }
-  html.food .master-head > :first-child {
+  html.book .master-head > :first-child {
     display: contents;
   }
-  html.food .master-head > :first-child > span {
+  html.book .master-head > :first-child > span {
     display: none;
   }
-  html.food .master-head h1 {
+  html.book .master-head h1 {
     order: 1;
     font-size: 28px;
   }
 
   /* ── Popups come up from the thumb ── One with boxes to type in stays where the keyboard
      doesn't cover it. */
-  html.food dialog.dlg {
+  html.book dialog.dlg {
     max-width: 100%;
   }
-  html.food
+  html.book
     dialog.dlg[open]:not([role='alertdialog'], :has(input:not([type='checkbox']), textarea)) {
     position: fixed;
     width: 100%;
@@ -666,23 +666,23 @@
     overflow-y: auto;
     animation: fd-sheet-up 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  html.food dialog.dlg[open]:has(input:not([type='checkbox']), textarea) {
+  html.book dialog.dlg[open]:has(input:not([type='checkbox']), textarea) {
     max-width: calc(100% - 20px);
   }
 }
 
 @media screen and (max-width: 639px) {
   /* Quick find opens at the top, clear of the keyboard: a page's picture, name and plain words. */
-  html.food dialog.quick-find[open] {
+  html.book dialog.quick-find[open] {
     margin-top: 10px;
   }
-  html.food .quick-find .hit {
+  html.book .quick-find .hit {
     justify-content: flex-start;
     gap: 12px;
     min-height: 58px;
     padding-inline: 16px;
   }
-  html.food .quick-find .bx {
+  html.book .quick-find .bx {
     display: grid;
     flex: none;
     place-items: center;
@@ -691,17 +691,17 @@
     background: var(--accent);
     color: var(--primary-text);
   }
-  html.food .quick-find .name {
+  html.book .quick-find .name {
     flex-direction: column;
     align-items: flex-start;
     gap: 0;
     font-weight: 600;
   }
-  html.food .quick-find .name > span {
+  html.book .quick-find .name > span {
     font-size: 13px;
     font-weight: 400;
   }
-  html.food .quick-find .path {
+  html.book .quick-find .path {
     display: none;
   }
 
@@ -751,7 +751,7 @@
 
   /* ── Dashboard ── Room around everything (owner, 2026-12-25: "looking congested"): the figures
      are cards of their own, the four small actions two across, and fewer lines between them. */
-  html.food main:has(.fd-home) {
+  html.book main:has(.fd-home) {
     padding: calc(var(--top-h) + 20px) 16px 28px;
   }
   .fd-home,
@@ -958,16 +958,16 @@
   .rp-total button {
     white-space: nowrap;
   }
-  html.food .page-acts {
+  html.book .page-acts {
     padding-inline: 8px;
   }
-  html.food .page-acts > button {
+  html.book .page-acts > button {
     min-width: 44px;
   }
-  html.food .page-acts:has(> button:nth-of-type(5)) > button:not(.bg-primary, .main) {
+  html.book .page-acts:has(> button:nth-of-type(5)) > button:not(.bg-primary, .main) {
     flex-basis: 48px;
   }
-  html.food .page-acts:has(> button:nth-of-type(5)) > :is(.bg-primary, .main) {
+  html.book .page-acts:has(> button:nth-of-type(5)) > :is(.bg-primary, .main) {
     margin-left: 4px;
     padding-inline: 8px;
     font-size: 14px;
@@ -1166,7 +1166,7 @@
   }
 }
 @media screen {
-  html.food main .report-page:has(.rp-cards) {
+  html.book main .report-page:has(.rp-cards) {
     height: auto;
   }
 }

@@ -26,7 +26,9 @@ app with one addition: **each customer account has an industry**, chosen in the 
 | Which look opens | `apps/web/src/industry.tsx`; `router.tsx` pairs the screens with `byIndustry(usual, food)` |
 | What a bill does, **shared by both looks** | `apps/web/src/screens/transactions/salesBill.tsx`, `purchaseBill.tsx`; dashboard figures in `screens/main/useDashboard.ts` |
 | What a voucher does, **shared by both looks** | `apps/web/src/screens/vouchers/cashBank.tsx`, `journal.tsx`, `note.tsx` |
-| The Food & Dairy look | `apps/web/src/food/`: layout, drawings, plain-word lines, `food.css`; phones and tablets in `phone.tsx` and `phone.css` |
+| The frame, menu, Dashboard, section pages, phone design and second sign-in page, **shared by both looks** | `apps/web/src/food/` (named after the look it was made for): `FoodFrame.tsx`, `FoodDashboard.tsx`, `FoodSection.tsx`, `ShopFront.tsx`, `phone.tsx`, `food.css`, `phone.css`, `books.css` |
+| What is different in it for each industry: name, words, icons, drawings, shop | `apps/web/src/trade/trade.tsx` (`useTrade()`), `trade/tyreArt.tsx`, `food/words.ts`, `food/icons.ts`, `food/art.tsx` |
+| Food & Dairy only: its bills, vouchers, Delete in the lists, Damage Claim | `apps/web/src/food/`, `screens/transactions/claimWords.ts` |
 
 A rule changed in the shared files changes both looks. To change something for one industry only, test
 `useIndustry()` at that point, and check the same rule on the server.
@@ -83,7 +85,7 @@ name and figure in it is made up). All its accounts use the password **password1
 | Sign in as | To see |
 |---|---|
 | `food@example.com` | The Food & Dairy look. Open Sample Food Agency, then **admin / secret1** |
-| `tyre@example.com` | The Tyre look, with no company yet |
+| `tyre@example.com` | The Tyre look. Open Sample Tyre House, then **admin / secret1** |
 | `demo@example.com` | The Owner Panel, where each customer's industry is chosen |
 
 **To work as the desktop app does** (no account sign-in, account `local`): start the API with `$env:LOCAL_ACCOUNT='1'; pnpm --filter @qi/api dev`. This is for local development only; the server refuses it when `DATABASE_URL` is set.

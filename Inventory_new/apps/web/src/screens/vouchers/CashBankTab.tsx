@@ -157,7 +157,7 @@ export function CashBankTab({ kind }: { kind: Kind }) {
             />
           </FieldRow>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 max-lg:contents">
           <VoucherButtons
             removeLabel="Remove"
             canRemove={inEdit}

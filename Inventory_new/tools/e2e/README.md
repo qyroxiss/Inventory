@@ -21,10 +21,14 @@ A real browser goes through the whole app on a **fresh** database:
    - Two-step login turned on, then signing in with the code.
 
 With `E2E_LOOK=food` the owner first creates a **Food & Dairy** customer, who signs in on the same page.
-Steps 2–7 then run as that customer on the Food & Dairy look, followed by `food-steps.mjs` (its
-dashboard, menu, Quick find, the bill's − and +, a saved bill, the phone menu) instead of step 8.
+Steps 2–7 then run as that customer on the Food & Dairy look, followed by `food-steps.mjs` (its bills,
+vouchers and lists) instead of step 8.
 
-The steps are in `steps.mjs`, `tyre-steps.mjs`, `food-steps.mjs` and `owner-steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
+Both looks go through `frame-steps.mjs`: the shop on the second sign-in page, the Dashboard, the menu,
+Quick find and the phone design. On the Tyre look it also checks that Save is in view on every bill and
+voucher on a phone.
+
+The steps are in `steps.mjs`, `frame-steps.mjs`, `tyre-steps.mjs`, `food-steps.mjs` and `owner-steps.mjs`. Each prints `ok N` or `not ok N` and stops on the first failure, leaving a screenshot in `shots/`.
 
 ## Run it
 

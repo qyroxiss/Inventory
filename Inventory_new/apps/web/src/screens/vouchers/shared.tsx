@@ -8,6 +8,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { BackButton } from '../../components/BackButton.tsx';
+import { BarIcon } from '../../components/BarIcon.tsx';
 import { Heading } from '../../components/ledger.tsx';
 import { inputClass } from '../../components/master.tsx';
 import { useCanEdit } from '../../access.tsx';
@@ -414,8 +415,9 @@ export function VoucherButtons({
   // Role Permissions: on a View only page nothing can be saved, changed or cancelled.
   const canEdit = useCanEdit();
   return (
-    <div className="flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground bg-background py-3.5">
+    <div className="page-acts flex flex-none flex-wrap items-center gap-2.5 border-t-[3px] border-double border-foreground py-3.5">
       <button type="button" onClick={onView} className={BTN}>
+        <BarIcon of="View" />
         View
       </button>
       <button
@@ -424,13 +426,16 @@ export function VoucherButtons({
         disabled={!canRemove || !canEdit}
         className={`${BTN} border-destructive text-destructive`}
       >
+        <BarIcon of="Remove" />
         {removeLabel}
       </button>
       <button type="button" onClick={onPrint} className={BTN}>
+        <BarIcon of="Print" />
         Print
       </button>
       <span className="flex-1 max-sm:hidden" />
       <button type="button" onClick={onClear} className={BTN}>
+        <BarIcon of="Clear" />
         Clear
       </button>
       <button
