@@ -6,8 +6,11 @@
 MDA has one page with five tabs; here each tab has its menu item's own address. MDA's tab rail
 is left out on laptops, where the left menu already lists the five vouchers (owner,
 2026-10-07). On tablets and phones that menu is folded behind ☰, so the tabs show as one row
-above the form there. Each tab
-keeps an unsaved entry while you look at another one, as MDA's tabs do.
+above the form there.
+
+**Nothing unsaved is kept** (owner, 2026-12-25). Leaving a voucher, or opening the same one again
+from the menu or Quick find, starts it empty. MDA's tabs kept an unsaved entry, and so did this page
+until then. The same goes for every other page.
 
 | Tab | Address | Types | Code |
 |---|---|---|---|
@@ -93,7 +96,7 @@ keeps an unsaved entry while you look at another one, as MDA's tabs do.
   3. Otherwise the A4 voucher appears with a Print button, laid out as MDA's: company block,
      title, voucher no. and date (and "Debited in A/c" for bank receipts), party block, "A Sum
      Of" in words, the amount, "On Account Of", and the signatory footer.
-  4. The footer reads "Printed by Inventory"; MDA's own line is left out.
+  4. The footer reads "Printed by Q Inventory"; MDA's own line is left out.
 
 ## Journal
 

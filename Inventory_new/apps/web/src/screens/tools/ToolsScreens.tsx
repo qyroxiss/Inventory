@@ -8,6 +8,7 @@ import {
   seriesMessages as sm,
   seriesProblem,
 } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../../api.ts';
@@ -1037,7 +1038,7 @@ function OpeningBalances() {
         OPENING BALANCES
       </h2>
       {info.isLoading ? (
-        <p className="m-0 text-sm text-muted-foreground">Loading…</p>
+        <Waiting />
       ) : prev ? (
         <>
           <p className="m-0 text-sm leading-relaxed text-muted-foreground">

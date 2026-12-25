@@ -206,12 +206,22 @@ itemDisc  = Σ disA (display only);  qty = Σ qty
 - The bill discount is applied **after tax**. It does not reduce taxable value; it is posted to Discount Allowed.
 - On screen, "Total" = `round2(subTotal + cgst + sgst + igst)`.
 
+**The rebuild has both ways** (`saleTotals` in packages/core/src/sales.ts; `sales.discAfterTax` says which one a bill uses):
+- **Food & Dairy, new bills:** off the Total, after tax, as MDA does. GST stays on the full value (owner's decision, 2026-12-25).
+- **The usual look, new bills:** before tax, shared over the lines (Q-28, the owner's earlier decision).
+- **A saved bill keeps the way it was made**, whichever look opens it, and so does a return made against it. Bills imported from MDA are after tax.
+
 ### 5.2 Purchase totals (`PurcTotals.of`)
 - `gross = round2(subTotal + sgst + cgst + igst)`
 - `roundOff = roundOff(gross)`
 - `net = round2(gross + roundOff)`
 - `discount = Σ disA` (display only)
 - **There is no bill-level discount.**
+
+**Added in the rebuild (2026-12-25, at the owner's request), on the Food & Dairy bill** (`purcTotals` in packages/core/src/purchases.ts):
+- `billDisc` = % of gross, or the amount typed; the % wins. It comes off after tax, so the input credit stays as billed.
+- `roundOff` is worked out on `gross - billDisc + freight`. It can be typed to match the supplier's own bill, up to ₹10 either way. Changing an item, the discount or the freight makes it automatic again.
+- `net = round2(gross - billDisc + freight + roundOff)`
 
 ### 5.3 Recompute triggers
 Changing the party (customer or supplier) recomputes **every line** with:
@@ -254,6 +264,7 @@ Lines under 0.005 are skipped. ΣDr must equal ΣCr within 0.005, or the save fa
 | PUR001 Purchase A/c | subTotal | |
 | TAX003 Input IGST **or** TAX001 + TAX002 Input CGST/SGST | taxes | |
 | TAX007 Round Off | if > 0 | if < 0 (abs) |
+| PUR004 Discount Received (rebuild, 2026-12-25; made when first needed) | | billDisc |
 | Supplier | | net |
 
 **The voucher header** (type `PUR`): RefNo = BillNo; RefDate = SuppInvDate.
@@ -597,7 +608,7 @@ The register stays as a map of non-obvious behaviours, so no one "fixes" them by
 
 - **Masters:** Q-10 (ledger GSTIN, PAN and email checked; company email and PIN), Q-11 (ledger Country, Aadhar, Sales Executive and Reg. Type saved; Sales Executive has its own master), Q-15 (duplicate names ignore case), Q-16/Q-17/Q-18 (user-made groups can be updated and removed, built-in ones renamed only; nothing with sub groups or ledgers under it is removed; a moved sub group takes its new parent's type), Q-19 (Stock Item units come from Unit Master), Q-33 (a new item takes its stock group's GST and HSN), Q-34 (the opening-balance date is the open year's), Q-37/Q-38/Q-39/Q-40/Q-41/Q-42 (no duplicate on Update; a unit keeps its long name; nothing in use is removed; items and ledgers can be made inactive).
 - **Vouchers:** Q-13/Q-43 (Update writes the bill reference again), Q-14/Q-46 (a note's reason comes back), Q-23/Q-47 (bank vouchers print "By Bank"), Q-24 (inactive ledgers aren't offered), Q-26 (sub groups at any depth are included). Journal, Debit Note and Credit Note print.
-- **Bills:** Q-07 (Update keeps the voucher number), Q-08 (a series can start from a chosen number), Q-22 (missing Sale Type or Name is said, not only shown red), Q-27 (stock is checked as on the bill date and in the bill's godown), Q-28 (the bill discount comes off **before** tax and is shared over the lines, so GST is on the discounted value; owner's decision), Q-30 (a cash sale picks its Cash or Bank account), Q-49 (a blank purchase narration posts as "Purchase <bill no>"), Q-51 (a cash sale can be to a walk-in customer), Q-52 (the sale's Location is a godown and applies to every line), Q-53 (a reopened bill keeps its customer). Sales Invoice has a Narration. The invoice prints the Mailing Name, Website and items' Print Names.
+- **Bills:** Q-07 (Update keeps the voucher number), Q-08 (a series can start from a chosen number), Q-22 (missing Sale Type or Name is said, not only shown red), Q-27 (stock is checked as on the bill date and in the bill's godown), Q-28 (the bill discount comes off **before** tax and is shared over the lines, so GST is on the discounted value; owner's decision. Since 2026-12-25 a new Food & Dairy bill takes it off **after** tax instead, §5.1), Q-30 (a cash sale picks its Cash or Bank account), Q-49 (a blank purchase narration posts as "Purchase <bill no>"), Q-51 (a cash sale can be to a walk-in customer), Q-52 (the sale's Location is a godown and applies to every line), Q-53 (a reopened bill keeps its customer). Sales Invoice has a Narration. The invoice prints the Mailing Name, Website and items' Print Names.
 - **Dashboard and tools:** Q-02 (a new user starts as Viewer), Q-03 (a new year gets the company's users and roles; owner's decision), Q-04 (five wrong passwords lock the user name for 15 minutes), Q-05 (a new company gets the current year), Q-06 (year dates in order, matching the name, not overlapping), Q-31 (cash balance includes sub groups), Q-32 (journals show neither in nor out), Q-36 ("View all" opens the Day Book), Q-54 (the last active Admin can't be demoted or switched off; you can't change your own role).
 - **Already fixed earlier:** Q-01, Q-09, Q-12, Q-21/Q-44, Q-25, Q-29, Q-35, Q-45, Q-48, Q-50.
 - **Still open:** Q-20 in part (barcode, cess and reorder levels are not on the Stock Item form).

@@ -6,9 +6,12 @@
 // Details, where Save opens it at an empty compulsory one; Location is filled with the first
 // godown and can be left blank; the quantity is on the entry's second line. State and GST aren't
 // shown, as on the sale: a supplier in the company's own state is CGST + SGST, any other IGST.
+// The right-hand box takes a discount on the whole bill (off its Total, after GST) above Freight,
+// and a Round Off that fills itself until the supplier's own is typed (owner, 2026-12-25).
 
-import { SUPPLIER_GROUP, purchaseMessages as pm, round2 } from '@qi/core';
+import { SUPPLIER_GROUP, purchaseMessages as pm } from '@qi/core';
 import { useState } from 'react';
+import { Waiting } from '../components/Logo.tsx';
 import { NewItemButton, NewLedgerButton } from '../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../components/Serials.tsx';
 import { fa, faIN, fq } from '../format.ts';
@@ -37,10 +40,12 @@ import {
   Figure,
   ItemsPart,
   QtyBox,
+  RoundOffBox,
   SavedPopup,
   Shown,
   TotalPanel,
   type SavedBill,
+  BillDiscountBoxes,
 } from './bill.tsx';
 
 /** Enter follows these numbers. */
@@ -54,6 +59,11 @@ const NAV = {
   discPct: 16,
   discAmt: 17,
   add: 18,
+  billDiscPct: 19,
+  billDiscAmt: 20,
+  freight: 21,
+  roundOff: 22,
+  save: 23,
 } as const;
 
 export function FoodPurchaseInvoice() {
@@ -63,12 +73,18 @@ export function FoodPurchaseInvoice() {
     start: 'supplier',
     onSaved: setSaved,
     moreInOther: true,
+    wholeBill: true,
   });
   const page = {
     title: ['Purchase', 'Invoice'] as [string, string],
     art: <PurchaseArt />,
   };
-  if (!s) return <BillSheet {...page} />;
+  if (!s)
+    return (
+      <BillSheet {...page}>
+        <Waiting className="m-auto py-16" />
+      </BillSheet>
+    );
   const { data, setup, h, set, lines, entry, setE, errors, editing, totals } = s;
 
   const itemBox = (kind: 'code' | 'name', active: boolean) => {
@@ -298,24 +314,45 @@ export function FoodPurchaseInvoice() {
             net={faIN(totals.net)}
             figures={[
               ['Qty', fq(totals.qty)],
+              totals.discount > 0 && ['Discount On Items', faIN(totals.discount)],
               ['Sub Total', faIN(totals.subTotal)],
-              totals.discount > 0 && ['Discount', faIN(totals.discount)],
               h.interState && ['IGST', faIN(totals.igst)],
               !h.interState && ['SGST', faIN(totals.sgst)],
               !h.interState && ['CGST', faIN(totals.cgst)],
-              ['Total', faIN(round2(totals.subTotal + totals.cgst + totals.sgst + totals.igst))],
-              totals.roundOff !== 0 && ['Round Off', fa(totals.roundOff)],
+              ['Total', faIN(totals.total)],
+              totals.billDisc > 0 && ['Less Discount', `−${faIN(totals.billDisc)}`],
             ]}
             boxes={
-              <Field id="pi-freight" label="Freight" flex="1 1 100%">
-                <NumBox
-                  id="pi-freight"
-                  format={fa}
-                  value={h.freight}
-                  onChange={(freight) => set({ freight })}
+              <>
+                <BillDiscountBoxes
+                  id="pi"
+                  nav={[NAV.billDiscPct, NAV.billDiscAmt]}
+                  pct={h.billDiscPct}
+                  amt={h.billDiscAmt}
+                  worked={totals.billDisc}
+                  onChange={set}
                 />
-              </Field>
+                <Field id="pi-freight" label="Freight" flex="1 1 90px">
+                  <NumBox
+                    id="pi-freight"
+                    format={fa}
+                    nav={NAV.freight}
+                    value={h.freight}
+                    onChange={(freight) => set({ freight })}
+                  />
+                </Field>
+                <Field id="pi-roundOff" label="Round Off" flex="1 1 90px">
+                  <RoundOffBox
+                    id="pi-roundOff"
+                    nav={NAV.roundOff}
+                    value={totals.roundOff}
+                    typed={s.typedRound !== null}
+                    onChange={s.setRoundOff}
+                  />
+                </Field>
+              </>
             }
+            saveNav={NAV.save}
             saveLabel={s.saving ? 'Saving...' : editing === null ? 'Save' : 'Update'}
             saveOff={s.saving || !s.canEdit || s.shownCancelled}
             onSave={() => void s.once(s.save)}

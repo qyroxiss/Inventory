@@ -9,10 +9,11 @@ purchase bills, following the GST return formats.
     roll-up and the audit wording.
   - `packages/services/src/gst.ts`: the queries and the audit checks.
   - `apps/web/src/screens/gst/GstReports.tsx`.
+  - GSTR-9: `packages/core/src/gstr9.ts` and `apps/web/src/screens/gst/Gstr9Screen.tsx`.
 - **API:** `/api/gst/gstr1`, `/gstr3b`, `/hsn?side=out|in`, `/itc` and `/audit`, each taking
-  `?from&to`.
+  `?from&to`. GSTR-9 has `GET` and `PUT /api/gst/gstr9`, always for the open year.
 - **Addresses:** `/app/gstr-1`, `/app/gstr-3b`, `/app/gst-audit`, `/app/hsn-summary`,
-  `/app/input-tax-credit`.
+  `/app/input-tax-credit`, `/app/gstr-9`.
 
 ## Shared rules
 
@@ -87,8 +88,36 @@ purchase bills, following the GST return formats.
   from the bills' tax, for example after a manual journal to a tax ledger. A warning.
 - With nothing found: "No problems found for this period."
 
+## GSTR-9 (annual return)
+
+Added 2026-12-25 at the owner's request, in both looks. It prepares the return for checking; filing is
+done on the GST portal.
+
+- **Form:** Tables 4 to 18 with the rows of Notification 13/2025-Central Tax (17-09-2025): 6A1, 6A2,
+  7A1, 7A2, 8H1 and Table 9's new columns; 8B counts 6B alone. Notification 05/2026-Central Tax
+  (26-10-2026) carries the relaxations on from FY 2025-26. The government changes this form often:
+  check for a newer notification each year.
+- **Period:** the open financial year, always whole.
+- **Filled from the bills:**
+  - 4A sales without a GSTIN, less their returns; 4B sales with one; 4I returns from them.
+  - 5D, 5E and 5F: untaxed sales, by the item's Registration Type (Exempted, Nil Rated, Non-GST); 5H their
+    returns.
+  - 6A and 6B (Inputs): credit from purchases whose supplier has a valid GSTIN, as in Input Tax Credit.
+  - 17 and 18: the outward and inward HSN summaries. 17 has the returns taken off.
+- **Typed:** everything the bills can't say, such as 8A (GSTR-2B), imports, reversals and tax paid in
+  cash. 6A, 9, 13 and 14 start with the app's figure and can be typed over. Kept per year in
+  `gstr9_entries`, included in backups.
+- **Worked out:** every sub-total, total and difference, by the same code on the screen and in the tests.
+  6J is warned about when it isn't nil.
+- **Turnover:** 5N is shown with the ₹2 crore exemption and the due date (31 December after the year).
+- **Permission:** its own page in Role Permissions. Until an Admin sets it, it is never more open than
+  GSTR-3B. A Viewer can look but not save.
+- **Print:** the whole form, on A4.
+
 ## Checked
 
+- **GSTR-9:** `packages/core/test/gstr9.test.ts`, `packages/services/test/whole-bill-discount.test.ts` and
+  `apps/api/test/permissions.test.ts`; the browser walk-through types a figure, saves and opens it again.
 - **Core** (`packages/core/test/gst.test.ts`): the B2B / B2C Large / B2C Small / nil split, and
   the set-off order in both directions.
 - **Service** (`packages/services/test/gst.test.ts`), on a hand-checked month:

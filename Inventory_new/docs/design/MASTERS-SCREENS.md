@@ -30,7 +30,7 @@
   | Update Company | Saves, shows `… updated successfully`, stays on the page |
   | New | Clears the form (editing only) |
   | Delete | MDA's confirmation, then `Company "X" deleted`, then a cleared form. The company's years go too; its books are kept (MDA keeps the .db files). |
-  | Print | MDA's "COMPANY MASTER" sheet through the browser's print dialog; the footer reads "Printed by Inventory" (unbranded) |
+  | Print | MDA's "COMPANY MASTER" sheet through the browser's print dialog; the footer reads "Printed by Q Inventory" (unbranded) |
 
 - **Messages:** `Required`, `GSTIN must be 15 characters`, `Invalid GSTIN format`, `Invalid GSTIN check digit`, `PAN must look like AAAAA9999A`, `No companies found`, `Error saving company: …`.
 - **Left out on the web:** "Company Data Path". MDA shows a fixed Windows folder there; it will be shown in the desktop app only.

@@ -1,4 +1,9 @@
-# Logo — prepared, not in use
+# Logo
+
+The logo in use is under "With the Qyroxis logo" below. The first part is the older green mark, kept for
+reference: the browser tab had it until 2026-12-25.
+
+## The older mark (not in use)
 
 **Status:** designed on 2026-10-03, at the owner's request, for later use. The app stays
 **unbranded** until the owner says otherwise — nothing here is wired into the site or build.
@@ -31,3 +36,38 @@ period — exactly `Wordmark()` in
 [apps/web/src/screens/AccountScreen.tsx](../../apps/web/src/screens/AccountScreen.tsx). There's no
 separate source file for the lockup; regenerate it from the favicon SVG and that same component's
 styling if a different size or format is needed.
+
+## With the Qyroxis logo (in use since 2026-12-25)
+
+The owner's own logo files are in [qyroxis/](qyroxis/): the Q alone and the whole word, each for a light
+and a dark background. The site draws them in
+[apps/web/src/components/Logo.tsx](../../apps/web/src/components/Logo.tsx), traced from these files.
+
+- **The name is "Q Inventory", everywhere** (owner, 2026-12-25): the logo, the browser tab, the bottom bar,
+  "Printed by" lines, two-step login, a phone's home screen and messages. `packages/core/src/brand.ts`
+  has it as text.
+- The logo is in **the site's own heading font**, Instrument Serif: the first word upright, the second in
+  italics, as in every page heading ("Sign _In_", "New _Sale_").
+- Its Q is Qyroxis's symbol, unchanged. The full stop is that symbol's blue dot.
+- **Big, on the sign-in page** (`LogoHero`): the Q above "_Inventory._", with STOCK · SALES · PURCHASE ·
+  ACCOUNTS · GST under it. As the page opens, a box, a milk carton and a tyre drop into the Q and its dot
+  grows with each, like stock being counted in; the name rises letter by letter, and a drop hops from the
+  Q to become the full stop. It takes about two seconds, once, and never holds up signing in. After that
+  the dot leans a little towards the pointer.
+- **Short, in the menu and the top bars** (`Logo`): the Q leads. In the Food & Dairy menu it stands as tall
+  as both lines, "_Inventory._" and FOOD & DAIRY, which start and end together. At that size the letters
+  are drawn a hair thicker, so their thin strokes don't fade. The dot drops in and the drop hops when the
+  app opens and when the logo is pointed at; when another page opens, the dot only gives a small bob.
+- **The waiting sign** (`Waiting`): the Q with its dot bouncing, beside "Loading…". `apps/web/index.html`
+  shows a larger one while the app itself is on its way, on a slow connection.
+- With animations turned off on the computer or phone, nothing moves and the logo is simply there.
+- The blue is Qyroxis's `#004aad`; in dark mode `#2f74e6`, or the small dots would be lost.
+- As files, for use elsewhere: `q-inventory-light.svg`, `q-inventory-dark.svg` (big) and
+  `q-inventory-short-light.svg`, `q-inventory-short-dark.svg`.
+- The browser tab, bookmarks and a phone's home screen show the Q (`apps/web/public`). The tab's follows
+  the browser's light or dark; the others stand on the site's cream paper.
+
+Turned down by the owner on 2026-12-25, so don't go back to them: "by Qyroxis™" in words; "Qyroxis
+Inventory" in full, which took too much room in the menu; the bold
+QYROXIS lettering with "Inven*tory.*" (the two didn't blend); and "inventory" in Poppins, the lettering
+of QYROXIS (not the website's font, which must not change).

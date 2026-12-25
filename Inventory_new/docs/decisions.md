@@ -76,6 +76,7 @@ MDA writes a summary row there, but no screen or report ever reads it, so droppi
 
 **D-17 — Unbranded until the build is complete. (Decided 2026-10-02)**
 No product name, logo or "An MDA Softwares" footer appears anywhere. All product-facing branding comes from one file, `packages/core/src/brand.ts`, which is empty or neutral for now ("Inventory"). Branding goes in at the end by filling that file. Customers' own company details still print on their documents.
+**Changed 2026-12-25 (owner):** the owner's own Qyroxis logo and the product's name are one logo on the sign-in page, in the menu and in the top bars (`apps/web/src/components/Logo.tsx`; the files are in `design/brand/qyroxis`). The name is "Q Inventory" everywhere, in the site's own heading font, with Qyroxis's symbol as the Q and its blue dot as the full stop. Four earlier versions were turned down (`design/brand/README.md`): the logo must follow the website's font, and the website's font doesn't change. If a trademark sign is ever added, it is ™ until the mark is registered, then ®. Printed documents carry no maker's logo.
 
 **D-18 — Desktop and cloud are separate products in v1. (Decided)**
 There is no sync. Migration is one-way, through `tools/importer`.

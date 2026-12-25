@@ -146,6 +146,19 @@ The options are the same. These are layout choices:
   without Add. The usual look opens such a voucher to look at, print or cancel, not to change.
 - Journal Voucher, Debit Note and Credit Note: smaller boxes, and the entries are a grid typed in directly.
 
+**Totals, page sizes and the name** (owner's request, 25 Dec 2026):
+
+- Sales Invoice: the discount comes off the **Total**; GST stays on the full value. With a % typed, Discount
+  Amount shows what it comes to; an amount typed there takes the %'s place. The same on Purchase.
+- Purchase Invoice: the same Discount above Freight, and a Round Off that fills itself and can be typed
+  to match the supplier's bill. Changing an item, the discount or the freight makes it automatic again.
+- Pages fit without scrolling on a computer. A long bill or report scrolls inside its own grid, with the
+  headings staying put; short windows get tighter spacing (the last block of `food.css`).
+- Nothing typed is kept once a page is left. Opening the page you're on again starts it empty.
+- The product is "Q Inventory" everywhere, and so is its logo: Qyroxis's symbol as the Q, then
+  "_Inventory._" in the heading font (../brand/README.md). Never redraw the Q, and never change the website's fonts to suit a logo.
+- Reports has GSTR-9 (docs/design/GST-REPORTS.md).
+
 **Never drawn:** the Other Details, + New, Quick find, Change Year and Logout popups; the Serial No.
 boxes; IGST columns; editing or cancelling a saved bill. The app uses its usual popups for these.
 

@@ -50,6 +50,7 @@ export const HELP: Record<string, string> = {
 
   'GSTR-1': 'Sales details for GST',
   'GSTR-3B': 'Monthly GST summary',
+  'GSTR-9': 'Yearly GST return',
   'GST Audit': 'Find mistakes before filing',
   'HSN Summary': 'Totals for each HSN code',
   'Input Tax Credit': 'GST you can claim back',

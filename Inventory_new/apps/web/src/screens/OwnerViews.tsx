@@ -1,6 +1,7 @@
 // Super Admin (2026-12-02): the Owner Panel's Dashboard, Plans and Payments tabs.
 
 import { daysLeft, formatDmy, indiaToday } from '@qi/core';
+import { Waiting } from '../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../api.ts';
@@ -51,7 +52,7 @@ export function DashboardView({ onOpen }: { onOpen: (id: string) => void }) {
     queryKey: ['owner-dashboard'],
     queryFn: () => unwrap(api.api.owner.dashboard.$get()),
   });
-  if (q.isPending) return <p className="m-0 py-6 text-muted-foreground">Loading…</p>;
+  if (q.isPending) return <Waiting className="py-6" />;
   if (q.isError) return <p className="m-0 py-6 text-destructive">{q.error.message}</p>;
   const d: Dash = q.data;
   return (

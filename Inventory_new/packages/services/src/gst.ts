@@ -2,6 +2,7 @@
 // into GSTR-1, GSTR-3B, the HSN summary, the input tax credit register and the audit checks.
 
 import {
+  cleanGstr9,
   CREDITORS_GROUP,
   DEBTORS_GROUP,
   PURCHASE_LEDGERS,
@@ -9,6 +10,7 @@ import {
   gstMessages as gm,
   gstr1,
   gstr3b,
+  gstr9Auto,
   hsnSummary,
   isInterState,
   negateLines,
@@ -18,6 +20,8 @@ import {
   sumTax,
   validators,
   type AuditFinding,
+  type G9Bill,
+  type G9Typed,
   type GstBill,
   type GstLine,
   type GstNote,
@@ -26,8 +30,10 @@ import { and, asc, eq, gte, inArray, lte, schema, sql, type Db } from '@qi/db';
 import { groupFamilyCodes } from './groups.ts';
 
 const {
+  auditLog,
   books,
   companies,
+  gstr9Entries,
   ledgers,
   purchaseLines,
   purchases,
@@ -175,7 +181,7 @@ async function returnNotes(
   bookId: string,
   kind: 'PRT' | 'SRT',
   p: Period,
-): Promise<(GstNote & { gstinOk: boolean })[]> {
+): Promise<(GstNote & { gstinOk: boolean; itemCodes: string[] })[]> {
   const heads = await db
     .select()
     .from(returns)
@@ -258,6 +264,7 @@ async function returnNotes(
       againstDate: h.againstBillDate ?? '',
       againstValue: kind === 'SRT' ? saleGst.get(h.againstBillNo)?.value : undefined,
       lines: rows.filter((r) => r.returnId === h.id).map(line),
+      itemCodes: rows.filter((r) => r.returnId === h.id).map((r) => r.itemCode),
     };
   }); // prettier-ignore
 }
@@ -338,6 +345,80 @@ export async function gstr3bReport(db: Db, ctx: GstContext, p: Period) {
   const nilExempt = round2(outLines.filter((l) => l.rate <= 0).reduce((a, l) => a + l.taxable, 0));
   const itc = sumTax((await itcReport(db, ctx, p)).filter((r) => r.eligible));
   return gstr3b(outward, nilExempt, { igst: itc.igst, cgst: itc.cgst, sgst: itc.sgst });
+}
+
+// ── GSTR-9, the annual return (2026-12-25) ──────────────────────────────────────
+
+export type YearContext = GstContext & { fyFrom: string | null; fyTo: string | null };
+
+/** The year's GSTR-9: who files it, the rows its bills fill, what was typed, and the HSN
+ *  summaries. The screen works the totals out as figures are typed (core gstr9). */
+export async function gstr9Report(db: Db, ctx: YearContext) {
+  const [who] = await db
+    .select({
+      gstin: companies.gstin,
+      name: companies.compName,
+    })
+    .from(books)
+    .innerJoin(companies, eq(companies.id, books.companyId))
+    .where(eq(books.id, ctx.bookId));
+  const [entry] = await db.select().from(gstr9Entries).where(eq(gstr9Entries.bookId, ctx.bookId));
+  // A book always has its year; the widest dates stand in only if one is missing.
+  const p = { from: ctx.fyFrom ?? '1900-01-01', to: ctx.fyTo ?? '2999-12-31' };
+  const sold = await saleBills(db, ctx.bookId, p);
+  const back = await returnNotes(db, ctx.bookId, 'SRT', p);
+  const itc = sumTax((await itcReport(db, ctx, p)).filter((r) => r.eligible));
+  const items = new Map(
+    (
+      await db
+        .select({ code: stockItems.partCode, type: stockItems.regType })
+        .from(stockItems)
+        .where(eq(stockItems.bookId, ctx.bookId))
+    ).map((i) => [i.code, i.type]),
+  );
+  const typed = (bills: (GstBill & { itemCodes: string[] })[]): G9Bill[] =>
+    bills.map((b) => ({
+      gstin: b.gstin,
+      lines: b.lines.map((l, i) => ({ ...l, regType: items.get(b.itemCodes[i]!) })),
+    }));
+  return {
+    gstin: (who?.gstin ?? '').trim().toUpperCase(),
+    name: who?.name ?? '',
+    from: p.from,
+    to: p.to,
+    auto: gstr9Auto(typed(sold), typed(back), itc),
+    typed: cleanGstr9(entry?.values),
+    savedBy: entry?.modifiedBy ?? '',
+    savedAt: entry?.modifiedAt.toISOString() ?? '',
+    hsnOut: hsnSummary([...sold, ...back.map((n) => ({ ...n, lines: negateLines(n.lines) }))]),
+    hsnIn: await hsnReport(db, ctx, { ...p, side: 'in' }),
+  };
+}
+
+/** Keeps the year's typed figures; a box cleared on the screen is simply no longer sent. */
+export async function saveGstr9(
+  db: Db,
+  ctx: { bookId: string; userName: string },
+  raw: unknown,
+): Promise<{ typed: G9Typed }> {
+  const values = cleanGstr9(raw);
+  const by = { values, modifiedBy: ctx.userName, modifiedAt: new Date() };
+  await db.transaction(async (raw2) => {
+    const tx = raw2 as unknown as Db;
+    await tx
+      .insert(gstr9Entries)
+      .values({ bookId: ctx.bookId, ...by })
+      .onConflictDoUpdate({ target: gstr9Entries.bookId, set: by });
+    await tx.insert(auditLog).values({
+      bookId: ctx.bookId,
+      userName: ctx.userName,
+      action: 'UPDATE',
+      tableName: 'GSTR-9',
+      recordKey: 'Annual return',
+      details: `${Object.keys(values).length} typed figure(s)`,
+    });
+  });
+  return { typed: values };
 }
 
 /** How much a tax ledger moved in the period (Cr − Dr for output, Dr − Cr for input). */

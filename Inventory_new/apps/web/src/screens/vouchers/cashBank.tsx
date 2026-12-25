@@ -37,10 +37,8 @@ import {
   fetchLines,
   fetchList,
   fetchNextNo,
-  loadDraft,
   numberTaken,
   ofGroup,
-  saveDraft,
   useVoucherData,
   type Message,
   type VoucherRow,
@@ -82,7 +80,6 @@ export function useCashBank(kind: Kind, { many = false }: { many?: boolean } = {
   const typeOf = (bank: boolean) => (receipt ? (bank ? 'BNK' : 'RCP') : bank ? 'BPAY' : 'PAY');
   const queryClient = useQueryClient();
   const { me, ledgers, groups, ready } = useVoucherData();
-  const draftKey = `${me?.bookId}:${kind}`;
 
   const blank = (): Form => ({
     bank: false,
@@ -105,16 +102,11 @@ export function useCashBank(kind: Kind, { many = false }: { many?: boolean } = {
   const [printing, setPrinting] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
 
-  // First load: the unsaved entry left on this tab, or a fresh one with the next cash number.
+  // The page always opens fresh, with the next cash number (owner, 2026-12-25).
   useEffect(() => {
     if (!me || form) return;
-    const kept = loadDraft<Form>(draftKey);
-    if (kept) setForm(kept);
-    else void fetchNextNo(typeOf(false)).then((vchrNo) => setForm({ ...blank(), vchrNo }));
+    void fetchNextNo(typeOf(false)).then((vchrNo) => setForm({ ...blank(), vchrNo }));
   }, [me]);
-  useEffect(() => {
-    if (form && me) saveDraft(draftKey, form);
-  }, [form]);
 
   if (!ready || !form) return null;
 

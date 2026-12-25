@@ -3,6 +3,7 @@
 // password, with backup codes for a lost phone).
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Waiting } from '../components/Logo.tsx';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { api, unwrap } from '../api.ts';
@@ -64,9 +65,7 @@ export function ActivityDialog({ open, onClose }: { open: boolean; onClose: () =
         <span className="max-sm:hidden">Details</span>
       </div>
       <div className="h-[50vh] overflow-y-auto">
-        {q.isPending && (
-          <p className="m-0 px-[26px] py-6 text-sm text-muted-foreground">Loading…</p>
-        )}
+        {q.isPending && <Waiting className="px-[26px] py-6" />}
         {q.isSuccess && rows.length === 0 && (
           <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">
             Nothing recorded yet.

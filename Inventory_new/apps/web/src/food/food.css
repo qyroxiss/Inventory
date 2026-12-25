@@ -680,6 +680,25 @@ html.food.dark {
     /* Only if a bill of crores still outgrows the page. */
     overflow-x: auto;
   }
+  /* On a computer a long bill scrolls inside its own grid, its headings and totals staying put, so
+     the boxes above it, the total and Save never leave the screen (owner, 2026-12-25). */
+  @media screen and (min-width: 1024px) {
+    .fd-lines {
+      flex: 1 1 0px;
+      min-height: 150px;
+      overflow-y: auto;
+    }
+    .fd-lines thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .fd-lines > .fd-foot {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+    }
+  }
   .fd-table {
     width: 100%;
     border-collapse: separate;
@@ -1303,9 +1322,123 @@ html.food.dark {
       padding: 14px 12px 18px;
     }
   }
+  /* A little less height than usual: User Management's last row, and a purchase whose panel has
+     its Less Discount line, still fit. */
+  @media screen and (min-width: 1024px) and (max-height: 759px) {
+    .food .fd-total {
+      gap: 9px;
+      padding-block: 11px 12px;
+    }
+    .food .fd-total dl > div {
+      padding-block: 4px;
+    }
+    .food .report-page {
+      gap: 10px;
+      padding-block: 8px;
+    }
+  }
+
+  /* A short window (a small laptop, or a browser with many bars): closer spacing, the boxes and
+     letters as they are, so every page still fits without scrolling (owner, 2026-12-25). */
+  @media screen and (min-width: 1024px) and (max-height: 719px) {
+    html.food main,
+    html.food main:has(.fd-sheet) {
+      padding-block: 8px;
+    }
+    .food .fd-sheet {
+      gap: 9px;
+      padding-block: 6px 9px;
+    }
+    .food .fd-sheet h1 {
+      font-size: 30px;
+    }
+    .food .fd-sheet .fd-lines {
+      min-height: 108px;
+    }
+    .food .fd-table .none td {
+      padding-block: 10px;
+    }
+    .food .fd-entry {
+      gap: 6px;
+      padding-block: 6px 9px;
+    }
+    .food .fd-entry > :not(.fd-row) .fd-btn.main {
+      height: 36px;
+    }
+    .food .fd-sheet textarea.field-box {
+      height: 42px;
+    }
+    .food .fd-total {
+      gap: 8px;
+      padding-block: 9px 11px;
+    }
+    .food .fd-total dl > div {
+      padding-block: 2.5px;
+    }
+    .food .fd-total .fd-btn {
+      height: 38px;
+    }
+    .food .fd-total .fd-btn.main {
+      height: 46px;
+    }
+    .food .fd-small .field-box,
+    .food .fd-small .fd-ro {
+      height: 34px;
+    }
+    .food .fd-others a {
+      min-height: 54px;
+      padding-block: 5px;
+    }
+    .food .report-page {
+      gap: 8px;
+      padding-block: 8px;
+    }
+    .food .report-page h1 {
+      font-size: 28px;
+    }
+    /* The master forms: the heading beside Back, as on every other page. */
+    .food .master-page {
+      gap: 12px;
+      padding-block: 8px 12px;
+    }
+    .food .master-head {
+      flex-direction: row;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 8px;
+    }
+    .food .master-head > :first-child {
+      display: contents;
+    }
+    .food .master-head > :first-child > span:not(.rounded-full) {
+      display: none;
+    }
+    .food .master-head h1 {
+      order: 1;
+      font-size: 34px;
+    }
+    .food .master-head p {
+      order: 2;
+      flex: 1;
+    }
+    .food .master-head .rounded-full {
+      order: 3;
+    }
+  }
   .fd-new > button {
     height: 42px;
     padding-inline: 14px;
     font-size: 15px;
+  }
+
+  /* The shortest windows: the same panel, closer still. */
+  @media screen and (min-width: 1024px) and (max-height: 659px) {
+    .food .fd-total {
+      gap: 6px;
+      padding-block: 7px 8px;
+    }
+    .food .fd-total dl > div {
+      padding-block: 1px;
+    }
   }
 }

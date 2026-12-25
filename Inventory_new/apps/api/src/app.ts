@@ -93,6 +93,8 @@ import {
   gstAudit,
   gstr1Report,
   gstr3bReport,
+  gstr9Report,
+  saveGstr9,
   hsnReport,
   itcReport,
   dayBook,
@@ -1784,6 +1786,16 @@ export function createApp(opts: AppOptions) {
       const book = await readBook(c);
       if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
       return c.json(await gstr3bReport(c.get('db'), book, c.req.valid('query')));
+    })
+    .get('/api/gst/gstr9', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await gstr9Report(c.get('db'), book));
+    })
+    .put('/api/gst/gstr9', json(contract.gstr9Save), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await saveGstr9(c.get('db'), book, c.req.valid('json').values));
     })
     .get(
       '/api/gst/hsn',

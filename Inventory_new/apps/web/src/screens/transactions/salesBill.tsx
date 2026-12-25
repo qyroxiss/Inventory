@@ -113,6 +113,8 @@ type Header = {
   interState: boolean;
   billDiscPct: string;
   billDiscAmt: string;
+  /** The bill discount comes off the Total after GST; a bill brought back keeps its own way. */
+  discAfterTax: boolean;
   /** A cash sale's Cash or Bank ledger. */
   cashAccount: string;
   narration: string;
@@ -152,6 +154,7 @@ export function useSalesBill({
   start,
   onSaved,
   moreInOther = false,
+  discAfterTax = false,
 }: {
   nav: SaleNav;
   /** The box the cursor starts on. */
@@ -159,6 +162,8 @@ export function useSalesBill({
   /** Location (filled with the first godown), a cash sale's Cash / Bank A/c and a walk-in
    *  customer's State are kept inside Other Details (Food & Dairy, owner, 2026-12-24). */
   moreInOther?: boolean;
+  /** New bills take their discount off the Total after GST (Food & Dairy, owner, 2026-12-25). */
+  discAfterTax?: boolean;
   /** Shows the saved bill in the screen's own way, instead of the usual message. */
   onSaved?: (bill: { billNo: string; name: string; net: number; isNew: boolean }) => void;
 }) {
@@ -218,6 +223,7 @@ export function useSalesBill({
     interState: false,
     billDiscPct: '0.00',
     billDiscAmt: fa(0),
+    discAfterTax,
     cashAccount: data?.cashAccounts[0]?.code ?? '',
     narration: '',
   });
@@ -249,7 +255,7 @@ export function useSalesBill({
         .join('  ·  '),
     }));
   const gstRateOf = (code: string) => data.items.find((i) => i.code === code)?.gstRate ?? 0;
-  const totals = saleTotals(lines, num(h.billDiscPct), num(h.billDiscAmt));
+  const totals = saleTotals(lines, num(h.billDiscPct), num(h.billDiscAmt), h.discAfterTax);
   // The entry row's discount: the box typed in wins, the other shows what it comes to.
   const disP = entry.discBy === 'pct' ? num(entry.discPct) : 0;
   const disA = entry.discBy === 'amt' ? num(entry.discAmt) : 0;
@@ -518,6 +524,7 @@ export function useSalesBill({
       location: h.location,
       billDiscPct: num(h.billDiscPct),
       billDiscAmt: num(h.billDiscAmt),
+      discAfterTax: h.discAfterTax,
       interState: h.interState,
       cashAccount: h.isCash ? h.cashAccount || null : null,
       narration: h.narration,
@@ -601,6 +608,7 @@ export function useSalesBill({
       interState: bill.isInterState,
       billDiscPct: f2(bill.billDiscPct),
       billDiscAmt: fa(bill.billDiscAmt),
+      discAfterTax: bill.discAfterTax,
       cashAccount: bill.cashAccount,
       narration: bill.narration,
     });

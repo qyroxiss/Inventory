@@ -3,17 +3,24 @@
 // in screens/vouchers/note.tsx.
 
 import { voucherMessages as vm } from '@qi/core';
+import { Waiting } from '../components/Logo.tsx';
 import { inputClass } from '../components/master.tsx';
 import { NewLedgerButton } from '../components/NewLedger.tsx';
 import { faIN } from '../format.ts';
 import { NotePopups, useNote, type Kind } from '../screens/vouchers/note.tsx';
 import { AmountBox, DateBox, Select, ledgerOptions } from '../screens/vouchers/shared.tsx';
-import { Field, Shown } from './bill.tsx';
+import { Field, Shown, useNewestInView } from './bill.tsx';
 import { Bad, FoodVoucherPage, VoucherBar } from './voucher.tsx';
 
 export function FoodNote({ kind }: { kind: Kind }) {
   const s = useNote(kind);
-  if (!s) return <FoodVoucherPage tab={kind} />;
+  const grid = useNewestInView(s?.form.items.length ?? 0);
+  if (!s)
+    return (
+      <FoodVoucherPage tab={kind}>
+        <Waiting className="m-auto py-16" />
+      </FoodVoucherPage>
+    );
   const { debit, word, form, set, setItem, errors, setErrors, inEdit } = s;
   const label = debit ? 'Debit Entries' : 'Credit Entries';
   const setParty = (party: string) => {
@@ -89,7 +96,7 @@ export function FoodNote({ kind }: { kind: Kind }) {
 
         <section aria-label={label} className="flex flex-1 flex-col gap-2">
           <h2 className="ledger-label m-0 font-medium text-primary-text">{label}</h2>
-          <div className="fd-lines">
+          <div ref={grid} className="fd-lines">
             <table className="fd-grid">
               <thead>
                 <tr>

@@ -78,7 +78,7 @@ export function createAccountAuth(db: Db, opts: AccountAuthOptions) {
     }),
     // Two-step login (2026-12-02): after the password, a code from an authenticator app (or a
     // backup code), for accounts that turned it on: the Super Admin's, from the Owner Panel.
-    plugins: [twoFactor({ issuer: 'Qyroxis Inventory' })],
+    plugins: [twoFactor({ issuer: 'Q Inventory' })],
     emailAndPassword: { enabled: true },
     // Always on (better-auth only turns it on when NODE_ENV is production), and counted in the
     // database so every instance shares it: 100 requests a minute per address, sign-in and

@@ -38,7 +38,7 @@ Reached from the sidebar: **Masters → Accounting Masters → Group Master** (`
   Ledger, ↑↓/Enter/double-click, only **top-level** groups (MDA's own filter — sub groups belong
   to Sub Group Master).
 - **Print** sends the same top-level list to the browser's print dialog as a plain "GROUP MASTER"
-  sheet, footer "Printed by Inventory" (unbranded), exactly like M1's "COMPANY MASTER" sheet.
+  sheet, footer "Printed by Q Inventory", exactly like M1's "COMPANY MASTER" sheet.
 - **A new book is seeded with MDA's 28 default groups** (16 top-level, 12 nested under them) the
   moment its financial year is created, the same seed MDA has always used
   (`db_service.dart:936-984`, docs/LOGIC-SPEC.md §3).

@@ -15,11 +15,14 @@ export type SaleTotals = {
   subTotal: number;
   /** Σ line discounts, shown only ("Discount On Items"). */
   itemDisc: number;
-  /** The bill-level discount, taken BEFORE tax (since 2026-11-14; MDA took it after tax: Q-28). */
+  /** The bill-level discount: before tax (since 2026-11-14; MDA took it after tax: Q-28), or off
+   *  the Total after tax on a bill marked so (Food & Dairy, 2026-12-25). */
   billDisc: number;
   sgst: number;
   cgst: number;
   igst: number;
+  /** The goods with their GST, before a discount taken after tax. */
+  total: number;
   roundOff: number;
   net: number;
   /** The lines with the bill discount shared out and their GST worked out again: what the bill
@@ -47,14 +50,23 @@ export function allocateBillDiscount(lines: SaleLine[], billDisc: number): SaleL
   });
 }
 
-/** `SaleTotals.of`: the bill discount % (of the value before tax) wins over its amount; it comes
- *  off before tax, so GST is on the discounted value. */
-export function saleTotals(lines: SaleLine[], billDiscPct = 0, billDiscAmt = 0): SaleTotals {
+/** `SaleTotals.of`: the bill discount % wins over its amount. It comes off before tax, so GST is
+ *  on the discounted value; or, with `afterTax`, off the Total with its GST, which stays as it is
+ *  on the lines (the owner's choice for Food & Dairy, 2026-12-25). Each bill keeps its own way. */
+export function saleTotals(
+  lines: SaleLine[],
+  billDiscPct = 0,
+  billDiscAmt = 0,
+  afterTax = false,
+): SaleTotals {
   const total = (list: SaleLine[], f: (l: SaleLine) => number) =>
     round2(list.reduce((a, l) => a + f(l), 0));
   const subTotal = total(lines, (l) => l.amount);
-  const billDisc = billDiscPct > 0 ? round2((subTotal * billDiscPct) / 100) : round2(billDiscAmt);
-  const taxed = allocateBillDiscount(lines, billDisc);
+  const base = afterTax
+    ? round2(subTotal + total(lines, (l) => l.sgstA + l.cgstA + l.igstA))
+    : subTotal;
+  const billDisc = billDiscPct > 0 ? round2((base * billDiscPct) / 100) : round2(billDiscAmt);
+  const taxed = afterTax ? lines : allocateBillDiscount(lines, billDisc);
   const sgst = total(taxed, (l) => l.sgstA);
   const cgst = total(taxed, (l) => l.cgstA);
   const igst = total(taxed, (l) => l.igstA);
@@ -68,6 +80,7 @@ export function saleTotals(lines: SaleLine[], billDiscPct = 0, billDiscAmt = 0):
     sgst,
     cgst,
     igst,
+    total: afterTax ? base : afterDisc,
     roundOff: round,
     net: round2(afterDisc + round),
     taxed,
@@ -131,6 +144,7 @@ export const saleMessages = {
   lineNegative: (name: string) => `Discount and GST rate cannot be negative for ${name}.`,
   billDiscNegative: 'Bill discount cannot be negative.',
   billDiscTooBig: 'Bill discount is more than the value of the items.',
+  discOverTotal: 'Discount is more than the total of the bill.',
   lineDiscount: (name: string) => `Discount is more than the value of ${name}.`,
   zero: 'Bill value cannot be zero or negative.',
   billUsed: (no: string) =>
@@ -176,6 +190,8 @@ export type SaleHeaderCheck = {
   fyLabel: string;
   billDiscPct: number;
   billDiscAmt: number;
+  /** The bill discount comes off the Total after GST. */
+  discAfterTax?: boolean;
 };
 
 /** `_validate`: the first problem with a sale, in MDA's order, or null. */
@@ -196,8 +212,9 @@ export function saleProblem(h: SaleHeaderCheck, lines: SaleLine[]): string | nul
     if (l.amount < 0) return m.lineDiscount(l.itemName);
   }
   if (h.billDiscPct < 0 || h.billDiscAmt < 0) return m.billDiscNegative;
-  const t = saleTotals(lines, h.billDiscPct, h.billDiscAmt);
-  if (t.billDisc > t.subTotal) return m.billDiscTooBig;
+  const t = saleTotals(lines, h.billDiscPct, h.billDiscAmt, h.discAfterTax);
+  if (h.discAfterTax ? t.billDisc > t.total : t.billDisc > t.subTotal)
+    return h.discAfterTax ? m.discOverTotal : m.billDiscTooBig;
   if (t.net <= 0) return m.zero;
   return null;
 }

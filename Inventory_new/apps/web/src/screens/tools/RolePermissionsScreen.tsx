@@ -18,6 +18,7 @@ import {
   type Access,
   type PageAccess,
 } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError, api, unwrap, type OkBody } from '../../api.ts';
@@ -235,11 +236,7 @@ export function RolePermissionsScreen() {
                 ))}
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto">
-                {q.isLoading && (
-                  <p className="m-0 py-8 text-center text-sm italic text-muted-foreground">
-                    Loading…
-                  </p>
-                )}
+                {q.isLoading && <Waiting className="justify-center py-8" />}
                 {pick.tab === 'roles' &&
                   roles.map((r) => {
                     const sel = role?.name === r.name;

@@ -6,6 +6,7 @@
 // opens in full (OwnerCustomer.tsx); Activity and two-step login (OwnerTools.tsx).
 
 import { DEFAULT_INDUSTRY, formatDmy, indiaToday, renewedTill, type Industry } from '@qi/core';
+import { Waiting } from '../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
@@ -415,7 +416,7 @@ function CustomersView({
           <span>Status</span>
         </div>
         <div role="list" className="min-h-0 flex-1 overflow-y-auto">
-          {pending && <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">Loading…</p>}
+          {pending && <Waiting className="px-2.5 py-6" />}
           {error && <p className="m-0 px-2.5 py-6 text-[15px] text-destructive">{error}</p>}
           {!pending && !error && rows.length === 0 && (
             <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">

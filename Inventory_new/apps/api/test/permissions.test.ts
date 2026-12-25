@@ -96,6 +96,19 @@ describe('Role Permissions over HTTP (desktop / local account)', () => {
     expect((await ravi('POST', '/api/vouchers', { vchrType: 'PAY' })).status).not.toBe(403);
   }); // prettier-ignore
 
+  test('GSTR-9: a Viewer reads it, only full access saves its figures', async () => {
+    const save = { values: { '8A.cgst': 200 } };
+    expect((await admin('PUT', '/api/gst/gstr9', save)).body).toEqual({ typed: save.values });
+    expect((await admin('GET', '/api/gst/gstr9')).body).toMatchObject({
+      typed: save.values,
+      savedBy: 'admin',
+    });
+    expect((await gita('GET', '/api/gst/gstr9')).status).toBe(200);
+    expect(await gita('PUT', '/api/gst/gstr9', save)).toEqual({ status: 403, body: { message: pm.viewOnly } });
+    expect((await ravi('GET', '/api/gst/gstr9')).status).toBe(403);
+    expect((await admin('PUT', '/api/gst/gstr9', { values: { '8A.cgst': 'x' } })).status).toBe(400);
+  }); // prettier-ignore
+
   test('a change for one user applies on their next request', async () => {
     const users = (await admin('GET', '/api/permissions')).body.users;
     const code = users.find((u: any) => u.userName === 'ravi').userCode;

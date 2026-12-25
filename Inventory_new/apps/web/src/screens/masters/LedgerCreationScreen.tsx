@@ -364,7 +364,7 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
 
   return (
     <>
-      <section className="ledger-paper relative flex min-h-full flex-col gap-6 border border-border pb-8 pl-[76px] pr-12 pt-6 print:hidden max-md:px-4 max-md:pb-6 max-md:pt-4">
+      <section className="master-page ledger-paper relative flex min-h-full flex-col gap-6 border border-border pb-8 pl-[76px] pr-12 pt-6 print:hidden max-md:px-4 max-md:pb-6 max-md:pt-4">
         <div
           aria-hidden="true"
           className="absolute inset-y-0 left-[46px] w-px bg-ledger-margin max-md:hidden"
@@ -374,7 +374,7 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
           className="absolute inset-y-0 left-[50px] w-px bg-ledger-margin max-md:hidden"
         />
 
-        <div className="flex flex-col gap-2 border-b-2 border-foreground pb-4">
+        <div className="master-head flex flex-col gap-2 border-b-2 border-foreground pb-4">
           <div className="flex flex-wrap items-center gap-4 max-md:gap-x-3 max-md:gap-y-2">
             <BackButton onClick={cancel} />
             <span className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">

@@ -158,6 +158,29 @@ export async function steps({ p, check, go, message, billSaved, BOOK_PASS, shot,
     await billSaved('08-sale');
   });
 
+  await check('a page keeps nothing typed once it is left, or opened again', async () => {
+    const find = async (page) => {
+      await p.keyboard.press('Control+k');
+      await p.getByPlaceholder('Quick find...').fill(page);
+      await p.locator('dialog[open]').getByRole('button').filter({ hasText: page }).first().click();
+      await p.locator('dialog[open]').waitFor({ state: 'detached', timeout: 5000 });
+    };
+    await go('/app/payment');
+    const note = p.locator('#cb-narration');
+    for (const next of [['Day Book', 'Payment'], ['Payment']]) {
+      await note.fill('Left behind');
+      for (const page of next) await find(page);
+      await p.waitForURL('**/app/payment', { timeout: 5000 });
+      await p.waitForFunction(() => document.querySelector('#cb-narration')?.value === '', null, {
+        timeout: 5000,
+      });
+    }
+    // One name everywhere: the logo and the browser tab.
+    await p.getByRole('img', { name: 'Q Inventory' }).first().waitFor({ timeout: 5000 });
+    const tab = await p.title();
+    if (tab !== 'Q Inventory') throw new Error(`the tab says "${tab}"`);
+  });
+
   await check('reports: Trial Balance agrees and Outstanding shows the sale', async () => {
     const api = async (path) => (await p.request.get(`${new URL(p.url()).origin}${path}`)).json();
     const me = await api('/api/book/me');

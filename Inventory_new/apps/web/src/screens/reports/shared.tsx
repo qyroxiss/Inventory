@@ -50,7 +50,7 @@ export function ReportPage({
   const navigate = useNavigate();
   const book = useBook();
   return (
-    <section className="ledger-paper relative flex min-h-full flex-col gap-3 md:h-full md:min-h-[480px] print:h-auto border border-border pb-4 pl-[76px] pr-8 pt-5 max-md:px-4 max-md:pb-6 max-md:pt-4 print:min-h-0 print:border-0 print:bg-white print:p-0 print:text-black">
+    <section className="report-page ledger-paper relative flex min-h-full flex-col gap-3 md:h-full md:min-h-[480px] print:h-auto border border-border pb-4 pl-[76px] pr-8 pt-5 max-md:px-4 max-md:pb-6 max-md:pt-4 print:min-h-0 print:border-0 print:bg-white print:p-0 print:text-black">
       <div
         aria-hidden="true"
         className="absolute inset-y-0 left-[46px] w-px bg-ledger-margin max-md:hidden print:hidden"

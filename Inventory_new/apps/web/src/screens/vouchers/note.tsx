@@ -36,10 +36,8 @@ import {
   fetchLines,
   fetchList,
   fetchNextNo,
-  loadDraft,
   numberTaken,
   ofGroup,
-  saveDraft,
   useVoucherData,
   type Message,
   type VoucherRow,
@@ -73,7 +71,6 @@ export function useNote(kind: Kind) {
   const type = debit ? 'DRN' : 'CRN';
   const queryClient = useQueryClient();
   const { me, ledgers, groups, ready } = useVoucherData();
-  const draftKey = `${me?.bookId}:${kind}`;
 
   const blank = (vchrNo = ''): Form => ({
     date: defaultVoucherDate(me?.fyFrom, me?.fyTo),
@@ -97,13 +94,9 @@ export function useNote(kind: Kind) {
 
   useEffect(() => {
     if (!me || form) return;
-    const kept = loadDraft<Form>(draftKey);
-    if (kept) setForm(kept);
-    else void fetchNextNo(type).then((no) => setForm(blank(no)));
+    // The page always opens fresh (owner, 2026-12-25).
+    void fetchNextNo(type).then((no) => setForm(blank(no)));
   }, [me]);
-  useEffect(() => {
-    if (form && me) saveDraft(draftKey, form);
-  }, [form]);
 
   if (!ready || !form) return null;
 

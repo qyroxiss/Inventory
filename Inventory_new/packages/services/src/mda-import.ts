@@ -475,6 +475,7 @@ async function copyBook(db: Db, bookId: string, b: MdaBook): Promise<void> {
         itemDiscAmt: num(r.ItemDiscAmt).toFixed(2),
         billDiscPct: num(r.BillDiscPct).toFixed(2),
         billDiscAmt: num(r.BillDiscAmt).toFixed(2),
+        discAfterTax: true, // MDA took it after tax (LOGIC-SPEC §5.1)
         sgstAmt: num(r.SgstAmt).toFixed(2),
         cgstAmt: num(r.CgstAmt).toFixed(2),
         igstAmt: num(r.IgstAmt).toFixed(2),

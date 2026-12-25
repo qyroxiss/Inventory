@@ -30,6 +30,7 @@ import {
   purchaseMessages as pm,
   purchasePosting,
   purchaseProblem,
+  type PurcExtras,
   type PurcLine,
   type PurcTotals,
 } from '@qi/core';
@@ -264,6 +265,11 @@ export type PurchaseInput = {
   interState: boolean;
   /** Added straight to the net, without GST. */
   freight?: number;
+  /** The supplier's discount on the whole bill, off the Total after GST (2026-12-25). */
+  billDiscPct?: number;
+  billDiscAmt?: number;
+  /** The Round Off as the bill has it; left out, the goods with their GST are rounded. */
+  roundOff?: number;
   lines: PurchaseLineInput[];
 };
 
@@ -286,6 +292,11 @@ function cleanDesc(desc?: string[], max = 4): string[] | undefined {
 }
 
 const freightOf = (input: PurchaseInput) => Math.max(0, Number(input.freight) || 0);
+const extrasOf = (input: PurchaseInput): PurcExtras => ({
+  billDiscPct: Number(input.billDiscPct) || 0,
+  billDiscAmt: Number(input.billDiscAmt) || 0,
+  roundOff: input.roundOff,
+});
 
 function check(ctx: PostingContext, input: PurchaseInput, lines: PurcLine[]) {
   const problem = purchaseProblem(
@@ -297,6 +308,7 @@ function check(ctx: PostingContext, input: PurchaseInput, lines: PurcLine[]) {
       fyTo: ctx.fyTo,
       fyLabel: ctx.financialYearLabel,
       freight: freightOf(input),
+      ...extrasOf(input),
     },
     lines,
   );
@@ -325,6 +337,8 @@ const headerValues = (input: PurchaseInput, t: PurcTotals) => ({
   cgstAmt: money(t.cgst),
   igstAmt: money(t.igst),
   roundOff: money(t.roundOff),
+  billDiscPct: money(Number(input.billDiscPct) || 0),
+  billDiscAmt: money(t.billDisc),
   freight: money(t.freight),
   netAmount: money(t.net),
 });
@@ -363,6 +377,7 @@ async function ensurePurchaseLedgers(
   bookId: string,
   interState: boolean,
   freight: boolean,
+  discount: boolean,
 ) {
   const L = PURCHASE_LEDGERS;
   const needed = [
@@ -370,6 +385,7 @@ async function ensurePurchaseLedgers(
     L.roundOff,
     ...(interState ? [L.inputIgst] : [L.inputCgst, L.inputSgst]),
     ...(freight ? [L.freight] : []),
+    ...(discount ? [L.discReceived] : []),
   ];
   for (const code of needed) {
     const [has] = await db
@@ -418,7 +434,7 @@ async function postPurchase(
   keepNo?: string,
   services: Set<string> = new Set(),
 ): Promise<string> {
-  await ensurePurchaseLedgers(db, ctx.bookId, input.interState, t.freight > 0);
+  await ensurePurchaseLedgers(db, ctx.bookId, input.interState, t.freight > 0, t.billDisc > 0);
 
   const acct = purchasePosting(input.suppCode, t, input.interState);
   const totalDr = acct.reduce((a, l) => a + l.dr, 0);
@@ -443,6 +459,8 @@ async function postPurchase(
       cgstAmt: money(t.cgst),
       sgstAmt: money(t.sgst),
       igstAmt: money(t.igst),
+      // As a sale and a return hold theirs; the freight was never shown here.
+      otherChrg: money(-t.billDisc),
       roundOff: money(t.roundOff),
       netAmount: money(t.net),
       status: ACTIVE,
@@ -540,7 +558,7 @@ export async function savePurchase(
   const lines = buildLines(input);
   check(ctx, input, lines);
   await assertLedgersExist(db, ctx.bookId, [input.suppCode]);
-  const t = purcTotals(lines, freightOf(input));
+  const t = purcTotals(lines, freightOf(input), extrasOf(input));
   const billNo = input.billNo.trim();
 
   await db.transaction(async (raw) => {
@@ -595,7 +613,7 @@ export async function updatePurchase(
     lines,
     old.suppCode !== input.suppCode || old.isInterState !== input.interState,
   );
-  const t = purcTotals(lines, freightOf(input));
+  const t = purcTotals(lines, freightOf(input), extrasOf(input));
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
@@ -767,7 +785,10 @@ export async function purchaseBill(db: Db, bookId: string, billNo: string) {
     transporter: p.transporter ?? '',
     narration: p.narration ?? '',
     state: p.state ?? '',
+    billDiscPct: Number(p.billDiscPct),
+    billDiscAmt: Number(p.billDiscAmt),
     freight: Number(p.freight),
+    roundOff: Number(p.roundOff),
     isInterState: p.isInterState,
     status: p.status,
     lines,

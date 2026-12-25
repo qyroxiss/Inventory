@@ -281,7 +281,7 @@ export function Gstr1Screen() {
   );
 }
 
-function HsnTable({ rows }: { rows: HsnRow[] }) {
+export function HsnTable({ rows }: { rows: HsnRow[] }) {
   const cols: Col<HsnRow>[] = [
     { head: 'HSN', w: '90px', cell: (x) => x.hsn || '—' },
     { head: 'Description', w: 'minmax(120px,1fr)', wide: true, cell: (x) => x.description },

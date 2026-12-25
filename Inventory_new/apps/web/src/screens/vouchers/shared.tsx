@@ -453,8 +453,3 @@ export const errorText = (err: unknown) => (err instanceof Error ? err.message :
 
 /** The server's "already exists / already used. Save again to take the next…" refusal. */
 export const numberTaken = (err: unknown) => /Save again to take the next/.test(errorText(err));
-
-/** Keeps a tab's unsaved entry while you look at another tab, as MDA's tabs stay alive. */
-const drafts = new Map<string, unknown>();
-export const loadDraft = <T,>(key: string): T | undefined => drafts.get(key) as T | undefined;
-export const saveDraft = (key: string, value: unknown) => drafts.set(key, value);

@@ -1,0 +1,244 @@
+/* The logo's colours and its movement (Logo.tsx): the blue dot drops into the Q and settles, and a
+   small drop hops from it over the name to become the full stop. The sign-in page's big logo first has
+   goods dropping into the Q. */
+
+.logo-blue {
+  fill: #004aad;
+}
+/* On the dark page Qyroxis's blue all but disappears at menu size, so it is a little lighter there. */
+.dark .logo-blue {
+  fill: #2f74e6;
+}
+.logo-industry {
+  fill: var(--primary-text);
+  font-family: var(--font-mono);
+  font-size: 385px;
+}
+.logo-what {
+  font-size: 150px;
+}
+/* Only seen while they drop. */
+.logo-goods {
+  opacity: 0;
+  stroke-linejoin: round;
+}
+.logo-goods .k {
+  stroke: #1c1b18;
+  stroke-width: 2.6;
+}
+.logo-goods .i {
+  fill: #1c1b18;
+}
+.logo-goods .p {
+  fill: #fbf9f3;
+}
+.logo-goods .t {
+  fill: #ded8c9;
+}
+.logo-goods .r {
+  fill: rgb(196 80 60);
+}
+.logo-goods .g {
+  fill: oklch(0.42 0.09 160);
+}
+.logo-goods .tread {
+  fill: none;
+  stroke: #8a8577;
+  stroke-width: 4;
+  stroke-dasharray: 5 4;
+}
+.dark .logo-goods .k,
+.dark .logo-goods .tread {
+  stroke: #ece8de;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .logo-dot,
+  .logo-ring,
+  .logo-letter,
+  .logo-stop {
+    transform-box: fill-box;
+  }
+  .logo-look {
+    translate: var(--look-x, 0) var(--look-y, 0);
+    transition: translate 0.35s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  .logo-dot {
+    transform-origin: 50% 100%;
+  }
+  .logo-moving .logo-dot {
+    animation: logo-drop 0.75s 0.1s backwards;
+  }
+  .logo-moving .logo-ring {
+    animation: logo-give 0.35s 0.41s ease-out;
+  }
+  .logo-moving .logo-stop {
+    animation:
+      logo-over 0.62s 0.5s linear backwards,
+      logo-hop 0.62s 0.5s backwards;
+  }
+  .logo-bobbing .logo-dot {
+    animation: logo-bob 0.45s;
+  }
+  /* Not at once, so it never flashes by when the answer is quick. */
+  .logo-waiting {
+    animation: logo-show 0.25s 0.35s backwards;
+  }
+  .logo-waiting .logo-dot {
+    animation: logo-wait 0.8s infinite;
+  }
+  /* Three goods, 0.35s apart, each half a second on its way. */
+  .logo-hero .logo-goods {
+    animation: logo-in 0.5s calc(0.1s + var(--i) * 0.35s);
+  }
+  .logo-hero .logo-dot {
+    transform-origin: center;
+    animation: logo-fill 1.45s backwards;
+  }
+  .logo-hero .logo-ring {
+    animation: logo-give 0.35s 0.55s ease-out 3;
+  }
+  .logo-hero .logo-letter {
+    animation: logo-rise 0.5s calc(0.35s + var(--i) * 0.07s) cubic-bezier(0.2, 0.8, 0.3, 1.2)
+      backwards;
+  }
+  .logo-hero .logo-stop {
+    animation:
+      logo-over 0.62s 1.4s linear backwards,
+      logo-hop 0.62s 1.4s backwards;
+  }
+  .logo-hero .logo-what {
+    animation: logo-write 0.7s 1.35s ease-out backwards;
+  }
+}
+@keyframes logo-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-150%);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  42% {
+    transform: scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+  64% {
+    transform: translateY(-13%) scale(0.98, 1.03);
+    animation-timing-function: ease-in;
+  }
+  84% {
+    transform: scale(1.02, 0.97);
+  }
+}
+/* The ring gives a little as the dot lands in it. */
+@keyframes logo-give {
+  30% {
+    transform: translateY(2.5%);
+  }
+}
+/* From the Q's dot (--hop-x, --hop-y) to its place, at an even pace; the hop is on top of that. */
+@keyframes logo-over {
+  from {
+    opacity: 0;
+    translate: var(--hop-x) var(--hop-y);
+  }
+  12% {
+    opacity: 1;
+  }
+}
+@keyframes logo-hop {
+  0% {
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  45% {
+    transform: translateY(calc(-1 * var(--hop-up, 620px)));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
+  }
+}
+@keyframes logo-bob {
+  0%,
+  100% {
+    animation-timing-function: ease-out;
+  }
+  40% {
+    transform: translateY(-15%) scale(0.98, 1.03);
+    animation-timing-function: ease-in;
+  }
+  75% {
+    transform: scale(1.04, 0.94);
+  }
+}
+@keyframes logo-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes logo-wait {
+  0%,
+  100% {
+    transform: scale(1.06, 0.92);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  50% {
+    transform: translateY(-17%) scale(0.98, 1.03);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+  }
+}
+@keyframes logo-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-190px) rotate(-16deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.7);
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-6px) rotate(4deg) scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+/* The dot grows a step as each of the three goes in. */
+@keyframes logo-fill {
+  0%,
+  38% {
+    transform: scale(0);
+  }
+  45% {
+    transform: scale(0.52);
+  }
+  49%,
+  62% {
+    transform: scale(0.46);
+  }
+  69% {
+    transform: scale(0.82);
+  }
+  73%,
+  87% {
+    transform: scale(0.76);
+  }
+  94% {
+    transform: scale(1.07);
+  }
+}
+@keyframes logo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+}
+@keyframes logo-write {
+  from {
+    clip-path: inset(-20% 100% -20% 0);
+  }
+  to {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+}

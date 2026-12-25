@@ -129,8 +129,10 @@ export type BillForReturn = {
   state: string;
   gstin: string;
   interState: boolean;
-  /** A sale's bill discount as a percentage, given back in the same share. */
+  /** The bill's discount as a percentage, given back in the same share. */
   billDiscPct: number;
+  /** It came off the Total after GST: every purchase's does, and a sale's marked so. */
+  discAfterTax: boolean;
   status: string;
   lines: (BillLineForReturn & {
     /** Serial-numbered (2026-12-02): the serial numbers this line can return. */
@@ -167,6 +169,9 @@ async function returnedQty(
     .groupBy(returnLines.srcLineNo);
   return new Map(rows.map((r) => [Number(r.srcLineNo), Number(r.qty)]));
 }
+
+/** The lines' value with their GST. */
+const withTax = (lines: PurcLine[]) => lines.reduce((a, l) => a + l.lineTotal, 0);
 
 export async function billForReturn(
   db: Db,
@@ -217,7 +222,8 @@ export async function billForReturn(
       state: b.state || (l?.state ?? ''),
       gstin: (l?.gstin ?? '').trim(),
       interState: b.isInterState,
-      billDiscPct: 0,
+      billDiscPct: saleBillDiscPct(b.billDiscPct, b.billDiscAmt, withTax(b.lines)),
+      discAfterTax: true,
       status: b.status,
       lines: await withLeft(b.lines),
     };
@@ -242,8 +248,9 @@ export async function billForReturn(
       : [];
     partyCode = dr?.code ?? '';
   }
-  // The bill discount comes off before tax (2026-11-14), so its % is of the value before tax.
-  const gross = b.lines.reduce((a, l) => a + l.amount, 0);
+  // The bill discount comes off before tax (2026-11-14), so its % is of the value before tax; on
+  // a bill where it came off the Total, of the Total.
+  const gross = b.discAfterTax ? withTax(b.lines) : b.lines.reduce((a, l) => a + l.amount, 0);
   return {
     billNo: b.billNo,
     billDate: b.billDate,
@@ -254,6 +261,7 @@ export async function billForReturn(
     gstin: b.gstNo.trim(),
     interState: b.isInterState,
     billDiscPct: saleBillDiscPct(b.billDiscPct, b.billDiscAmt, gross),
+    discAfterTax: b.discAfterTax,
     status: b.status,
     lines: await withLeft(b.lines),
   };
@@ -314,7 +322,7 @@ async function build(
     });
   }
   if (!lines.length) throw new UserError(rm.nothingReturned);
-  const t = returnTotals(kind, lines, bill.billDiscPct);
+  const t = returnTotals(kind, lines, bill.billDiscPct, bill.discAfterTax);
 
   // The return that takes back the last of the bill gives back what is left of its value, not
   // a fresh rounding: each part rounds to the rupee on its own, so three parts of a ₹101 bill
@@ -535,14 +543,18 @@ const headerValues = (input: ReturnInput, { bill, t }: Built) => ({
   cgstAmt: money(t.cgst),
   igstAmt: money(t.igst),
   billDisc: money(t.billDisc),
+  discAfterTax: bill.discAfterTax,
   roundOff: money(t.roundOff),
   netAmount: money(t.net),
 });
 
 /** A sales return's lines as taxed: its share of the bill discount comes off before tax, as on
- *  the bill (2026-11-14), so the GST returns read the right taxable value. */
-const taxedLines = (kind: ReturnKind, { lines, t }: Built): Built['lines'] =>
-  kind === 'SRT' ? (allocateBillDiscount(lines, t.billDisc) as Built['lines']) : lines;
+ *  the bill (2026-11-14), so the GST returns read the right taxable value. Where the discount came
+ *  off after tax the lines stay as they are. */
+const taxedLines = (kind: ReturnKind, { bill, lines, t }: Built): Built['lines'] =>
+  kind === 'SRT' && !bill.discAfterTax
+    ? (allocateBillDiscount(lines, t.billDisc) as Built['lines'])
+    : lines;
 
 async function writeLines(db: Db, returnId: string, lines: Built['lines']) {
   const serialsOfLine = (l: Built['lines'][number]) => serialsText(l.serials ?? []);
@@ -780,6 +792,7 @@ export async function returnDoc(db: Db, bookId: string, kind: ReturnKind, return
     isInterState: r.isInterState,
     narration: r.narration ?? '',
     billDisc: Number(r.billDisc),
+    discAfterTax: r.discAfterTax,
     roundOff: Number(r.roundOff),
     netAmount: Number(r.netAmount),
     status: r.status,
@@ -807,7 +820,7 @@ export async function returnDoc(db: Db, bookId: string, kind: ReturnKind, return
         lineTotal: Number(l.lineTotal),
         serials: serialsOf(l.serials),
       };
-      if (kind !== 'SRT' || Number(r.billDisc) <= 0) return stored;
+      if (kind !== 'SRT' || r.discAfterTax || Number(r.billDisc) <= 0) return stored;
       return {
         ...saleLine({
           ...stored,

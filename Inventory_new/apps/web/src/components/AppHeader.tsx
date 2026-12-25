@@ -1,12 +1,12 @@
 // The thin strip at the top: product name (unbranded for now), today's date, the signed-in
 // account with Logout (web only), and the theme switch.
 
-import { brand } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api } from '../api.ts';
 import { ConfirmUpdate } from './Dialog.tsx';
+import { Logo } from './Logo.tsx';
 import { getAccount, logoutAccount } from '../lib/account.ts';
 import { setTheme, useTheme } from '../lib/theme.ts';
 
@@ -64,9 +64,7 @@ export function AppHeader() {
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <header className="grid h-16 flex-none grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-border px-12 max-lg:px-6 max-md:flex max-md:justify-between max-md:px-4">
-      <span className="font-mono text-[13px] font-medium uppercase tracking-[0.14em]">
-        {brand.appName}
-      </span>
+      <Logo className="h-7" />
       <span className="font-mono text-[13px] text-muted-foreground max-md:hidden">{today()}</span>
       <div className="flex min-w-0 items-center justify-end gap-3">
         <AccountChip />

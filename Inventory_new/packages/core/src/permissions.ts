@@ -76,7 +76,7 @@ export const PERMISSION_SECTIONS: { label: string; pages: string[] }[] = [
   },
   {
     label: 'GST Reports',
-    pages: ['GSTR-1', 'GSTR-3B', 'GST Audit', 'HSN Summary', 'Input Tax Credit'],
+    pages: ['GSTR-1', 'GSTR-3B', 'GSTR-9', 'GST Audit', 'HSN Summary', 'Input Tax Credit'],
   },
   {
     label: 'Tools',
@@ -121,6 +121,8 @@ export function defaultPageAccess(role: string): PageAccess {
   for (const [feature, ...allowed] of ROLE_PERMISSIONS) {
     for (const page of GRID_PAGES[feature] ?? []) out[page] = allowed[at] ? 'full' : 'hidden';
   }
+  // The one report with figures to type and save: a Viewer reads it (2026-12-25).
+  if (BUILT_IN_ROLES[at] === 'Viewer') out['GSTR-9'] = 'view';
   return out;
 }
 
@@ -148,11 +150,12 @@ export function resolvePageAccess(input: {
   userPages?: unknown;
 }): PageAccess {
   const admin = isAdminRole(input.role);
-  const merged: PageAccess = {
-    ...defaultPageAccess(input.role),
-    ...cleanPageAccess(input.rolePages),
-    ...cleanPageAccess(input.userPages),
-  };
+  const set = { ...cleanPageAccess(input.rolePages), ...cleanPageAccess(input.userPages) };
+  const merged: PageAccess = { ...defaultPageAccess(input.role), ...set };
+  // GSTR-9 came after some books had their rights set (2026-12-25): until an Admin sets it too, it
+  // is never more open than GSTR-3B.
+  if (!set['GSTR-9'] && merged['GSTR-3B'] !== 'full')
+    merged['GSTR-9'] = merged['GSTR-3B'] ?? 'hidden';
   const out: PageAccess = {};
   for (const page of PERMISSION_PAGES) {
     out[page] = admin ? 'full' : ADMIN_ONLY_PAGES.has(page) ? 'hidden' : (merged[page] ?? 'hidden');

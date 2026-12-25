@@ -3,6 +3,7 @@
 // vouchers; these screens lay them out with the shared report page and table.
 
 import { AGEING, ageingOf, drCr, reportMessages as rm } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
@@ -267,9 +268,7 @@ export function LedgerStatementScreen() {
       ) : (
         // Several statements, one after another; the page scrolls through them.
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto print:overflow-visible">
-          {many.isLoading && (
-            <p className="m-0 py-10 text-center text-sm text-muted-foreground">Loading…</p>
-          )}
+          {many.isLoading && <Waiting className="justify-center py-10" />}
           {!many.isLoading && statements.length === 0 && (
             <p className="m-0 py-10 text-center text-sm text-muted-foreground">{rm.noEntries}</p>
           )}
@@ -434,11 +433,7 @@ export function TrialBalanceScreen() {
       };
     });
   const rows = [...(view === 'group' ? groupRows : ledgerRows), ...(group ? [] : diff)];
-  const money = (
-    head: string,
-    f: (r: TrialRow) => number,
-    wide = false,
-  ): Col<TrialRow> => ({
+  const money = (head: string, f: (r: TrialRow) => number, wide = false): Col<TrialRow> => ({
     head,
     w: '120px',
     num: true,
@@ -598,6 +593,8 @@ export function PurchaseRegisterScreen() {
     money('CGST', '84px', (r) => r.cgst),
     money('SGST', '84px', (r) => r.sgst),
     money('IGST', '84px', (r) => r.igst),
+    // The whole-bill discount, taken after the tax (2026-12-25).
+    money('Discount', '80px', (r) => r.discount),
     money('Freight', '80px', (r) => r.freight),
     money('R/Off', '64px', (r) => r.roundOff),
     money('Net', '108px', (r) => r.net, false),
@@ -619,7 +616,7 @@ export function PurchaseRegisterScreen() {
         rowKey={(r) => r.billNo}
         empty={rm.noPurchases}
         muted={(r) => r.status === 'Cancelled'}
-        minWidth={1260}
+        minWidth={1350}
       />
     </ReportPage>
   );

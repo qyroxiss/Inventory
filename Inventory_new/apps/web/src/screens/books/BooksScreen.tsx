@@ -4,6 +4,7 @@
 // company and its first year are chosen; picking another company chooses its first year.
 
 import { useQuery } from '@tanstack/react-query';
+import { Waiting } from '../../components/Logo.tsx';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, unwrap } from '../../api.ts';
@@ -63,7 +64,7 @@ export function BooksScreen() {
       <AppHeader />
       <div className="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
         {index.isPending ? (
-          <p className="m-auto font-mono text-sm text-muted-foreground">Loading…</p>
+          <Waiting className="m-auto" />
         ) : index.isError ? (
           <div className="m-auto flex flex-col items-center gap-3">
             <p className="m-0 text-[15px]">{index.error.message}</p>

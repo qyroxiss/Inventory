@@ -49,7 +49,7 @@ export function returnLine(src: PurcLine, qty: number, interState: boolean): Pur
   });
 }
 
-/** The bill discount a sale gave, as a percentage of its gross, so a sales return gives back
+/** The bill discount a bill gave, as a percentage of what it came off, so a return gives back
  *  the same share (a percentage as typed, or an amount turned into one). */
 export function saleBillDiscPct(billDiscPct: number, billDiscAmt: number, gross: number): number {
   if (billDiscPct > 0) return billDiscPct;
@@ -62,19 +62,26 @@ export type ReturnTotals = {
   sgst: number;
   cgst: number;
   igst: number;
-  /** A sales return's share of the bill discount; 0 on a purchase return. */
+  /** The return's share of the bill discount. */
   billDisc: number;
   roundOff: number;
   net: number;
 };
 
-export function returnTotals(kind: ReturnKind, lines: PurcLine[], billDiscPct = 0): ReturnTotals {
+/** `afterTax`: the bill's discount came off its Total after GST, so the return's share does too
+ *  (always so on a purchase). */
+export function returnTotals(
+  kind: ReturnKind,
+  lines: PurcLine[],
+  billDiscPct = 0,
+  afterTax = false,
+): ReturnTotals {
   if (kind === 'SRT') {
-    const t: SaleTotals = saleTotals(lines, billDiscPct);
+    const t: SaleTotals = saleTotals(lines, billDiscPct, 0, afterTax);
     return { ...pick(t), billDisc: t.billDisc };
   }
-  const t: PurcTotals = purcTotals(lines, 0);
-  return { ...pick(t), billDisc: 0 };
+  const t: PurcTotals = purcTotals(lines, 0, { billDiscPct });
+  return { ...pick(t), billDisc: t.billDisc };
 }
 const pick = (t: { qty: number; subTotal: number; sgst: number; cgst: number; igst: number; roundOff: number; net: number }) => ({
   qty: t.qty,
@@ -88,8 +95,8 @@ const pick = (t: { qty: number; subTotal: number; sgst: number; cgst: number; ig
 
 type Posting = { accCode: string; dr: number; cr: number }[];
 
-/** Purchase return, the purchase turned round: Dr the supplier; Cr Purchase Return and the
- *  input tax taken on the bill. */
+/** Purchase return, the purchase turned round: Dr the supplier and the share of the bill's
+ *  Discount Received; Cr Purchase Return and the input tax taken on the bill. */
 export function purchaseReturnPosting(
   suppCode: string,
   t: ReturnTotals,
@@ -103,6 +110,7 @@ export function purchaseReturnPosting(
     if (Math.abs(v) >= 0.005) out.push({ accCode, dr: 0, cr: v });
   };
   dr(suppCode, t.net);
+  dr('PUR004', t.billDisc);
   cr(RETURN_LEDGERS.purchaseReturn, t.subTotal);
   if (interState) cr('TAX003', t.igst);
   else {

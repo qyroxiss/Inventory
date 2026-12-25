@@ -165,25 +165,47 @@ export function purcLine(p: {
 export type PurcTotals = {
   qty: number;
   subTotal: number;
-  /** Σ line discounts, shown only; there is no bill-level discount on a purchase. */
+  /** Σ line discounts, shown only. */
   discount: number;
   sgst: number;
   cgst: number;
   igst: number;
+  /** The goods with their GST, before the bill discount, freight and round off. */
+  total: number;
+  /** The supplier's discount on the whole bill, off the Total after GST: the input tax stays as
+   *  the supplier charged it (2026-12-25). */
+  billDisc: number;
   roundOff: number;
   /** Freight, typed on the bill and added straight to the net (no GST; added 2026-10-25). */
   freight: number;
   net: number;
 };
 
-export function purcTotals(lines: PurcLine[], freight = 0): PurcTotals {
+export type PurcExtras = {
+  /** The discount on the whole bill; the % (of the Total with GST) wins over the amount. */
+  billDiscPct?: number;
+  billDiscAmt?: number;
+  /** The round off as the bill has it. Left out, the goods with their GST are rounded to the
+   *  rupee and the freight goes on top. */
+  roundOff?: number;
+};
+
+/** The round off that takes a purchase to the nearest rupee, its discount and freight counted:
+ *  what the Round Off box fills itself with. */
+export const purcAutoRound = (lines: PurcLine[], freight = 0, x: PurcExtras = {}): number =>
+  roundOff(purcTotals(lines, freight, { ...x, roundOff: 0 }).net);
+
+export function purcTotals(lines: PurcLine[], freight = 0, x: PurcExtras = {}): PurcTotals {
   const total = (f: (l: PurcLine) => number) => round2(lines.reduce((a, l) => a + f(l), 0));
   const subTotal = total((l) => l.amount);
   const sgst = total((l) => l.sgstA);
   const cgst = total((l) => l.cgstA);
   const igst = total((l) => l.igstA);
-  const gross = round2(subTotal + sgst + cgst + igst);
-  const round = roundOff(gross);
+  const all = round2(subTotal + sgst + cgst + igst);
+  const pct = x.billDiscPct ?? 0;
+  const billDisc = pct > 0 ? round2((all * pct) / 100) : round2(x.billDiscAmt ?? 0);
+  const gross = round2(all - billDisc);
+  const round = x.roundOff === undefined ? roundOff(gross) : round2(x.roundOff);
   return {
     qty: total((l) => l.qty),
     subTotal,
@@ -191,6 +213,8 @@ export function purcTotals(lines: PurcLine[], freight = 0): PurcTotals {
     sgst,
     cgst,
     igst,
+    total: all,
+    billDisc,
     roundOff: round,
     freight: round2(freight),
     net: round2(gross + round + freight),
@@ -207,7 +231,11 @@ export const PURCHASE_LEDGERS = {
   inputIgst: 'TAX003',
   roundOff: 'TAX007',
   freight: 'PUR002',
+  discReceived: 'PUR004',
 } as const;
+
+/** The most a typed round off can be, either way: more than this is a slip of the finger. */
+export const ROUND_OFF_LIMIT = 10;
 
 /** What `_ensureLedgers` creates when a book is missing one: ledger → name, group, Dr/Cr. */
 export const PURCHASE_LEDGER_SEEDS: Record<string, [name: string, group: string, drCr: string]> = {
@@ -217,6 +245,7 @@ export const PURCHASE_LEDGER_SEEDS: Record<string, [name: string, group: string,
   TAX003: ['Input IGST', 'L005', 'Dr'],
   TAX007: ['Round Off', 'E002', 'Dr'],
   PUR002: ['Freight Inward', 'E001', 'Dr'],
+  PUR004: ['Discount Received', 'I002', 'Cr'],
 };
 /** …and the group each sits under, created first if it's missing too: name, type, parent. */
 export const PURCHASE_GROUP_SEEDS: Record<string, [name: string, type: string, parent: string]> = {
@@ -224,6 +253,7 @@ export const PURCHASE_GROUP_SEEDS: Record<string, [name: string, type: string, p
   E003: ['Purchase Accounts', 'Expenses', 'Parent'],
   E002: ['Indirect Expenses', 'Expenses', 'Parent'],
   E001: ['Direct Expenses', 'Expenses', 'Parent'],
+  I002: ['Indirect Incomes', 'Income', 'Parent'],
 };
 
 /** The bill-number series (`PURBILL`, default PB- and 4 digits). Its LastNo is never moved on
@@ -246,6 +276,9 @@ export const purchaseMessages = {
   /** Added 2026-11-12: MDA's screen never lets these go negative; the server now checks too. */
   lineNegative: (name: string) => `Discount and GST rate cannot be negative for ${name}.`,
   freightNegative: 'Freight cannot be negative.',
+  billDiscNegative: 'Discount cannot be negative.',
+  billDiscTooBig: 'Discount is more than the total of the bill.',
+  roundOffTooBig: `Round Off can be at most ₹${ROUND_OFF_LIMIT}, up or down.`,
   lineDiscount: (name: string) => `Discount is more than the value of ${name}.`,
   zero: 'Purchase value cannot be zero.',
   billUsed: (no: string) =>
@@ -284,7 +317,7 @@ export type PurcHeaderCheck = {
   fyTo: string | null;
   fyLabel: string;
   freight?: number;
-};
+} & PurcExtras;
 
 /** `_validate`: the first problem with a purchase, in MDA's order, or null. */
 export function purchaseProblem(h: PurcHeaderCheck, lines: PurcLine[]): string | null {
@@ -303,12 +336,16 @@ export function purchaseProblem(h: PurcHeaderCheck, lines: PurcLine[]): string |
     if (l.amount < 0) return m.lineDiscount(l.itemName);
   }
   if ((h.freight ?? 0) < 0) return m.freightNegative;
-  if (purcTotals(lines, h.freight).net <= 0) return m.zero;
+  if ((h.billDiscPct ?? 0) < 0 || (h.billDiscAmt ?? 0) < 0) return m.billDiscNegative;
+  if (Math.abs(h.roundOff ?? 0) > ROUND_OFF_LIMIT) return m.roundOffTooBig;
+  const t = purcTotals(lines, h.freight, h);
+  if (t.billDisc > t.total) return m.billDiscTooBig;
+  if (t.net <= 0) return m.zero;
   return null;
 }
 
 /** `_postLedger`'s double entry: Dr Purchase A/c and Input GST, Dr/Cr Round Off, Dr Freight
- *  Inward, Cr supplier.
+ *  Inward, Cr Discount Received and the supplier.
  *  Lines under half a paisa are left out. */
 export function purchasePosting(
   suppCode: string,
@@ -332,6 +369,7 @@ export function purchasePosting(
   if (t.roundOff > 0) dr(L.roundOff, t.roundOff);
   else if (t.roundOff < 0) cr(L.roundOff, -t.roundOff);
   dr(L.freight, t.freight);
+  cr(L.discReceived, t.billDisc);
   cr(suppCode, t.net);
   return out;
 }

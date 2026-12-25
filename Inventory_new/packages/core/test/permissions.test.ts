@@ -31,6 +31,17 @@ describe('Role Permissions: starting pages are MDA’s grid', () => {
     expect(m['Logs']).toBe('hidden');
   });
 
+  test('GSTR-9: a Viewer only reads it, and it follows GSTR-3B until an Admin sets it', () => {
+    expect(resolvePageAccess({ role: 'Viewer' })['GSTR-9']).toBe('view');
+    expect(resolvePageAccess({ role: 'Manager' })['GSTR-9']).toBe('full');
+    expect(resolvePageAccess({ role: 'Operator' })['GSTR-9']).toBe('hidden');
+    const of = (rolePages: object, userPages?: object) =>
+      resolvePageAccess({ role: 'Manager', rolePages, userPages })['GSTR-9'];
+    expect(of({ 'GSTR-3B': 'hidden' })).toBe('hidden');
+    expect(of({ 'GSTR-3B': 'full' }, { 'GSTR-3B': 'view' })).toBe('view');
+    expect(of({ 'GSTR-3B': 'hidden', 'GSTR-9': 'full' })).toBe('full');
+  });
+
   test('an unknown role (MDA’s "User", or a new one) starts as a Manager', () => {
     expect(defaultPageAccess('User')).toEqual(defaultPageAccess('Manager'));
   });

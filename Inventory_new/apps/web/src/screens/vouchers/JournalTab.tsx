@@ -1,6 +1,7 @@
 // Journal tab, the usual look. What it does is in journal.tsx.
 
 import { voucherMessages as vm } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { FieldRow, inputClass } from '../../components/master.tsx';
 import { NewLedgerButton } from '../../components/NewLedger.tsx';
 import { fa } from '../../format.ts';
@@ -18,7 +19,12 @@ import {
 
 export function JournalTab() {
   const s = useJournal();
-  if (!s) return <VoucherPage tab="journal">{null}</VoucherPage>;
+  if (!s)
+    return (
+      <VoucherPage tab="journal">
+        <Waiting className="m-auto py-16" />
+      </VoucherPage>
+    );
   const { form, set, setLine, errors, busy, inEdit, totalDr, totalCr, balanced, clear, save } = s;
 
   const drCr = (l: Line, debit: boolean) => (

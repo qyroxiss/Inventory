@@ -78,6 +78,7 @@ import {
   HsnSummaryScreen,
   ItcScreen,
 } from './screens/gst/GstReports.tsx';
+import { Gstr9Screen } from './screens/gst/Gstr9Screen.tsx';
 import { StockGroupScreen } from './screens/masters/StockGroupScreen.tsx';
 import { StockItemScreen } from './screens/masters/StockItemScreen.tsx';
 import { StockSubGroupScreen } from './screens/masters/StockSubGroupScreen.tsx';
@@ -331,6 +332,7 @@ const reportRoutes = [
   reportRoute('serial-no-status', SerialStatusScreen),
   reportRoute('gstr-1', Gstr1Screen),
   reportRoute('gstr-3b', Gstr3bScreen),
+  reportRoute('gstr-9', Gstr9Screen),
   reportRoute('gst-audit', GstAuditScreen),
   reportRoute('hsn-summary', HsnSummaryScreen),
   reportRoute('input-tax-credit', ItcScreen),

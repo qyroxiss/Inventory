@@ -217,7 +217,12 @@ export const purchaseSave = z.object({
   narration: opt,
   state: opt,
   interState: z.boolean(),
+  /** The discount on the whole bill, off its Total after GST (2026-12-25). */
+  billDiscPct: z.number().optional(),
+  billDiscAmt: z.number().optional(),
   freight: z.number().min(0).optional(),
+  /** As the supplier's bill has it; left out, the server rounds as it always did. */
+  roundOff: z.number().optional(),
   lines: z.array(
     z.object({
       itemCode: z.string(),
@@ -269,12 +274,17 @@ export const saleSave = z.object({
   location: opt,
   billDiscPct: z.number(),
   billDiscAmt: z.number(),
+  /** The bill discount comes off the Total after GST (2026-12-25), not off the value before it. */
+  discAfterTax: z.boolean().optional(),
   interState: z.boolean(),
   lines: z.array(invoiceLine),
   /** A cash sale's Cash or Bank ledger (2026-11-14). */
   cashAccount: z.string().nullable().optional(),
   narration: opt,
 });
+
+/** GSTR-9's typed boxes, "row.column" → amount (2026-12-25); the server keeps only real ones. */
+export const gstr9Save = z.object({ values: z.record(z.string(), z.number()) });
 
 export const stockJournalSave = z.object({
   vchrNo: opt,

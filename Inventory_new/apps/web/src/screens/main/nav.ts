@@ -81,7 +81,11 @@ export const NAV: NavSection[] = [
   {
     label: 'GST Reports',
     groups: [
-      { label: '', items: ['GSTR-1', 'GSTR-3B', 'GST Audit', 'HSN Summary', 'Input Tax Credit'] },
+      {
+        label: '',
+        // GSTR-9, the annual return, added 2026-12-25 (owner).
+        items: ['GSTR-1', 'GSTR-3B', 'GSTR-9', 'GST Audit', 'HSN Summary', 'Input Tax Credit'],
+      },
     ],
   },
   {

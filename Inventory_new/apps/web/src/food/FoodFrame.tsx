@@ -5,11 +5,12 @@
 // top bar's Hide slides the menu away, so the page gets its room, and Menu slides it back (owner,
 // 2026-12-24).
 
-import { brand, industryLabel, permissionMessages } from '@qi/core';
+import { industryLabel, permissionMessages } from '@qi/core';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAccess } from '../access.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { Logo } from '../components/Logo.tsx';
 import { setTheme, useTheme } from '../lib/theme.ts';
 import { useHere } from '../screens/main/here.ts';
 import { NAV, SECTION_ICONS, findItem, slug, type NavGroup } from '../screens/main/nav.ts';
@@ -194,7 +195,6 @@ export function FoodSidebar({
   const onSectionPage = pathname.startsWith('/app/section/');
   const drawn = useLinger(shown, ROLL_UP_MS);
   const current = sections.find((s) => s.label === drawn);
-  const half = Math.ceil(brand.appName.length / 2);
   /** A drawer button: does its work with the drawer out of the way. */
   const from = (act: () => void) => () => {
     onClose();
@@ -227,15 +227,9 @@ export function FoodSidebar({
       >
         <span aria-hidden="true" className="fd-margin left-11" />
         <span aria-hidden="true" className="fd-margin left-12" />
-        <div className="flex min-h-16 flex-none items-center gap-2.5 border-b border-border pl-16 pr-3.5">
+        <div className="relative flex min-h-16 flex-none items-center gap-2.5 border-b border-border pl-16 pr-3.5">
           <span className="flex-1">
-            <span className="block font-serif text-[28px] leading-none">
-              {brand.appName.slice(0, half)}
-              <span className="italic">{brand.appName.slice(half)}.</span>
-            </span>
-            <span className="mt-[3px] block font-mono text-[11px] uppercase leading-none tracking-[0.1em] text-primary-text">
-              {industryLabel('food')}
-            </span>
+            <Logo industry={industryLabel('food')} className="h-[34px]" />
           </span>
           <button
             type="button"

@@ -4,15 +4,16 @@
 // line, the customer and Other Details on the second; Location (filled with the first godown) and
 // Cash / Bank A/c inside Other Details; the quantity on the entry's second line; Tax beside Amount.
 // State and GST aren't shown: a customer in the company's own state gets CGST + SGST, any other IGST.
+// The bill's discount comes off the Total after GST, which stays as it is (owner, 2026-12-25).
 
-import { CUSTOMER_GROUP, round2, saleMessages as sm } from '@qi/core';
+import { CUSTOMER_GROUP, saleMessages as sm } from '@qi/core';
 import { useState } from 'react';
+import { Waiting } from '../components/Logo.tsx';
 import { NewItemButton, NewLedgerButton } from '../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../components/Serials.tsx';
 import { fa, faIN, fq } from '../format.ts';
 import {
   SalesPopups,
-  num,
   useSalesBill,
   type Customer,
   type Item,
@@ -42,6 +43,7 @@ import {
   Shown,
   TotalPanel,
   type SavedBill,
+  BillDiscountBoxes,
 } from './bill.tsx';
 
 /** Enter follows these numbers. */
@@ -63,13 +65,29 @@ const NAV = {
 
 export function FoodSalesInvoice() {
   const [saved, setSaved] = useState<SavedBill | null>(null);
-  const s = useSalesBill({ nav: NAV, start: 'customer', onSaved: setSaved, moreInOther: true });
+  const s = useSalesBill({
+    nav: NAV,
+    start: 'customer',
+    onSaved: setSaved,
+    moreInOther: true,
+    discAfterTax: true,
+  });
   const page = {
     title: ['Sales', 'Invoice'] as [string, string],
     art: <SaleArt />,
   };
-  if (!s) return <BillSheet {...page} />;
+  if (!s)
+    return (
+      <BillSheet {...page}>
+        <Waiting className="m-auto py-16" />
+      </BillSheet>
+    );
   const { data, setup, h, set, lines, entry, setE, errors, setErrors, editing, totals } = s;
+
+  const lessDiscount: [string, string] | false = totals.billDisc > 0 && [
+    'Less Discount',
+    `−${faIN(totals.billDisc)}`,
+  ];
 
   const itemBox = (kind: 'code' | 'name', active: boolean) => {
     const label = kind === 'code' ? 'Item Code' : 'Item Name';
@@ -329,54 +347,27 @@ export function FoodSalesInvoice() {
             net={faIN(totals.net)}
             figures={[
               ['Qty', fq(totals.qty)],
+              totals.itemDisc > 0 && ['Discount On Items', faIN(totals.itemDisc)],
               ['Sub Total', faIN(totals.subTotal)],
-              // The bill discount comes off before tax.
-              totals.billDisc > 0 && ['Less Discount', faIN(totals.billDisc)],
+              // An older bill's discount came off before the tax, and stays there.
+              !h.discAfterTax && lessDiscount,
               h.interState && ['IGST', faIN(totals.igst)],
               !h.interState && ['CGST', faIN(totals.cgst)],
               !h.interState && ['SGST', faIN(totals.sgst)],
-              totals.itemDisc > 0 && ['Discount On Items', faIN(totals.itemDisc)],
-              [
-                'Total',
-                faIN(
-                  round2(
-                    totals.subTotal - totals.billDisc + totals.cgst + totals.sgst + totals.igst,
-                  ),
-                ),
-              ],
+              ['Total', faIN(totals.total)],
+              h.discAfterTax && lessDiscount,
               ['Round Off', fa(totals.roundOff)],
             ]}
             boxes={
               <>
-                <Field id="si-billDiscPct" label="% On" flex="1 1 76px">
-                  <NumBox
-                    id="si-billDiscPct"
-                    nav={NAV.billDiscPct}
-                    value={h.billDiscPct}
-                    onChange={(billDiscPct) =>
-                      set(
-                        num(billDiscPct) > 0
-                          ? { billDiscPct, billDiscAmt: fa(0) }
-                          : { billDiscPct },
-                      )
-                    }
-                  />
-                </Field>
-                <Field id="si-billDiscAmt" label="Discount Amount" flex="1.5 1 116px">
-                  <NumBox
-                    id="si-billDiscAmt"
-                    format={fa}
-                    nav={NAV.billDiscAmt}
-                    value={h.billDiscAmt}
-                    onChange={(billDiscAmt) =>
-                      set(
-                        num(billDiscAmt) > 0
-                          ? { billDiscAmt, billDiscPct: '0.00' }
-                          : { billDiscAmt },
-                      )
-                    }
-                  />
-                </Field>
+                <BillDiscountBoxes
+                  id="si"
+                  nav={[NAV.billDiscPct, NAV.billDiscAmt]}
+                  pct={h.billDiscPct}
+                  amt={h.billDiscAmt}
+                  worked={totals.billDisc}
+                  onChange={set}
+                />
               </>
             }
             saveNav={NAV.save}

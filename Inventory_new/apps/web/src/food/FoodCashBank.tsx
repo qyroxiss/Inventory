@@ -4,18 +4,25 @@
 // straight away, without Add. What the page does is in screens/vouchers/cashBank.tsx.
 
 import { BANK_GROUP, CASH_GROUP, parseAmount, voucherMessages as vm } from '@qi/core';
+import { Waiting } from '../components/Logo.tsx';
 import { NewLedgerButton } from '../components/NewLedger.tsx';
 import { faIN } from '../format.ts';
 import { inputClass } from '../components/master.tsx';
 import { Chip } from '../screens/transactions/shared.tsx';
 import { CashBankPopups, useCashBank, type Kind } from '../screens/vouchers/cashBank.tsx';
 import { AmountBox, DateBox, Select, ledgerOptions } from '../screens/vouchers/shared.tsx';
-import { Field, LineButton, Shown } from './bill.tsx';
+import { Field, LineButton, Shown, useNewestInView } from './bill.tsx';
 import { Bad, FoodVoucherPage, VoucherBar } from './voucher.tsx';
 
 export function FoodCashBank({ kind }: { kind: Kind }) {
   const s = useCashBank(kind, { many: true });
-  if (!s) return <FoodVoucherPage tab={kind} />;
+  const grid = useNewestInView(s?.form.rows.length ?? 0);
+  if (!s)
+    return (
+      <FoodVoucherPage tab={kind}>
+        <Waiting className="m-auto py-16" />
+      </FoodVoucherPage>
+    );
   const { receipt, word, form, set, setEntry, accounts, errors, inEdit } = s;
   const { entry, rows, line } = form;
   const from = receipt ? 'Received From' : 'Paid To';
@@ -184,7 +191,7 @@ export function FoodCashBank({ kind }: { kind: Kind }) {
             </div>
           </div>
 
-          <div className="fd-lines">
+          <div ref={grid} className="fd-lines">
             <table className="fd-table entries">
               <thead>
                 <tr>

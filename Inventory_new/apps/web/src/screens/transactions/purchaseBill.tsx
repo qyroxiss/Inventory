@@ -24,6 +24,7 @@ import {
   f2,
   isInterState,
   purcLine,
+  purcAutoRound,
   purcTotals,
   purchaseMessages as pm,
   serialMessages,
@@ -91,8 +92,14 @@ export type Header = {
   supplier: Supplier | null;
   state: string;
   interState: boolean;
+  /** The supplier's discount on the whole bill, off the Total after GST (2026-12-25). */
+  billDiscPct: string;
+  billDiscAmt: string;
   /** Added straight to the net, without GST. */
   freight: string;
+  /** A Round Off typed in, and the amount it was typed for: once the bill comes to another
+   *  amount it is worked out again. Null while it fills itself. */
+  roundOff: { value: number; of: number } | null;
 };
 
 type Entry = {
@@ -143,6 +150,7 @@ export function usePurchaseBill({
   start,
   onSaved,
   moreInOther = false,
+  wholeBill = false,
 }: {
   nav: PurchaseNav;
   /** The box the cursor starts on. */
@@ -151,6 +159,9 @@ export function usePurchaseBill({
    *  2026-12-24). Location is then filled with the first godown and can be left blank; the other
    *  two compulsory ones stay so, and Save opens Other Details at an empty one. */
   moreInOther?: boolean;
+  /** The screen has the bill's discount and Round Off boxes (Food & Dairy, owner, 2026-12-25).
+   *  The Round Off then takes the whole bill, freight counted, to the rupee until it is typed. */
+  wholeBill?: boolean;
   /** Shows the saved bill in the screen's own way, instead of the usual message. */
   onSaved?: (bill: { billNo: string; name: string; net: number; isNew: boolean }) => void;
 }) {
@@ -187,7 +198,10 @@ export function usePurchaseBill({
     supplier: null,
     state: '',
     interState: false,
+    billDiscPct: '0.00',
+    billDiscAmt: fa(0),
     freight: fa(0),
+    roundOff: null,
   });
 
   const [h, setH] = useState<Header | null>(null);
@@ -237,7 +251,20 @@ export function usePurchaseBill({
         .join('  ·  '),
     }));
   const gstRateOf = (code: string) => data.items.find((i) => i.code === code)?.gstRate ?? 0;
-  const totals = purcTotals(lines, num(h.freight));
+  /** What the bill comes to before its round off, and the round off it fills in by itself:
+   *  undefined where the usual rule does it (the goods rounded, the freight on top). */
+  const rounding = (ls: PurcLine[], b: Pick<Header, 'freight' | 'billDiscPct' | 'billDiscAmt'>) => {
+    const x = { billDiscPct: num(b.billDiscPct), billDiscAmt: num(b.billDiscAmt) };
+    const of = purcTotals(ls, num(b.freight), { ...x, roundOff: 0 }).net;
+    return { x, of, auto: wholeBill ? purcAutoRound(ls, num(b.freight), x) : undefined };
+  };
+  const { x: discounts, of: beforeRound, auto: autoRound } = rounding(lines, h);
+  const typedRound = h.roundOff && h.roundOff.of === beforeRound ? h.roundOff.value : null;
+  const roundOff = typedRound ?? autoRound;
+  const totals = purcTotals(lines, num(h.freight), { ...discounts, roundOff });
+  /** A Round Off typed in; null puts it back to filling itself. */
+  const setRoundOff = (value: number | null) =>
+    set({ roundOff: value === null ? null : { value, of: beforeRound } });
 
   // The entry row's discount: the box typed in wins, the other shows what it comes to.
   const disP = entry.discBy === 'pct' ? num(entry.discPct) : 0;
@@ -461,7 +488,9 @@ export function usePurchaseBill({
       narration: h.narration,
       state: h.state,
       interState: h.interState,
+      ...discounts,
       freight: num(h.freight),
+      ...(roundOff === undefined ? {} : { roundOff }),
       lines: lines.map((l) => ({
         itemCode: l.itemCode,
         itemName: l.itemName,
@@ -518,6 +547,14 @@ export function usePurchaseBill({
       stateCode: '',
       gstin: '',
     };
+    const money = {
+      billDiscPct: f2(bill.billDiscPct),
+      billDiscAmt: fa(bill.billDiscAmt),
+      freight: fa(bill.freight),
+    };
+    // A round off that isn't the one it would fill in by itself was typed: it stays.
+    const { x, of, auto } = rounding(bill.lines, money);
+    const own = auto ?? purcTotals(bill.lines, bill.freight, x).roundOff;
     setH({
       billNo: bill.billNo,
       billDate: bill.billDate,
@@ -536,7 +573,8 @@ export function usePurchaseBill({
       // Bills saved before the State box existed show the supplier's.
       state: bill.state || stateOf(supplier),
       interState: bill.isInterState,
-      freight: fa(bill.freight),
+      ...money,
+      roundOff: Math.abs(bill.roundOff - own) < 0.005 ? null : { value: bill.roundOff, of },
     });
     setLines(bill.lines);
     // A cancelled bill opens for reference only: saving would re-post it.
@@ -623,6 +661,8 @@ export function usePurchaseBill({
     pieces,
     itemRefs,
     totals,
+    typedRound,
+    setRoundOff,
     entryLine,
     entryTax,
     shownPct,

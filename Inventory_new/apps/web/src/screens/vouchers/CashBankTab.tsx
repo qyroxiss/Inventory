@@ -1,6 +1,7 @@
 // Receipt and Payment tabs, the usual look. What they do is in cashBank.tsx.
 
 import { BANK_GROUP, CASH_GROUP, voucherMessages as vm } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { FieldRow, inputClass } from '../../components/master.tsx';
 import { NewLedgerButton } from '../../components/NewLedger.tsx';
 import { CashBankPopups, useCashBank, type Kind } from './cashBank.tsx';
@@ -17,7 +18,12 @@ import {
 
 export function CashBankTab({ kind }: { kind: Kind }) {
   const s = useCashBank(kind);
-  if (!s) return <VoucherPage tab={kind}>{null}</VoucherPage>;
+  if (!s)
+    return (
+      <VoucherPage tab={kind}>
+        <Waiting className="m-auto py-16" />
+      </VoucherPage>
+    );
   const { receipt, word, form, set, setEntry, accounts, errors, busy, inEdit } = s;
   const { entry } = form;
 

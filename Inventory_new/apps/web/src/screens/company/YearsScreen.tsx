@@ -12,6 +12,7 @@ import {
   yearFieldErrors,
   yearMessages,
 } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
@@ -173,9 +174,7 @@ export function YearsScreen() {
               role="list"
               className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-[40vh] max-lg:flex-none"
             >
-              {index.isPending && (
-                <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">Loading…</p>
-              )}
+              {index.isPending && <Waiting className="px-2.5 py-6" />}
               {companies.map((c, i) => {
                 const on = c.id === selId;
                 return (
@@ -300,8 +299,8 @@ export function YearsScreen() {
                   Copy from previous year <b>{prevYear.yearName}</b>
                   <span className="block text-[13px] text-muted-foreground">
                     Masters, users and permissions, with last year&apos;s closing balances and stock
-                    as the opening balances. Last year&apos;s profit or loss goes to the Profit &amp;
-                    Loss A/c.
+                    as the opening balances. Last year&apos;s profit or loss goes to the Profit
+                    &amp; Loss A/c.
                   </span>
                 </span>
               </label>

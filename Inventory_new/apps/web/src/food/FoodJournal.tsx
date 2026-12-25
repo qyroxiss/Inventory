@@ -2,17 +2,24 @@
 // 2026-12-24). What the page does is in screens/vouchers/journal.tsx.
 
 import { voucherMessages as vm } from '@qi/core';
+import { Waiting } from '../components/Logo.tsx';
 import { inputClass } from '../components/master.tsx';
 import { NewLedgerButton } from '../components/NewLedger.tsx';
 import { faIN } from '../format.ts';
 import { JournalPopups, useJournal, type Line } from '../screens/vouchers/journal.tsx';
 import { AmountBox, DateBox, Select, ledgerOptions } from '../screens/vouchers/shared.tsx';
-import { Field, Shown } from './bill.tsx';
+import { Field, Shown, useNewestInView } from './bill.tsx';
 import { Bad, FoodVoucherPage, VoucherBar } from './voucher.tsx';
 
 export function FoodJournal() {
   const s = useJournal();
-  if (!s) return <FoodVoucherPage tab="journal" />;
+  const grid = useNewestInView(s?.form.lines.length ?? 0);
+  if (!s)
+    return (
+      <FoodVoucherPage tab="journal">
+        <Waiting className="m-auto py-16" />
+      </FoodVoucherPage>
+    );
   const { form, set, setLine, errors, inEdit, totalDr, totalCr, balanced } = s;
 
   const drCr = (l: Line, debit: boolean) => (
@@ -49,7 +56,7 @@ export function FoodJournal() {
 
         <section aria-label="Journal Entries" className="flex flex-1 flex-col gap-2">
           <h2 className="ledger-label m-0 font-medium text-primary-text">Journal Entries</h2>
-          <div className="fd-lines">
+          <div ref={grid} className="fd-lines">
             <table className="fd-grid">
               <thead>
                 <tr>

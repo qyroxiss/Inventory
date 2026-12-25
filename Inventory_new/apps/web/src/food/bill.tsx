@@ -7,10 +7,10 @@
 
 import { f2 } from '@qi/core';
 import { useNavigate } from '@tanstack/react-router';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { faIN, fq } from '../format.ts';
+import { fa, faIN, fq } from '../format.ts';
 import { preferences } from '../prefs.ts';
 import { Chip, NumBox } from '../screens/transactions/shared.tsx';
 
@@ -332,6 +332,18 @@ type Col<T> = {
   cell: (line: T) => ReactNode;
 };
 
+/** A grid of lines that scrolls inside itself: the line just added is brought into view. */
+export function useNewestInView(lines: number) {
+  const grid = useRef<HTMLDivElement>(null);
+  const before = useRef(lines);
+  useEffect(() => {
+    const g = grid.current;
+    if (g && lines === before.current + 1) g.scrollTop = g.scrollHeight;
+    before.current = lines;
+  }, [lines]);
+  return grid;
+}
+
 /** The bill's items: a table with every column of the usual screen, or cards on a phone. It is
  *  always there, its headings too, so it's clear where the items go. Tap one to change it. Only
  *  the tax that applies has columns. */
@@ -413,10 +425,11 @@ export function BillLines<T extends Line>({
     { label: 'Total Amt', num: true, grand: true, cell: (l) => <b>{faIN(l.lineTotal)}</b> },
     ...(hsn ? [{ label: 'HSN Code', wide: true, cell: (l: T) => l.hsnNo } as Col<T>] : []),
   ];
+  const grid = useNewestInView(lines.length);
   const cls = (c: Col<T>) =>
     `${c.num ? 'num' : ''} ${c.wide ? 'wide' : ''} ${c.spare ? 'spare' : ''} ${c.grand ? 'grand' : ''}`;
   return (
-    <div className="fd-lines">
+    <div ref={grid} className="fd-lines">
       <table className="fd-table">
         <thead>
           <tr>
@@ -528,7 +541,7 @@ export function TotalPanel({
               ),
           )}
         </dl>
-        <div className="fd-small flex gap-2.5">{boxes}</div>
+        <div className="fd-small flex flex-wrap gap-x-2.5 gap-y-2">{boxes}</div>
         <button
           type="button"
           data-nav={saveNav}
@@ -544,6 +557,111 @@ export function TotalPanel({
         <div className="flex flex-wrap gap-2 [&>button]:grow [&>button]:px-2">{children}</div>
       </div>
     </aside>
+  );
+}
+
+/**
+ * The discount on the whole bill, as a % of its Total or as an amount. With a %, Discount Amount
+ * shows what it comes to (owner, 2026-12-25); an amount typed there takes the %'s place.
+ */
+export function BillDiscountBoxes({
+  id,
+  nav,
+  pct,
+  amt,
+  worked,
+  onChange,
+}: {
+  /** The bill's own prefix: `si` or `pi`. */
+  id: string;
+  nav: [pct: number, amt: number];
+  pct: string;
+  amt: string;
+  /** The discount as the bill works it out. */
+  worked: number;
+  onChange: (patch: { billDiscPct?: string; billDiscAmt?: string }) => void;
+}) {
+  const byPct = Number(pct) > 0;
+  return (
+    <>
+      <Field id={`${id}-billDiscPct`} label="% On" flex="1 1 76px">
+        <NumBox
+          id={`${id}-billDiscPct`}
+          nav={nav[0]}
+          value={pct}
+          onChange={(v) =>
+            onChange(Number(v) > 0 ? { billDiscPct: v, billDiscAmt: fa(0) } : { billDiscPct: v })
+          }
+        />
+      </Field>
+      <Field id={`${id}-billDiscAmt`} label="Discount Amount" flex="1.5 1 116px">
+        <NumBox
+          id={`${id}-billDiscAmt`}
+          format={fa}
+          nav={nav[1]}
+          value={byPct ? fa(worked) : amt}
+          onChange={(v) => onChange({ billDiscAmt: v, billDiscPct: '0.00' })}
+        />
+      </Field>
+    </>
+  );
+}
+
+/** The Round Off box: it shows the figure that takes the bill to a whole rupee until another is
+ *  typed, up or down (± turns it round, for a phone's number keys). Emptied, it fills itself again. */
+export function RoundOffBox({
+  id,
+  nav,
+  value,
+  typed,
+  onChange,
+}: {
+  id: string;
+  nav?: number;
+  value: number;
+  typed: boolean;
+  onChange: (v: number | null) => void;
+}) {
+  /** The text while it's being typed; the figure itself otherwise. */
+  const [text, setText] = useState<string | null>(null);
+  const read = (t: string) => (/\d/.test(t) ? Math.round(Number(t) * 100) / 100 || 0 : null);
+  return (
+    <span className="field-box flex h-[42px] w-full items-center">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Change the round off between plus and minus"
+        title="Plus or minus"
+        disabled={value === 0}
+        onClick={() => {
+          setText(null);
+          onChange(-value);
+        }}
+        className="h-full w-7 flex-none cursor-pointer border-0 border-r border-border bg-transparent font-mono text-base text-muted-foreground disabled:cursor-default disabled:opacity-40"
+      >
+        ±
+      </button>
+      <input
+        id={id}
+        data-nav={nav}
+        value={text ?? fa(value)}
+        inputMode="decimal"
+        autoComplete="off"
+        title={
+          typed
+            ? 'Empty this box to round off by itself again'
+            : 'Fills by itself; type to change it'
+        }
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const t = e.target.value.replace(/[^0-9.-]/g, '').replace(/(?!^)-/g, '');
+          setText(t);
+          if (!Number.isNaN(Number(t)) || !/\d/.test(t)) onChange(read(t));
+        }}
+        onBlur={() => setText(null)}
+        className="h-full w-full min-w-0 border-0 bg-transparent px-1.5 text-right font-mono text-inherit outline-none"
+      />
+    </span>
   );
 }
 

@@ -39,6 +39,8 @@ const BOOK_TABLES = [
   // Serial numbers and tyre claims (2026-12-02); an older backup simply has none.
   'serialTrn',
   'claims',
+  // The typed GSTR-9 figures (2026-12-25).
+  'gstr9Entries',
   'auditLog',
 ] as const;
 type BookTable = (typeof BOOK_TABLES)[number];
@@ -144,6 +146,7 @@ export async function exportBackup(db: Db, accountId: string, companyId: string)
         : [],
       serialTrn: await db.select().from(S.serialTrn).where(eq(S.serialTrn.bookId, b)),
       claims: await db.select().from(S.claims).where(eq(S.claims.bookId, b)),
+      gstr9Entries: await db.select().from(S.gstr9Entries).where(eq(S.gstr9Entries.bookId, b)),
       auditLog: await db.select().from(S.auditLog).where(eq(S.auditLog.bookId, b)),
     };
     out.years.push({ year: y, tables });
@@ -305,6 +308,7 @@ export async function restoreBackup(
       await insertAll(tx, S.returnLines, linked('returnLines', { returnId: rMap }));
       await insertAll(tx, S.serialTrn, linked('serialTrn', byVoucher, true));
       await plain('claims', S.claims);
+      await plain('gstr9Entries', S.gstr9Entries);
       await plain('auditLog', S.auditLog);
 
       const yr = y.year;

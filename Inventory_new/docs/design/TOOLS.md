@@ -69,7 +69,7 @@
   - As with the MDA import, a company whose code is already in the account is left alone: ""x"
     is already in this account, so nothing was restored. Delete it first, or restore into
     another account."
-  - A file that isn't a backup: "This file is not an Inventory backup."
+  - A file that isn't a backup: "This file is not a Q Inventory backup."
 - Restored companies appear on Company & Year Setup.
 - **Live-site limit:** Vercel caps a request at about 4.5 MB, so a very large backup may need to
   be restored on the desktop or self-hosted app.

@@ -667,6 +667,9 @@ export const purchases = pgTable(
     cgstAmt: numeric('cgst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     igstAmt: numeric('igst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     roundOff: numeric('round_off', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The supplier's discount on the whole bill, off the Total after GST (2026-12-25). */
+    billDiscPct: numeric('bill_disc_pct', { precision: 8, scale: 2 }).notNull().default('0'),
+    billDiscAmt: numeric('bill_disc_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     /** Typed on the bill and added straight to the net, without GST. */
     freight: numeric('freight', { precision: 14, scale: 2 }).notNull().default('0'),
     netAmount: numeric('net_amount', { precision: 14, scale: 2 }).notNull().default('0'),
@@ -752,6 +755,9 @@ export const sales = pgTable(
     itemDiscAmt: numeric('item_disc_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     billDiscPct: numeric('bill_disc_pct', { precision: 8, scale: 2 }).notNull().default('0'),
     billDiscAmt: numeric('bill_disc_amt', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The bill discount came off the Total after GST (Food & Dairy, 2026-12-25), not off the
+     *  value before it. Each bill keeps its own way when printed, returned or changed. */
+    discAfterTax: boolean('disc_after_tax').notNull().default(false),
     sgstAmt: numeric('sgst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     cgstAmt: numeric('cgst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     igstAmt: numeric('igst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
@@ -832,8 +838,10 @@ export const returns = pgTable(
     sgstAmt: numeric('sgst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     cgstAmt: numeric('cgst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
     igstAmt: numeric('igst_amt', { precision: 14, scale: 2 }).notNull().default('0'),
-    /** A sales return's share of the bill discount, given back. */
+    /** The return's share of the bill discount, given back. */
     billDisc: numeric('bill_disc', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** Taken after GST, as on the bill. */
+    discAfterTax: boolean('disc_after_tax').notNull().default(false),
     roundOff: numeric('round_off', { precision: 14, scale: 2 }).notNull().default('0'),
     netAmount: numeric('net_amount', { precision: 14, scale: 2 }).notNull().default('0'),
     voucherId: uuid('voucher_id').references(() => vouchers.id),
@@ -1002,6 +1010,22 @@ export const claims = pgTable(
     uniqueIndex('claims_book_no').on(t.bookId, t.claimNo),
     index('claims_book_date').on(t.bookId, t.claimDate),
   ],
+);
+
+/** GSTR-9 (2026-12-25): the figures the bills can't give, typed once for the year. */
+export const gstr9Entries = pgTable(
+  'gstr9_entries',
+  {
+    id: id(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id),
+    /** "row.column" → amount ({"8A.cgst": 1250.5}); core gstr9.ts lists the boxes. */
+    values: jsonb('values').$type<Record<string, number>>().notNull(),
+    modifiedBy: text('modified_by'),
+    modifiedAt: timestamp('modified_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('gstr9_entries_book').on(t.bookId)],
 );
 
 export const auditLog = pgTable(

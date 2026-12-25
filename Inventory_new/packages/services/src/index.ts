@@ -184,6 +184,8 @@ export {
   gstAudit,
   gstr1Report,
   gstr3bReport,
+  gstr9Report,
+  saveGstr9,
   hsnReport,
   itcReport,
   type GstContext,

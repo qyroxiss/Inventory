@@ -110,6 +110,8 @@ describe('lines and totals', () => {
       sgst: 91.5,
       cgst: 91.5,
       igst: 0,
+      total: 1232.99,
+      billDisc: 0,
       roundOff: 0.01,
       freight: 0,
       net: 1233,

@@ -87,6 +87,9 @@ function fromReturn(kind: 'PRT' | 'SRT', n: ReturnNote): Printed {
           suppName: d.partyName,
           narration: d.narration,
           freight: 0,
+          billDiscPct: 0,
+          billDiscAmt: d.billDisc,
+          roundOff: d.roundOff,
         },
       } as unknown as PurchaseInvoice,
     };
@@ -110,6 +113,7 @@ function fromReturn(kind: 'PRT' | 'SRT', n: ReturnNote): Printed {
         gstNo: cu?.gstNo ?? '',
         billDiscPct: 0,
         billDiscAmt: d.billDisc,
+        discAfterTax: d.discAfterTax,
       },
     } as unknown as SaleInvoice,
   };
@@ -606,8 +610,16 @@ function sheetModel(p: Printed, withSerials = true): SheetModel {
   const printNames = (p.inv as { printNames?: Record<string, string> }).printNames ?? {};
 
   // ── Totals, worked out as the bill screens do ──
-  const st = sale ? saleTotals(lines, p.inv.bill.billDiscPct, p.inv.bill.billDiscAmt) : null;
-  const pt = sale ? null : purcTotals(lines, p.inv.bill.freight);
+  const st = sale
+    ? saleTotals(lines, p.inv.bill.billDiscPct, p.inv.bill.billDiscAmt, p.inv.bill.discAfterTax)
+    : null;
+  // A purchase's round off is the bill's own: it can be typed, as the supplier has it.
+  const pt = sale
+    ? null
+    : purcTotals(lines, p.inv.bill.freight, {
+        billDiscAmt: p.inv.bill.billDiscAmt,
+        roundOff: p.inv.bill.roundOff,
+      });
   const t = (st ?? pt)!;
   const taxTotal = t.cgst + t.sgst + t.igst;
 
@@ -738,12 +750,16 @@ function sheetModel(p: Printed, withSerials = true): SheetModel {
     rate: rate !== null ? pct(rate) : '',
     amount: faIN(amount),
   });
-  // The bill discount comes off before tax (2026-11-14), so it is listed before the GST.
+  // A bill discount that came off before tax (2026-11-14) is listed before the GST; one off the
+  // Total, after it (2026-12-25).
+  const afterTax = sale ? p.inv.bill.discAfterTax : true;
+  const discount = t.billDisc > 0 ? [side('Less : Discount', -t.billDisc)] : [];
   const sideLines = [
-    ...(st && st.billDisc > 0 ? [side('Less : Discount', -st.billDisc)] : []),
+    ...(afterTax ? [] : discount),
     ...(inter
       ? [side('IGST', t.igst, oneRate)]
       : [side('CGST', t.cgst, oneRate), side('SGST', t.sgst, oneRate)]),
+    ...(afterTax ? discount : []),
     ...(pt && pt.freight > 0 ? [side('Freight', pt.freight)] : []),
     ...(t.roundOff !== 0 ? [side('Round Off', t.roundOff)] : []),
   ];

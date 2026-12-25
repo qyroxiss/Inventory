@@ -3,6 +3,7 @@
 // login as customer, force logout, block and archive. Every change is recorded in Activity.
 
 import { PAYMENT_MODES, indiaToday, industryLabel, ownerMessages, renewedTill } from '@qi/core';
+import { Waiting } from '../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
@@ -168,7 +169,7 @@ export function CustomerDialog({
         ))}
       </div>
       <div className="h-[58vh] overflow-y-auto px-[26px] py-4 max-sm:h-[62vh] max-sm:px-4">
-        {d.isPending && <p className="m-0 text-muted-foreground">Loading…</p>}
+        {d.isPending && <Waiting />}
         {d.isError && <p className="m-0 text-destructive">{d.error.message}</p>}
         {d.data && tab === 'profile' && <ProfileTab key={a.id} {...props} d={d.data} />}
         {d.data && tab === 'renew' && <RenewTab {...props} d={d.data} />}

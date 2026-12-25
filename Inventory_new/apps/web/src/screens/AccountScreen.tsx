@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
 import { Heading, PrimaryButton, LabeledField } from '../components/ledger.tsx';
+import { LogoHero } from '../components/Logo.tsx';
 import {
   AccountError,
   MIN_PASSWORD,
@@ -27,18 +28,6 @@ const today = () =>
   new Date()
     .toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
     .replace(/\//g, '-');
-
-/** "Inventory." with the second half in italics, as in the design. */
-function Wordmark() {
-  const name = brand.appName;
-  const cut = Math.ceil(name.length / 2);
-  return (
-    <span className="font-serif text-[160px] leading-[0.85] tracking-[-0.01em] max-lg:text-[88px]">
-      {name.slice(0, cut)}
-      <span className="italic">{name.slice(cut)}.</span>
-    </span>
-  );
-}
 
 export function AccountScreen() {
   const navigate = useNavigate();
@@ -174,7 +163,7 @@ export function AccountScreen() {
             <span className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
               {today()}
             </span>
-            <Wordmark />
+            <LogoHero className="mt-3 h-[min(540px,calc(62dvh/var(--ui-scale)))] max-w-full self-start max-lg:mt-1 max-lg:h-[270px]" />
           </div>
         </section>
 

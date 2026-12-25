@@ -4,6 +4,7 @@
 // what was kept or changed from MDA, is in salesBill.tsx.
 
 import { CUSTOMER_GROUP, f2, round2, saleMessages as sm } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../../components/Serials.tsx';
 import { fa, faIN, fq } from '../../format.ts';
@@ -59,7 +60,12 @@ const NAV = {
 
 export function SalesInvoiceScreen() {
   const s = useSalesBill({ nav: NAV, start: 'saleType' });
-  if (!s) return <TransactionPage title={['Sales', 'Invoice']}>{null}</TransactionPage>;
+  if (!s)
+    return (
+      <TransactionPage title={['Sales', 'Invoice']}>
+        <Waiting className="m-auto py-16" />
+      </TransactionPage>
+    );
   const {
     canEdit,
     once,

@@ -29,9 +29,7 @@ import {
   fetchLines,
   fetchList,
   fetchNextNo,
-  loadDraft,
   numberTaken,
-  saveDraft,
   useVoucherData,
   type Message,
   type VoucherRow,
@@ -61,7 +59,6 @@ const twoLines = () => [line(true), line(false)];
 export function useJournal() {
   const queryClient = useQueryClient();
   const { me, ledgers, ready } = useVoucherData();
-  const draftKey = `${me?.bookId}:journal`;
 
   const blank = (vchrNo = ''): Form => ({
     date: defaultVoucherDate(me?.fyFrom, me?.fyTo),
@@ -82,13 +79,9 @@ export function useJournal() {
 
   useEffect(() => {
     if (!me || form) return;
-    const kept = loadDraft<Form>(draftKey);
-    if (kept) setForm(kept);
-    else void fetchNextNo('JNL').then((no) => setForm(blank(no)));
+    // The page always opens fresh (owner, 2026-12-25).
+    void fetchNextNo('JNL').then((no) => setForm(blank(no)));
   }, [me]);
-  useEffect(() => {
-    if (form && me) saveDraft(draftKey, form);
-  }, [form]);
 
   if (!ready || !form) return null;
 

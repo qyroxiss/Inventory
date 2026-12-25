@@ -3,6 +3,7 @@
 // layout; what the bill does, and what was kept or changed from MDA, is in purchaseBill.tsx.
 
 import { SUPPLIER_GROUP, f2, purchaseMessages as pm, type PurcLine } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { NewItemButton, NewLedgerButton } from '../../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../../components/Serials.tsx';
 import { fa, faIN, fq } from '../../format.ts';
@@ -54,7 +55,12 @@ const NAV = {
 
 export function PurchaseInvoiceScreen() {
   const s = usePurchaseBill({ nav: NAV, start: 'supplyWith' });
-  if (!s) return <TransactionPage title={['Purchase', 'Invoice']}>{null}</TransactionPage>;
+  if (!s)
+    return (
+      <TransactionPage title={['Purchase', 'Invoice']}>
+        <Waiting className="m-auto py-16" />
+      </TransactionPage>
+    );
   const {
     canEdit,
     once,

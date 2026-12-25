@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Inventory</title>
+    <title>Q Inventory</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -11,7 +11,46 @@
     <meta name="theme-color" content="#0c5c3c" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown only while the app itself is on its way, on a slow connection. The app replaces it. -->
+      <style>
+        .opening {
+          position: fixed;
+          inset: 0;
+          margin: auto;
+          width: 72px;
+          overflow: visible;
+          animation: opening 0.3s 0.35s backwards;
+        }
+        .opening circle {
+          animation: opening-dot 0.8s infinite;
+        }
+        @keyframes opening {
+          from {
+            opacity: 0;
+          }
+        }
+        @keyframes opening-dot {
+          50% {
+            transform: translateY(-85px);
+            animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .opening circle {
+            animation: none;
+          }
+        }
+      </style>
+      <svg class="opening" viewBox="0 0 842 842" role="img" aria-label="Q Inventory is opening">
+        <path
+          fill="#1c1b18"
+          fill-rule="evenodd"
+          d="M842 842H421A421 421 0 1 1 718 719ZM424 75A347 347 0 1 0 424 769A347 347 0 1 0 424 75Z"
+        />
+        <circle cx="421" cy="421" r="248" fill="#004aad" />
+      </svg>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -5,11 +5,12 @@
 
 import { brand, permissionMessages } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { ACCESS_KEY, PageAccessProvider, pageOfPath, useAccess } from '../../access.tsx';
 import { api, unwrap } from '../../api.ts';
 import { ConfirmUpdate, Dialog } from '../../components/Dialog.tsx';
+import { BrandLine, Logo } from '../../components/Logo.tsx';
 import { setDecimals } from '../../format.ts';
 import { setPreferences } from '../../prefs.ts';
 import { NewLedgerHost } from '../../components/NewLedger.tsx';
@@ -58,6 +59,14 @@ export function MainShell() {
   const [menuHidden, setMenuHidden] = useMenuHidden();
   const { pathname } = useLocation();
   useEffect(() => setMenuOpen(false), [pathname]);
+  // Nothing typed is kept once a page is left, and opening the page you are already on starts it
+  // again, empty (owner, 2026-12-25). Another page always starts fresh by itself.
+  const [opened, setOpened] = useState(0);
+  // The page still on screen: for a moment it's the old one, after another page has been picked.
+  const shown = useRouterState({ select: (s) => s.resolvedLocation?.pathname });
+  const again = (to: string) => {
+    if (to === pathname || to === shown) setOpened((n) => n + 1);
+  };
   // Role Permissions: the page on screen, and whether this user may open or change it.
   const access = useAccess();
   const page = pageOfPath(pathname);
@@ -127,7 +136,14 @@ export function MainShell() {
   };
 
   return (
-    <div className="flex h-app-screen min-h-[600px] flex-col print:block print:h-auto">
+    <div
+      onClick={(e) => {
+        const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
+        const newTab = e.ctrlKey || e.metaKey || e.shiftKey || link?.target === '_blank';
+        if (link && !newTab && link.origin === location.origin) again(link.pathname);
+      }}
+      className="flex h-app-screen min-h-[600px] flex-col print:block print:h-auto"
+    >
       <div className="flex min-h-0 flex-1 print:block">
         {food ? (
           <FoodSidebar open={menuOpen} onClose={closeMenu} hidden={menuHidden} {...actions} />
@@ -265,7 +281,7 @@ export function MainShell() {
             {(decimals.data || decimals.isError) && (prefs.data || prefs.isError) && (
               // "+ New" beside a ledger box opens Ledger Creation over the page, keeping it.
               <PageAccessProvider page={page}>
-                <NewLedgerHost>{allowed ? <Outlet /> : <NoAccess />}</NewLedgerHost>
+                <NewLedgerHost>{allowed ? <Outlet key={opened} /> : <NoAccess />}</NewLedgerHost>
               </PageAccessProvider>
             )}
           </main>
@@ -277,7 +293,7 @@ export function MainShell() {
           <span aria-hidden="true" className="size-[7px] rounded-full bg-primary" />
           Ready
         </span>
-        <span>{brand.appName}</span>
+        <BrandLine />
         <span className="flex-1" />
         {account.data && <span className="truncate max-md:hidden">{account.data.email}</span>}
         <span>
@@ -342,6 +358,7 @@ export function MainShell() {
         onClose={() => setFindOpen(false)}
         onOpen={(item) => {
           setFindOpen(false);
+          again(`/app/${item.slug}`);
           void navigate({ to: '/app/$screen', params: { screen: item.slug } });
         }}
       />
@@ -370,12 +387,9 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
     >
       <div aria-hidden="true" className="absolute inset-y-0 left-11 w-px bg-ledger-margin" />
       <div aria-hidden="true" className="absolute inset-y-0 left-12 w-px bg-ledger-margin" />
-      <div className="flex h-16 flex-none items-center border-b border-border pl-16 pr-5 max-lg:pr-3">
-        <span className="flex-1 font-serif text-[28px] leading-none">
-          {brand.appName.slice(0, Math.ceil(brand.appName.length / 2))}
-          <span className="italic">
-            {brand.appName.slice(Math.ceil(brand.appName.length / 2))}.
-          </span>
+      <div className="relative flex h-16 flex-none items-center border-b border-border pl-16 pr-5 max-lg:pr-3">
+        <span className="flex-1">
+          <Logo className="h-[27px]" />
         </span>
         <button
           type="button"

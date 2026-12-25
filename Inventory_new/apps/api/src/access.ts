@@ -44,6 +44,7 @@ const REPORTS: Record<string, string> = {
   '/api/serials/history': 'Serial No. Status',
   '/api/gst/gstr1': 'GSTR-1',
   '/api/gst/gstr3b': 'GSTR-3B',
+  '/api/gst/gstr9': 'GSTR-9', // saving its typed figures needs full use of the page
   '/api/gst/audit': 'GST Audit',
   '/api/gst/hsn': 'HSN Summary',
   '/api/gst/itc': 'Input Tax Credit',

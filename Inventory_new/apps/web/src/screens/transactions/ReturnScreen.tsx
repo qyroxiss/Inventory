@@ -114,7 +114,7 @@ export function ReturnScreen({ kind }: { kind: ReturnKind }) {
     const q = num(qtys[l.lineNo] ?? '');
     return q > 0 ? [returnLine(l, q, bill!.interState)] : [];
   });
-  const t = returnTotals(kind, lines, bill?.billDiscPct ?? 0);
+  const t = returnTotals(kind, lines, bill?.billDiscPct ?? 0, bill?.discAfterTax);
   /** What can still go back: the bill's quantity less earlier returns, and for a
    *  serial-numbered line only the pieces still to hand (a purchased tyre sold since can't be
    *  sent back; 2026-12-03). */

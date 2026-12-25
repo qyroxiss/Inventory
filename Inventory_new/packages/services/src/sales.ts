@@ -242,6 +242,8 @@ export type SaleInput = {
   location?: string;
   billDiscPct: number;
   billDiscAmt: number;
+  /** The bill discount comes off the Total after GST (Food & Dairy, 2026-12-25). */
+  discAfterTax?: boolean;
   interState: boolean;
   lines: SaleLineInput[];
   /** A cash sale's Cash-in-Hand or Bank ledger; blank takes the first cash ledger. */
@@ -267,6 +269,7 @@ function check(ctx: PostingContext, input: SaleInput, lines: SaleLine[]) {
       fyLabel: ctx.financialYearLabel,
       billDiscPct: input.billDiscPct,
       billDiscAmt: input.billDiscAmt,
+      discAfterTax: input.discAfterTax,
     },
     lines,
   );
@@ -296,6 +299,7 @@ const masterValues = (input: SaleInput, tot: SaleTotals) => ({
   itemDiscAmt: money(tot.itemDisc),
   billDiscPct: money(input.billDiscPct),
   billDiscAmt: money(tot.billDisc),
+  discAfterTax: !!input.discAfterTax,
   sgstAmt: money(tot.sgst),
   cgstAmt: money(tot.cgst),
   igstAmt: money(tot.igst),
@@ -584,7 +588,7 @@ export async function saveSale(
 ): Promise<{ billNo: string; net: number }> {
   const lines = buildLines(input);
   check(ctx, input, lines);
-  const tot = saleTotals(lines, input.billDiscPct, input.billDiscAmt);
+  const tot = saleTotals(lines, input.billDiscPct, input.billDiscAmt, input.discAfterTax);
   const billNo = input.billNo.trim();
 
   await db.transaction(async (raw) => {
@@ -646,7 +650,7 @@ export async function updateSale(
     lines,
     (old.custCode ?? '') !== (input.custCode ?? '') || old.isInterState !== input.interState,
   );
-  const tot = saleTotals(lines, input.billDiscPct, input.billDiscAmt);
+  const tot = saleTotals(lines, input.billDiscPct, input.billDiscAmt, input.discAfterTax);
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
@@ -835,6 +839,7 @@ export async function saleBill(db: Db, bookId: string, billNo: string) {
     cashAccount: s.payMode === 'Cash' ? await debitedAccount(db, s.voucherId) : '',
     billDiscPct: Number(s.billDiscPct),
     billDiscAmt: Number(s.billDiscAmt),
+    discAfterTax: s.discAfterTax,
     isInterState: s.isInterState,
     status: s.status,
     lines,

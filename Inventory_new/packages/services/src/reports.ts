@@ -629,6 +629,7 @@ export type PurchaseRegisterRow = {
   cgst: number;
   sgst: number;
   igst: number;
+  discount: number;
   freight: number;
   roundOff: number;
   net: number;
@@ -665,6 +666,7 @@ export async function purchaseRegister(
     cgst: Number(b.cgstAmt),
     sgst: Number(b.sgstAmt),
     igst: Number(b.igstAmt),
+    discount: Number(b.billDiscAmt),
     freight: Number(b.freight),
     roundOff: Number(b.roundOff),
     net: Number(b.netAmount),

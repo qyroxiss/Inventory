@@ -1,6 +1,7 @@
 // Debit Note and Credit Note tabs, the usual look. What they do is in note.tsx.
 
 import { voucherMessages as vm } from '@qi/core';
+import { Waiting } from '../../components/Logo.tsx';
 import { FieldRow, inputClass } from '../../components/master.tsx';
 import { NewLedgerButton } from '../../components/NewLedger.tsx';
 import { fa } from '../../format.ts';
@@ -18,7 +19,12 @@ import {
 
 export function NoteTab({ kind }: { kind: Kind }) {
   const s = useNote(kind);
-  if (!s) return <VoucherPage tab={kind}>{null}</VoucherPage>;
+  if (!s)
+    return (
+      <VoucherPage tab={kind}>
+        <Waiting className="m-auto py-16" />
+      </VoucherPage>
+    );
   const { debit, word, form, set, setItem, errors, setErrors, busy, inEdit, total, clear, save } =
     s;
 

@@ -84,7 +84,7 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
       await p.keyboard.press('Escape');
       await panel.waitFor({ state: 'detached', timeout: 5000 });
     }
-    if (links.length !== 44) throw new Error(`${links.length} pages: ${links.map((l) => l[0])}`);
+    if (links.length !== 45) throw new Error(`${links.length} pages: ${links.map((l) => l[0])}`);
     const bad = [];
     for (const [text, href] of links) {
       await p.evaluate((to) => window.history.pushState({}, '', to), href);
@@ -410,6 +410,121 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
     const openingStock = tb.rows.find((r) => r.accName === 'Opening Stock')?.debit ?? 0;
     if (tb.difference !== openingStock)
       throw new Error(`trial balance off by ${tb.difference}, opening stock ${openingStock}`);
+  });
+
+  // The right-hand box of a bill, as { 'Sub Total': 200, … }, and its big figure.
+  const total = async () => {
+    const n = (t) => Number(t.replace(/,/g, '').replace('−', '-'));
+    const rows = await p
+      .locator('.fd-total dl > div')
+      .evaluateAll((d) =>
+        d.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]),
+      );
+    const net = await p.locator('.fd-total .text-4xl').innerText();
+    return { ...Object.fromEntries(rows.map(([k, v]) => [k, n(v)])), net: n(net) };
+  };
+  const line = async (kind, qty, rate) => {
+    await pick(`#${kind}-item`, 'Basmati');
+    await p.locator(`#${kind}-qty`).fill(qty);
+    await p.locator(`#${kind}-rate`).fill(rate);
+    await p.getByRole('button', { name: /^Add$/ }).click();
+    await p.getByRole('button', { name: 'Edit line 1' }).waitFor({ timeout: 5000 });
+  };
+  const same = (what, a, b) => {
+    if (Math.abs(a - b) > 0.001) throw new Error(`${what}: ${a}, not ${b}`);
+  };
+
+  await check('sale: the discount comes off the Total, and the GST stays', async () => {
+    await go('/app/sales-invoice');
+    await pick('#si-customer', 'Acme');
+    await line('si', '2', '100');
+    const before = await total();
+    await p.locator('#si-billDiscAmt').fill('10');
+    const t = await total();
+    same('SGST', t.SGST, before.SGST);
+    same('Total', t.Total, before['Sub Total'] + before.SGST + before.CGST);
+    same('Grand Total', t.net, Math.round(t.Total - 10));
+    // A % of the Total shows what it comes to in Discount Amount…
+    const amt = p.locator('#si-billDiscAmt');
+    await p.locator('#si-billDiscPct').fill('5');
+    const five = await total();
+    same('5% of the Total', Number(await amt.inputValue()), Math.round(t.Total * 5) / 100);
+    same('Less Discount', five['Less Discount'], -Number(await amt.inputValue()));
+    same('Total with a %', five.Total, t.Total);
+    // …passing through that box keeps the %, and an amount typed there takes its place.
+    await amt.focus();
+    await p.locator('#si-billDiscPct').focus();
+    if ((await p.locator('#si-billDiscPct').inputValue()) !== '5') throw new Error('the % went');
+    await shot('43d-food-sale-discount');
+    await amt.fill('10');
+    if ((await p.locator('#si-billDiscPct').inputValue()) !== '0.00')
+      throw new Error('the % stayed');
+    same('Grand Total again', (await total()).net, t.net);
+    await p.getByRole('button', { name: /^Save$/ }).click();
+    await billSaved('43e-food-sale-saved');
+  });
+
+  await check(
+    'purchase: a discount, freight and a typed round off save and open again',
+    async () => {
+      await go('/app/purchase-invoice');
+      await pick('#pi-supplier', 'Bharat');
+      await line('pi', '3', '33.33');
+      await p.locator('#pi-billDiscAmt').fill('10');
+      await p.locator('#pi-freight').fill('5');
+      let t = await total();
+      // To the rupee by itself, the discount and the freight counted.
+      same('Net Amount', t.net, Math.round(t.Total - 10 + 5));
+      await p.locator('#pi-roundOff').fill('0.25');
+      t = await total();
+      same('Net Amount typed', t.net, t.Total - 10 + 5 + 0.25);
+      const bill = await p.locator('.fd-sheet .fd-ro').first().innerText();
+      await p.getByRole('button', { name: /^Other Details/ }).click();
+      await p.locator('#pi-supplyWith').fill('Invoice');
+      await p.locator('#pi-suppInvNo').fill('INV-105');
+      await dialog().getByRole('button', { name: 'Done', exact: true }).click();
+      await shot('43f-food-purchase-round');
+      await p.getByRole('button', { name: /^Save$/ }).click();
+      await billSaved('43g-food-purchase-saved');
+      await p.getByRole('button', { name: 'Show All Purchase' }).click();
+      await dialog()
+        .getByRole('button', { name: new RegExp(`^${bill} `) })
+        .click();
+      await p.getByText(`Editing ${bill}`).waitFor({ timeout: 10_000 });
+      const boxes = await p.locator('.fd-small input').evaluateAll((b) => b.map((x) => x.value));
+      if (boxes.join() !== '0.00,10.00,5.00,0.25') throw new Error(`opened with ${boxes}`);
+      same('Net Amount opened', (await total()).net, t.net);
+    },
+  );
+
+  await check('GSTR-9: a typed figure is worked in, saved, and there again', async () => {
+    await go('/app/gstr-9');
+    await p.getByRole('heading', { level: 1, name: 'GSTR-9' }).waitFor({ timeout: 5000 });
+    const save = p.getByRole('button', { name: 'Save', exact: true });
+    if (await save.isEnabled()) throw new Error('Save is on with nothing typed');
+    await p.getByRole('tab', { name: /Credit Check/ }).click();
+    const box = p.getByLabel('8A ITC as per GSTR-2B, CGST', { exact: true });
+    await box.fill('1,200.5');
+    await box.press('Enter');
+    const at = await p.evaluate(() => document.activeElement?.id);
+    if (at !== 'g9-8A.sgst') throw new Error(`the cursor is on "${at}"`);
+    const row = await p.getByRole('row', { name: /8D/ }).innerText();
+    if (!/1,200\.50/.test(row)) throw new Error(row);
+    await shot('49b-food-gstr9');
+    await save.click();
+    const m = await message();
+    if (!/saved/i.test(m)) throw new Error(m);
+    await go('/app/gstr-9');
+    await p.getByRole('tab', { name: /Credit Check/ }).click();
+    if ((await box.inputValue()) !== '1200.50') throw new Error(await box.inputValue());
+  });
+
+  await check('a page opened from its own link in the menu starts again, empty', async () => {
+    await go('/app/sales-invoice');
+    await line('si', '2', '100');
+    await menu.getByRole('button', { name: /^Transactions / }).click();
+    await p.getByRole('link', { name: /^Sales Invoice/ }).click();
+    await p.getByText('No items yet.').waitFor({ timeout: 5000 });
   });
 
   await check('a saved bill opens again, and Update says so', async () => {
