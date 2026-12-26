@@ -12,6 +12,8 @@ import {
   TAX_TYPES,
   findItems,
   barcodeKey,
+  gstRateNumber,
+  mrpLessGst,
   qtyValue,
   rateValue,
   stockItemMessages as msg,
@@ -112,6 +114,25 @@ const printColumns: Column<Item>[] = [
   { head: 'Sale Rate', width: '', cell: (i) => rateText(i.saleRate) },
 ];
 
+/** The Sale Rate an MRP gives: the MRP less the item's own GST Rate (owner, 2026-12-26). */
+const rateFromMrp = (f: Form) =>
+  rateText(mrpLessGst(rateValue(f.mrp) ?? 0, f.regType === TAXABLE ? gstRateNumber(f.gstRate) : 0));
+/** After a change to the MRP or the GST: the Sale Rate follows. It can still be typed over, and an
+ *  old item's saved rate stays until one of them changes. */
+const followMrp = (before: Form, after: Form): Form => {
+  if (
+    before.mrp === after.mrp &&
+    before.gstRate === after.gstRate &&
+    before.regType === after.regType
+  )
+    return after;
+  const rate = rateFromMrp(after);
+  if (rate) return { ...after, saleRate: rate };
+  return before.saleRate && before.saleRate === rateFromMrp(before)
+    ? { ...after, saleRate: '' }
+    : after;
+};
+
 const focusId = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0);
 const FIELD_IDS = {
   code: 'si-code',
@@ -196,7 +217,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
   const regTypeRef = useRef('');
   const taxable = form.regType === TAXABLE;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['stock-items'] });
-  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<Form>) => setForm((f) => followMrp(f, { ...f, ...patch }));
   /** Another item that has this barcode already. */
   const barcodeTaken = (barcode: string) => {
     const key = barcodeKey(barcode);
@@ -375,19 +396,29 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     next: string | (() => void),
   ) => (
     <FieldRow id={FIELD_IDS[key]} label={label} error={errors[key]}>
-      <input
-        id={FIELD_IDS[key]}
-        value={form[key]}
-        placeholder={placeholder}
-        inputMode="decimal"
-        autoComplete="off"
-        onChange={(e) => {
-          set({ [key]: e.target.value });
-          setErrors((x) => ({ ...x, [key]: undefined }));
-        }}
-        onKeyDown={enterTo(next)}
-        className={`${inputClass(errors[key])} text-right font-mono`}
-      />
+      <div className="relative">
+        <input
+          id={FIELD_IDS[key]}
+          value={form[key]}
+          placeholder={placeholder}
+          inputMode="decimal"
+          autoComplete="off"
+          onChange={(e) => {
+            set({ [key]: e.target.value });
+            setErrors((x) => ({ ...x, [key]: undefined }));
+          }}
+          onKeyDown={enterTo(next)}
+          className={`${inputClass(errors[key])} text-right font-mono`}
+        />
+        {/* Where the figure came from, so it isn't a surprise. */}
+        {key === 'saleRate' && form.saleRate && form.saleRate === rateFromMrp(form) && (
+          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[13px] text-muted-foreground">
+            {taxable && form.gstRate
+              ? `MRP less ${gstRateNumber(form.gstRate)}% GST`
+              : 'Same as MRP'}
+          </span>
+        )}
+      </div>
     </FieldRow>
   );
 
@@ -446,12 +477,12 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
                 setForm((f) => {
                   const g = groupDefaults(code);
                   const gst = !f.gstRate && g?.gstRate ? g.gstRate : '';
-                  return {
+                  return followMrp(f, {
                     ...f,
                     subGrpCode: code,
                     ...(gst ? { gstRate: gst, regType: f.regType || TAXABLE } : {}),
                     ...(!f.hsn && g?.hsn ? { hsn: g.hsn } : {}),
-                  };
+                  });
                 })
               }
               onNext={() => focusId('si-unit')}

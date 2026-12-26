@@ -50,6 +50,8 @@
     Digits and the **Next No.** it will give.
   - Prefix: letters, digits, `-` or `/`, up to 8, upper-cased. Digits: 1–8.
   - A change applies from the next number; numbers already used keep their form.
+- **Item Entry** also has **Show MRP in Purchase Invoice** (2026-12-26, owner; LOGIC-SPEC §10.3), off until an Admin
+  ticks it.
 - **Who can change it:** only an Admin, for both tabs ("Only an Admin user can change company
   settings"). Changes are logged.
 

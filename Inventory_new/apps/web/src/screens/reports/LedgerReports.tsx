@@ -24,7 +24,7 @@ import {
 type Period = { from: string; to: string };
 
 /** The period, set to the open year once the book is known. */
-function usePeriod() {
+export function usePeriod() {
   const book = useBook();
   const [p, setP] = useState<Period | null>(null);
   useEffect(() => {
@@ -43,11 +43,11 @@ function useAsOn() {
   return [to, setTo] as const;
 }
 
-const periodLine = (p: Period) => `From ${dmy(p.from)} to ${dmy(p.to)}`;
+export const periodLine = (p: Period) => `From ${dmy(p.from)} to ${dmy(p.to)}`;
 const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((a, r) => a + f(r), 0);
 const bal = (v: number) => drCr(v, amt);
 
-function PeriodFilters({ p, set }: { p: Period; set: (p: Period) => void }) {
+export function PeriodFilters({ p, set }: { p: Period; set: (p: Period) => void }) {
   return (
     <>
       <PeriodDate

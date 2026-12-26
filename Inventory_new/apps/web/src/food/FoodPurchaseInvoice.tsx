@@ -55,8 +55,9 @@ const NAV = {
   billDate: 1,
   supplier: 2,
   other: 3,
-  item: 13,
-  qty: 14,
+  item: 12,
+  qty: 13,
+  mrp: 14,
   rate: 15,
   discPct: 16,
   discAmt: 17,
@@ -193,7 +194,13 @@ export function FoodPurchaseInvoice() {
                 focusNav(NAV.item);
               }}
               tools={
-                <ScanTools scans={s.scans} lines={lines} onEdit={s.editLine} said={BESIDE_LABEL} />
+                <ScanTools
+                  scans={s.scans}
+                  lines={lines}
+                  onEdit={s.editLine}
+                  invoice={s.invoice}
+                  said={BESIDE_LABEL}
+                />
               }
             >
               <div className="fd-entry">
@@ -247,6 +254,18 @@ export function FoodPurchaseInvoice() {
                       onChange={(qty) => setE({ qty })}
                     />
                   </Field>
+                  {/* Beside the Rate, which follows it (Company Settings › Item Entry). */}
+                  {s.showMrp && (
+                    <Field id="pi-mrp" label="MRP" flex="1 1 84px" className="max-lg:basis-[92px]!">
+                      <NumBox
+                        id="pi-mrp"
+                        format={fa}
+                        nav={NAV.mrp}
+                        value={entry.mrp}
+                        onChange={s.onMrp}
+                      />
+                    </Field>
+                  )}
                   <Field id="pi-rate" label="Rate" flex="1 1 84px" className="max-lg:basis-[92px]!">
                     <NumBox
                       id="pi-rate"
@@ -306,6 +325,8 @@ export function FoodPurchaseInvoice() {
                 lines={lines}
                 byCode={s.byCode}
                 interState={h.interState}
+                mrp={s.mrpOfLine}
+                qty={s.lineQty}
                 notes={(l) => (l.desc ?? []).filter((d) => d.trim())}
                 selected={entry.line}
                 fresh={freshLine(s.scans, lines)}

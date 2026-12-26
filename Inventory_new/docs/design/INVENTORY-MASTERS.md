@@ -152,6 +152,8 @@ in MDA. There's no View or Print.
   - **Tax Type:** Taxable, Non GST, Nil Rated, Exempt. Moving away from Taxable clears the GST Rate.
   - **GST Rate** lists 0% to 28% and keeps typed text.
   - **Purchase Rate** and **Sale Rate** are added by the owner's choice (2026-10-07).
+    - **Sale Rate from MRP** (2026-12-26, owner): typing the MRP fills Sale Rate with the MRP less the item's GST
+      Rate, and the box says so ("MRP less 18% GST"). It can be typed over (LOGIC-SPEC §10.3).
     - MDA's table has these columns, and its Purchase and Sales Invoice fill an empty Rate from
       them. Stock is valued at them too, but MDA's form never sets them.
     - Blank means 0. Otherwise a number of 0 or more with up to 2 decimals; anything else gets

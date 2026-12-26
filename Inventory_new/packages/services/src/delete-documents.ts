@@ -18,7 +18,8 @@ import { lockBook } from './lock.ts';
 import { assertSerialsSound, dropVoucherSerials } from './serials.ts';
 import { releaseVoucherNo, type PostingContext } from './vouchers.ts';
 
-const { auditLog, claims, ledgers, purchases, returns, sales, stockTrn, vouchers } = schema;
+const { auditLog, bankDates, claims, ledgers, purchases, returns, sales, stockTrn, vouchers } =
+  schema;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -38,7 +39,18 @@ async function dropVoucher(db: Db, ctx: PostingContext, voucherId: string | null
     .returning({ type: vouchers.vchrType, no: vouchers.vchrNo });
   // Refused if any of its serial numbers has been sold or moved since.
   await assertSerialsSound(db, ctx.bookId, serials);
-  if (v) await releaseVoucherNo(db, ctx.bookId, v.type, v.no);
+  if (!v) return;
+  await releaseVoucherNo(db, ctx.bookId, v.type, v.no);
+  // Its number may be used again: a new entry isn't in the bank's statement yet.
+  await db
+    .delete(bankDates)
+    .where(
+      and(
+        eq(bankDates.bookId, ctx.bookId),
+        eq(bankDates.vchrType, v.type),
+        eq(bankDates.vchrNo, v.no),
+      ),
+    );
 }
 
 /** A cancelled return counts too: it would be left pointing at a bill that is gone. */

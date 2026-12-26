@@ -622,14 +622,24 @@
     font-weight: 500;
     line-height: 1;
   }
+  /* The GST exports, side by side below the period. */
+  html.book .report-head .report-out {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    gap: 10px;
+    padding-top: 3px;
+  }
+  html.book .report-out button {
+    flex: 1;
+  }
   html.book .report-filters {
     gap: 10px;
   }
-  html.book .report-filters > label[for='rp-month'] {
+  html.book .report-filters > label:is([for='rp-month'], [for='rp-bank']) {
     flex: 1 1 100%;
     width: auto;
   }
-  html.book .report-filters > label:not([for='rp-month']):has(.field-box, select) {
+  html.book .report-filters > label:not([for='rp-month'], [for='rp-bank']):has(.field-box, select) {
     flex: 1 1 calc(50% - 10px);
     width: auto;
     min-width: 0;

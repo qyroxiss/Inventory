@@ -53,6 +53,8 @@ const MASTER_TABLES = [
   'miscList',
   'stockItems',
   'voucherSeries',
+  // How each supplier's bills are read (2026-12-26).
+  'supplierFormats',
 ] as const;
 
 /** Copies a book's users and roles into a new, just-seeded book (its admin/admin is replaced). */

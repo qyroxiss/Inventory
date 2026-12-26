@@ -67,6 +67,7 @@ const {
   purchases,
   stockItems,
   stockTrn,
+  supplierFormats,
   voucherItems,
   voucherLines,
   voucherSeries,
@@ -84,6 +85,8 @@ export type Supplier = {
   state: string;
   stateCode: string;
   gstin: string;
+  /** Its bills can be read from a file: Ledger Creation has a sample (2026-12-26). */
+  hasFormat: boolean;
 };
 export type PurchaseItem = {
   code: string;
@@ -95,6 +98,7 @@ export type PurchaseItem = {
   hsnNo: string | null;
   gstRate: number;
   purRate: number;
+  mrp: number;
   /** One serial number per piece, in the description lines (2026-12-02). */
   serialNo: boolean;
   isService: boolean;
@@ -117,6 +121,15 @@ export async function purchaseLookups(db: Db, bookId: string) {
         )
         .orderBy(asc(ledgers.accName))
     : [];
+  // Suppliers whose bills can be read from a file (2026-12-26).
+  const formats = new Set(
+    (
+      await db
+        .select({ code: supplierFormats.accCode })
+        .from(supplierFormats)
+        .where(eq(supplierFormats.bookId, bookId))
+    ).map((f) => f.code),
+  );
   const items = await db
     .select()
     .from(stockItems)
@@ -134,6 +147,7 @@ export async function purchaseLookups(db: Db, bookId: string) {
       state: r.state ?? '',
       stateCode: partyStateCode(r.stateCode, r.gstin, r.state),
       gstin: (r.gstin ?? '').trim(),
+      hasFormat: formats.has(r.accCode),
     })),
     items: items.map((r): PurchaseItem => ({
       code: r.partCode,
@@ -144,6 +158,7 @@ export async function purchaseLookups(db: Db, bookId: string) {
       hsnNo: r.hsnNo,
       gstRate: gstRateNumber(r.gstRate),
       purRate: Number(r.purRate),
+      mrp: Number(r.mrp),
       serialNo: r.serialNo,
       isService: r.isService,
     })),
@@ -244,6 +259,8 @@ export type PurchaseLineInput = {
   gstRate: number;
   /** Up to four description lines; for a serial-numbered item, one serial number per piece. */
   desc?: string[];
+  /** The MRP on this bill, when the company shows it (2026-12-26). */
+  mrp?: number;
 };
 
 export type PurchaseInput = {
@@ -368,6 +385,7 @@ async function writeLines(db: Db, purchaseId: string, lines: PurcLine[]) {
       igstA: money(l.igstA),
       lineTotal: money(l.lineTotal),
       description: l.desc?.length ? l.desc.join('\n') : null,
+      mrp: money(l.mrp ?? 0),
     })),
   );
 }
@@ -770,6 +788,7 @@ export async function purchaseBill(db: Db, bookId: string, billNo: string) {
     igstA: Number(r.igstA),
     lineTotal: Number(r.lineTotal),
     ...(r.description ? { desc: r.description.split('\n') } : {}),
+    ...(Number(r.mrp) ? { mrp: Number(r.mrp) } : {}),
   }));
   return {
     billNo: p.billNo,

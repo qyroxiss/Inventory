@@ -39,11 +39,15 @@ const REPORTS: Record<string, string> = {
   '/api/reports/day-book': 'Day Book',
   '/api/reports/ledger-statement': 'Ledger Statement',
   '/api/reports/ledger-statements': 'Ledger Statement',
+  '/api/reports/bank-accounts': 'Bank Reconciliation',
+  '/api/reports/bank-reconciliation': 'Bank Reconciliation', // saving bank dates needs full use
   '/api/reports/outstanding': 'Outstanding',
   '/api/serials/status': 'Serial No. Status',
   '/api/serials/history': 'Serial No. Status',
   '/api/gst/gstr1': 'GSTR-1',
+  '/api/gst/gstr1/file': 'GSTR-1',
   '/api/gst/gstr3b': 'GSTR-3B',
+  '/api/gst/gstr3b/file': 'GSTR-3B',
   '/api/gst/gstr9': 'GSTR-9', // saving its typed figures needs full use of the page
   '/api/gst/audit': 'GST Audit',
   '/api/gst/hsn': 'HSN Summary',

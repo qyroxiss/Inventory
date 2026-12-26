@@ -22,8 +22,13 @@ import {
   GST_STATES,
   cleanSerial,
   f2,
+  billChecks,
+  billNameKey,
+  gstOfLine,
   isInterState,
   itemOfScan,
+  mrpLessGst,
+  purchaseLineOf,
   purcLine,
   purcAutoRound,
   purcTotals,
@@ -44,9 +49,11 @@ import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
+import { billFileProblem } from '../../lib/bill-file.ts';
+import { InvoicePopups, useInvoiceImport } from './invoiceImport.tsx';
 import { PurchaseList } from './PurchaseList.tsx';
 import { ScanPopups, useScans, type ScanResult } from './scan.tsx';
-import { Cell, GodownSelect, boxClass, dmy, focusNav, useOnce } from './shared.tsx';
+import { Cell, GodownSelect, boxClass, dmy, focusNav, useOnce, type LineQty } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.purchases.setup.$get>>>;
 export type Supplier = Setup['suppliers'][number];
@@ -60,7 +67,7 @@ export type PurchaseNav = Record<
   'billDate' | 'supplier' | 'other' | 'item' | 'qty' | 'rate' | 'discPct' | 'discAmt' | 'add',
   number
 > &
-  Partial<Record<'supplyWith' | 'suppInvNo' | 'suppInvDate' | 'location', number>>;
+  Partial<Record<'supplyWith' | 'suppInvNo' | 'suppInvDate' | 'location' | 'mrp', number>>;
 const HEADER = [
   'billDate',
   'supplyWith',
@@ -108,6 +115,8 @@ export type Header = {
 type Entry = {
   item: Item | null;
   qty: string;
+  /** Shown when Company Settings says so (2026-12-26); it stays on this bill. */
+  mrp: string;
   rate: string;
   discPct: string;
   discAmt: string;
@@ -122,6 +131,7 @@ type Entry = {
 const blankEntry = (): Entry => ({
   item: null,
   qty: fq(0),
+  mrp: fa(0),
   rate: fa(0),
   discPct: '0.00',
   discAmt: fa(0),
@@ -213,10 +223,16 @@ export function usePurchaseBill({
   // Item Code or Item Name first, as the Admin set it in Company Settings.
   const codeFirst = () => preferences().itemEntry === 'code';
   const [byCode, setByCode] = useState(codeFirst);
+  /** Show MRP in Purchase Invoice (Company Settings, 2026-12-26). */
+  const showMrp = preferences().purchaseMrp ?? false;
   const [editing, setEditing] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<MustFill, boolean>>>({});
   const [saving, setSaving] = useState(false);
   const scans = useScans<Item>(saving);
+  /** Select Invoice (2026-12-26): the supplier's own bill, read from its file. */
+  const imports = useInvoiceImport<Item>();
+  /** The GST a supplier's bill has for an item, by Item Code, while that bill is being entered. */
+  const [billGst, setBillGst] = useState<Record<string, number>>({});
   const [list, setList] = useState<ListRow[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
@@ -254,7 +270,8 @@ export function usePurchaseBill({
         .filter(Boolean)
         .join('  ·  '),
     }));
-  const gstRateOf = (code: string) => data.items.find((i) => i.code === code)?.gstRate ?? 0;
+  const gstRateOf = (code: string) =>
+    billGst[code] ?? data.items.find((i) => i.code === code)?.gstRate ?? 0;
   /** What the bill comes to before its round off, and the round off it fills in by itself:
    *  undefined where the usual rule does it (the goods rounded, the freight on top). */
   const rounding = (ls: PurcLine[], b: Pick<Header, 'freight' | 'billDiscPct' | 'billDiscAmt'>) => {
@@ -324,15 +341,27 @@ export function usePurchaseBill({
     focusNav(after(NAV, 'supplier'));
   };
 
+  /** The rate an item starts at: its Purchase Rate, or its MRP less GST where the MRP is shown. */
+  const startRate = (it: Item) =>
+    it.purRate > 0 ? it.purRate : showMrp ? mrpLessGst(it.mrp, gstRateOf(it.code)) : 0;
+
   const onItem = (it: Item) => {
     // The purchase rate travels with the item and fills an empty Rate.
     setEntry((x) => ({
       ...x,
       item: it,
-      rate: it.purRate > 0 && num(x.rate) === 0 ? fa(it.purRate) : x.rate,
+      mrp: fa(showMrp ? it.mrp : 0),
+      rate: showMrp || num(x.rate) === 0 ? fa(startRate(it)) : x.rate,
     }));
     focusNav(NAV.qty);
   };
+
+  /** A new MRP works the Rate out again, from the GST Rate the item has. */
+  const onMrp = (mrp: string) =>
+    setE({
+      mrp,
+      ...(entry.item && num(mrp) > 0 ? { rate: fa(mrpLessGst(num(mrp), entry.item.gstRate)) } : {}),
+    });
 
   const clearEntry = () => {
     setEntry(blankEntry());
@@ -398,6 +427,7 @@ export function usePurchaseBill({
         : descCount
           ? entry.desc.slice(0, 4).map((d) => d.trim())
           : undefined,
+      mrp: num(entry.mrp) || undefined,
     });
     setLines((ls) =>
       entry.line !== null ? ls.map((l, i) => (i === entry.line ? line : l)) : [...ls, line],
@@ -429,16 +459,17 @@ export function usePurchaseBill({
       return { code, name, qty, todo: 'scan its Serial No.' };
     }
     const i = lines.findLastIndex((l, k) => l.itemCode === code && k !== entry.line);
-    if (bySerial(it) || (i < 0 && !(it.purRate > 0))) {
+    const rate = startRate(it);
+    if (bySerial(it) || (i < 0 && !(rate > 0))) {
       // It needs the entry boxes: for its serial numbers, or its missing Rate. What was being
       // typed for another item goes on the bill first.
       if (entry.item && num(entry.qty) > 0 && !addLine()) return null;
-      setEntry({ ...blankEntry(), item: it, qty: fq(1), rate: fa(Math.max(0, it.purRate)) });
+      const mrp = fa(showMrp ? it.mrp : 0);
+      setEntry({ ...blankEntry(), item: it, qty: fq(1), mrp, rate: fa(rate) });
       setSerialError(false);
-      const rate = it.purRate > 0;
-      focusNav(rate ? serialNav(NAV.discAmt, 0) : NAV.rate);
-      const todo = rate ? 'scan its Serial No.' : 'enter the Rate';
-      return { code, name, qty: 1, todo, atBoxes: !rate };
+      focusNav(rate > 0 ? serialNav(NAV.discAmt, 0) : NAV.rate);
+      const todo = rate > 0 ? 'scan its Serial No.' : 'enter the Rate';
+      return { code, name, qty: 1, todo, atBoxes: !(rate > 0) };
     }
     const was = i < 0 ? null : lines[i]!;
     const line = purcLine({
@@ -448,12 +479,13 @@ export function usePurchaseBill({
         hsnNo: it.hsnNo,
         unit: it.unit,
         location: h.location.trim() || null,
-        rate: it.purRate,
+        rate,
         disP: 0,
+        mrp: showMrp ? it.mrp : undefined,
       }),
       qty: (was?.qty ?? 0) + 1,
       disA: was && !(was.disP > 0) ? was.disA : 0,
-      gstRate: it.gstRate,
+      gstRate: gstRateOf(code),
       interState: h.interState,
       desc: was?.desc,
     });
@@ -496,6 +528,51 @@ export function usePurchaseBill({
     return serialMode ? scanSerial(job.scanned) : 'unknown';
   };
 
+  // ── Select Invoice (2026-12-26) ──
+  imports.work.current = ({ reading, codes }, items) => {
+    const pairs = reading.lines.flatMap((bill) => {
+      const item = items.find((i) => i.code === codes[billNameKey(bill.name)]);
+      return item ? [{ bill, item }] : [];
+    });
+    const place = { location: h.location.trim() || null, interState: h.interState };
+    const added = pairs.map(({ bill, item }) => purchaseLineOf(bill, item, place));
+    setBillGst((g) => ({
+      ...g,
+      ...Object.fromEntries(pairs.map(({ bill, item }) => [item.code, gstOfLine(bill, item)])),
+    }));
+    setLines((ls) => [...ls, ...added]);
+    // The supplier's own bill number and date, unless a bill before this one has filled them.
+    if (reading.billNo && !(lines.length && h.suppInvNo.trim())) {
+      set({ suppInvNo: reading.billNo, suppInvDate: reading.billDate || h.suppInvDate });
+      setErrors((e) => ({ ...e, suppInvNo: false }));
+    }
+    focusNav(NAV.item);
+    return {
+      count: added.length,
+      checks: billChecks(
+        reading,
+        pairs.map(({ bill, item }) => ({ bill, item: { ...item, serialNo: bySerial(item) } })),
+        {
+          supplier: { name: h.supplier?.name ?? '', gstin: h.supplier?.gstin ?? '' },
+          total: purcTotals(added, 0, { roundOff: 0 }).total,
+        },
+      ),
+    };
+  };
+  /** Takes the place of Scan once the supplier has a bill format. */
+  const invoice = h.supplier?.hasFormat
+    ? {
+        busy: imports.busy,
+        added: imports.added,
+        onFile: (file: File) => {
+          const problem = billFileProblem(file);
+          if (problem) toast(problem, 'error');
+          else if (lines.length) imports.setWaiting(file);
+          else void imports.read(file, h.supplier!.code, data.items);
+        },
+      }
+    : undefined;
+
   const editLine = (i: number) => {
     const l = lines[i]!;
     // The item may have left the master since the bill was entered; the line's own details
@@ -507,14 +584,16 @@ export function usePurchaseBill({
       hsnNo: l.hsnNo,
       gstRate: l.sgstP + l.cgstP + l.igstP,
       purRate: 0,
+      mrp: 0,
       barcode: '',
       isActive: false,
       serialNo: false,
       isService: false,
     };
     setEntry({
-      item: it,
+      item: { ...it, gstRate: billGst[it.code] ?? it.gstRate },
       qty: fq(l.qty),
+      mrp: fa(l.mrp ?? 0),
       rate: fa(l.rate),
       discPct: f2(l.disP),
       discAmt: fa(l.disA),
@@ -523,6 +602,28 @@ export function usePurchaseBill({
       line: i,
     });
     focusNav(NAV.qty);
+  };
+
+  /** A quantity typed over in the table (2026-12-26). Everything else on the line stays. */
+  const lineQty: LineQty<PurcLine> = {
+    of: (l) => ({ name: l.itemName, qty: l.qty }),
+    can: (l) => !bySerial(data.items.find((x) => x.code === l.itemCode) ?? null),
+    set: (i, qty) => {
+      setLines((ls) =>
+        ls.map((l, k) =>
+          k === i
+            ? purcLine({
+                ...l,
+                qty,
+                disA: l.disP > 0 ? 0 : l.disA,
+                gstRate: l.sgstP + l.cgstP + l.igstP,
+                interState: h.interState,
+              })
+            : l,
+        ),
+      );
+      if (entry.line === i) setE({ qty: fq(qty) });
+    },
   };
 
   const removeLine = (i: number) => {
@@ -539,6 +640,8 @@ export function usePurchaseBill({
     void setup.refetch();
     setH(blankHeader(billNo));
     setLines([]);
+    setBillGst({});
+    imports.clear();
     scans.clear();
     setEditing(null);
     setErrors({});
@@ -605,6 +708,7 @@ export function usePurchaseBill({
         disA: l.disA,
         gstRate: l.sgstP + l.cgstP + l.igstP,
         desc: l.desc,
+        mrp: l.mrp,
       })),
     };
     try {
@@ -660,6 +764,7 @@ export function usePurchaseBill({
       state: '',
       stateCode: '',
       gstin: '',
+      hasFormat: false,
     };
     const money = {
       billDiscPct: f2(bill.billDiscPct),
@@ -691,6 +796,8 @@ export function usePurchaseBill({
       roundOff: Math.abs(bill.roundOff - own) < 0.005 ? null : { value: bill.roundOff, of },
     });
     setLines(bill.lines);
+    setBillGst({});
+    imports.clear();
     scans.clear();
     // A cancelled bill opens for reference only: saving would re-post it.
     setEditing(cancelled ? null : bill.billNo);
@@ -784,7 +891,14 @@ export function usePurchaseBill({
     shownAmt,
     onSupplier,
     onItem,
+    onMrp,
+    showMrp,
+    /** Each line's MRP, where the company shows it. */
+    mrpOfLine: showMrp ? (l: PurcLine) => l.mrp ?? 0 : undefined,
+    lineQty,
     scans,
+    imports,
+    invoice,
     /** Enter in the item box: a barcode typed there goes on the bill like a scanned one. */
     onBarcode: (text: string, found: number) => scans.typed(data.items, text, found),
     addLine,
@@ -853,6 +967,13 @@ export function PurchasePopups({ s }: { s: PurchaseBill }) {
             ? 'If this is a serial number, scan or choose its item first.'
             : undefined
         }
+      />
+      <InvoicePopups
+        imports={s.imports}
+        items={s.data.items}
+        supplier={h.supplier}
+        lines={s.lines.length}
+        refetch={async () => (await s.setup.refetch()).data?.items}
       />
       <PurchaseList
         open={!!list}

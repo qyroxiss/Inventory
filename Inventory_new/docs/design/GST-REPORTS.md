@@ -114,6 +114,22 @@ done on the GST portal.
   GSTR-3B. A Viewer can look but not save.
 - **Print:** the whole form, on A4.
 
+## Files (2026-12-26, owner)
+
+Every GST page has **Export to JSON** and **Export to Excel**, each its own file, named with the report, the company
+and the dates.
+
+- **JSON of GSTR-1, GSTR-3B and GSTR-9:** the shape the GST portal's returns and offline tools use
+  (`packages/core/src/gst-files.ts`). The government doesn't publish that shape for everyone; ours follows how its
+  returns API and other GST software use it. **Look each file over on the portal or its offline tool before filing.**
+- **JSON of GST Audit, HSN Summary and Input Tax Credit:** these are the shop's own reports with no government file,
+  so theirs is the page's own rows.
+- **Excel:** the page as it is on the screen, a sheet for each of its tables.
+- **Needs:** the company's GSTIN, and for GSTR-1 and GSTR-3B one month or a full quarter. The page says so.
+- **Before Filing** lists what has to be put right first: items with no HSN, bill numbers the portal won't take, and
+  GSTR-9 rows the file has no place for, which are typed on the portal.
+- **Tested:** `packages/core/test/gst-files.test.ts` and `packages/services/test/gst-files.test.ts`.
+
 ## Checked
 
 - **GSTR-9:** `packages/core/test/gstr9.test.ts`, `packages/services/test/whole-bill-discount.test.ts` and

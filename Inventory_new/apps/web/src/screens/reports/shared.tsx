@@ -38,6 +38,7 @@ export function ReportPage({
   filters,
   section = 'reports',
   print = true,
+  actions,
   children,
 }: {
   title: [string, string];
@@ -47,6 +48,8 @@ export function ReportPage({
   section?: 'reports' | 'gst-reports' | 'tools';
   /** Show the Print button (reports); off for the Tools forms. */
   print?: boolean;
+  /** Buttons before Print (the GST pages' exports). */
+  actions?: ReactNode;
   filters: ReactNode;
   children: ReactNode;
 }) {
@@ -90,6 +93,7 @@ export function ReportPage({
               ))
             : subtitle}
         </span>
+        {actions}
         {print && (
           <button
             type="button"

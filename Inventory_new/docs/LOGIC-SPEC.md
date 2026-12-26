@@ -543,6 +543,42 @@ Invoice item and party lookups show nothing until you type, and match by "contai
 - **The camera** (Scan button) reads the barcode on the device itself: no picture is sent anywhere. Browsers allow
   it only on https or localhost.
 - Returns, vouchers and Stock Journal have no scanning.
+- **Quantity in the table** (2026-12-26, owner): on both bills the Qty. of a line can be typed over in the table
+  itself. Enter or leaving the box keeps it; Esc, nothing or 0 leaves the old one. A sale checks the stock first.
+  A line with Serial Nos. is still changed in the entry boxes, as its numbers go with the quantity.
+
+### 10.2 A supplier's bill read into a purchase (2026-12-26, owner; not in MDA)
+
+- **The sample.** In Ledger Creation a ledger under Sundry Creditors, or a sub group of it, has a **Purchase Bill**
+  button beside Under Group. It takes one of that supplier's bills (PDF, Excel .xlsx or CSV), shows what it read
+  each column as, and the owner can change any of them. The format is saved with the ledger
+  (`supplier_formats`), and removed when the ledger leaves Sundry Creditors.
+- **Select Invoice.** On a purchase, choosing a supplier with a saved format puts this button in place of Scan. A USB
+  scanner goes on working. The chosen bill's items go into the table with quantity, rate, discount, GST and MRP, and
+  its number and date into the supplier's own No. and Date.
+- **Nothing is sent or kept.** The file is read in the browser. Only the columns, the file's name and which of our
+  items the supplier's names mean are stored.
+- **New names** are asked about once, all in one window: a new Stock Item (HSN, unit, GST, MRP and purchase rate from
+  the bill) or one of ours. Making items needs the right to use Stock Item. The answer is kept with the supplier.
+- **The bill's GST is used**, also where Stock Item has another rate; a bill that shows none gets the item's.
+- **Please Check** lists what doesn't agree: the total isn't printed on the bill, another GSTIN, another GST rate, lines
+  with no price or quantity (free goods), and charges or an advance at the foot. Those are never added silently.
+- **How it reads** (`packages/core/src/supplier-bill.ts`): from the headings, from what stands under them, and from
+  the sums themselves (quantity × rate less discount is the amount). A PDF gives close columns as one piece of text
+  ("20079990 24") and a long name as lines above and below its figures. So a page is read twice, word by word and in
+  the pieces as they come, and the reading that agrees with the bill's own total is taken.
+  `packages/core/test/made-up-bills.txt` holds the layouts it is tested on: add a new one there when a supplier's bill
+  isn't read (made up, never the supplier's own).
+- **Not yet:** a photo or a scanned PDF. It says so in plain words.
+
+### 10.3 MRP and the rate (2026-12-26, owner; not in MDA)
+
+- **Rate = MRP less its GST** (`mrpLessGst`): MRP ÷ (1 + GST Rate), by the item's own GST Rate, so that the rate with
+  GST on top is the MRP again. 118 at 18% is 100.
+- **Stock Item:** Sale Rate fills itself when MRP, GST Rate or Tax Type changes. It can still be typed over, and
+  opening an old item changes nothing.
+- **Purchase:** when an Admin ticks **Show MRP in Purchase Invoice** (Company Settings › Item Entry), an MRP box comes
+  beside Rate. A new MRP works the Rate out again. It stays on that bill (`purchase_lines.mrp`); Stock Item keeps its own.
 
 ## 11. Company and financial year
 

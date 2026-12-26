@@ -15,7 +15,7 @@ import { and, asc, eq, ne, schema, sql, type Db } from '@qi/db';
 import { UserError, assertNoFieldErrors } from './errors.ts';
 import { ledgerVoucherLineCount } from './vouchers.ts';
 
-const { ledgers, accountGroups } = schema;
+const { accountGroups, bankDates, ledgers, supplierFormats } = schema;
 
 export type Ledger = typeof ledgers.$inferSelect;
 export type LedgerWithGroup = Ledger & { grpName: string | null };
@@ -185,5 +185,8 @@ export async function deleteLedger(db: Db, bookId: string, accCode: string): Pro
     throw new UserError(ledgerMessages.removeBlocked(row.accName, used));
   }
 
+  // Its bill format goes with it, and bank dates left over from entries since deleted.
+  for (const t of [supplierFormats, bankDates])
+    await db.delete(t).where(and(eq(t.bookId, bookId), eq(t.accCode, accCode)));
   await db.delete(ledgers).where(and(eq(ledgers.bookId, bookId), eq(ledgers.accCode, accCode)));
 }

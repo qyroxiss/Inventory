@@ -47,8 +47,9 @@ const NAV = {
   location: 5,
   supplier: 10,
   other: 11,
-  item: 13,
-  qty: 14,
+  item: 12,
+  qty: 13,
+  mrp: 14,
   rate: 15,
   discPct: 16,
   discAmt: 17,
@@ -316,6 +317,7 @@ export function PurchaseInvoiceScreen() {
                 scans={s.scans}
                 lines={lines}
                 onEdit={editLine}
+                invoice={s.invoice}
                 className="h-[30px] max-lg:h-11"
               />
               {entry.line !== null && (
@@ -363,7 +365,13 @@ export function PurchaseInvoiceScreen() {
               </div>
             </div>
 
-            <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_auto] items-end gap-3.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
+            <div
+              className={`grid items-end gap-3.5 max-lg:grid-cols-3 max-sm:grid-cols-2 ${
+                s.showMrp
+                  ? 'grid-cols-[repeat(7,minmax(0,1fr))_auto]'
+                  : 'grid-cols-[repeat(6,minmax(0,1fr))_auto]'
+              }`}
+            >
               <Cell id="pi-qty" label="Quantity" required>
                 <NumBox
                   id="pi-qty"
@@ -373,6 +381,18 @@ export function PurchaseInvoiceScreen() {
                   onChange={(qty) => setE({ qty })}
                 />
               </Cell>
+              {/* Beside the Rate, which follows it (Company Settings › Item Entry). */}
+              {s.showMrp && (
+                <Cell id="pi-mrp" label="MRP">
+                  <NumBox
+                    id="pi-mrp"
+                    format={fa}
+                    nav={NAV.mrp}
+                    value={entry.mrp}
+                    onChange={s.onMrp}
+                  />
+                </Cell>
+              )}
               <Cell id="pi-rate" label="Rate">
                 <NumBox
                   id="pi-rate"
@@ -443,7 +463,10 @@ export function PurchaseInvoiceScreen() {
             )}
 
             <ItemGrid
-              cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState)}
+              cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState).filter(
+                (c) => c !== MRP || s.mrpOfLine,
+              )}
+              qty={s.lineQty}
               lines={lines}
               empty={pm.noLines}
               selected={entry.line}
@@ -539,11 +562,19 @@ const NAME: GridCol<PurcLine> = {
   // Description lines follow the name.
   cell: (l) => [l.itemName, ...(l.desc ?? []).filter((d) => d.trim())].join('  ·  '),
 };
+/** Only where the MRP is shown (Company Settings, 2026-12-26). */
+const MRP: GridCol<PurcLine> = {
+  label: 'MRP',
+  w: '92px',
+  num: true,
+  cell: (l) => (l.mrp ? faIN(l.mrp) : ''),
+};
 const AMOUNTS: GridCol<PurcLine>[] = [
   // Amounts with Indian grouping (1,41,458.40), as read rather than typed (2026-12-05).
   { label: 'Qty.', w: '80px', num: true, cell: (l) => fq(l.qty) },
+  MRP,
   { label: 'Rate', w: '92px', num: true, cell: (l) => faIN(l.rate) },
-  { label: 'DisP', w: '56px', num: true, cell: (l) => f2(l.disP) },
+  { label: 'DisP', w: '62px', num: true, cell: (l) => f2(l.disP) },
   { label: 'DisA', w: '84px', num: true, cell: (l) => faIN(l.disA) },
   { label: 'Amount', w: '112px', num: true, cell: (l) => faIN(l.amount) },
   { label: 'SGSTP', w: '58px', num: true, cell: (l) => f2(l.sgstP) },

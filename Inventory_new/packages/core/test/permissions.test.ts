@@ -42,6 +42,16 @@ describe('Role Permissions: starting pages are MDA’s grid', () => {
     expect(of({ 'GSTR-3B': 'hidden', 'GSTR-9': 'full' })).toBe('full');
   });
 
+  test('Bank Reconciliation: the same, following Ledger Statement', () => {
+    expect(resolvePageAccess({ role: 'Viewer' })['Bank Reconciliation']).toBe('view');
+    expect(resolvePageAccess({ role: 'Manager' })['Bank Reconciliation']).toBe('full');
+    expect(resolvePageAccess({ role: 'Operator' })['Bank Reconciliation']).toBe('hidden');
+    const of = (rolePages: object) =>
+      resolvePageAccess({ role: 'Manager', rolePages })['Bank Reconciliation'];
+    expect(of({ 'Ledger Statement': 'hidden' })).toBe('hidden');
+    expect(of({ 'Ledger Statement': 'hidden', 'Bank Reconciliation': 'full' })).toBe('full');
+  });
+
   test('an unknown role (MDA’s "User", or a new one) starts as a Manager', () => {
     expect(defaultPageAccess('User')).toEqual(defaultPageAccess('Manager'));
   });

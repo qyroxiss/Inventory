@@ -28,6 +28,11 @@ count.
 - **Tables:** `purchases` (PurcMaster), `purchase_lines` (PurcDetail), `voucher_items`
   (VchrItem) and `stock_trn` (StockTrn). Migration 0006.
 
+### Beyond MDA (2026-12-26, owner)
+
+In both looks: **Select Invoice** reads the supplier's own bill into the table (LOGIC-SPEC §10.2), an **MRP** box beside
+Rate when an Admin has chosen it (§10.3), and the quantity can be typed in the table (§10.1).
+
 ### The screen, top to bottom
 
 1. **Title bar:** Back, "Purchase Invoice", the chips MDA shows ("Editing PB-0001" while a bill

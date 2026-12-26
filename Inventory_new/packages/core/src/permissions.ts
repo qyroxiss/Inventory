@@ -69,6 +69,7 @@ export const PERMISSION_SECTIONS: { label: string; pages: string[] }[] = [
       'Trial Balance',
       'Day Book',
       'Ledger Statement',
+      'Bank Reconciliation',
       'Outstanding',
       'Claim Register',
       'Serial No. Status',
@@ -112,6 +113,13 @@ const GRID_PAGES: Record<string, string[]> = {
   'User Management': ['User Management', 'Role Permissions'],
 };
 
+/** Reports that came after some books had their rights set, each with the page it is never more open
+ *  than until an Admin sets it too. */
+const LATER_PAGES: [page: string, like: string][] = [
+  ['GSTR-9', 'GSTR-3B'],
+  ['Bank Reconciliation', 'Ledger Statement'],
+];
+
 /** A role's starting pages: MDA's grid for MDA's roles. Any other role (MDA's 'User', or a new
  *  one) starts as a Manager does. The Dashboard starts open for everyone, as in MDA. */
 export function defaultPageAccess(role: string): PageAccess {
@@ -121,8 +129,8 @@ export function defaultPageAccess(role: string): PageAccess {
   for (const [feature, ...allowed] of ROLE_PERMISSIONS) {
     for (const page of GRID_PAGES[feature] ?? []) out[page] = allowed[at] ? 'full' : 'hidden';
   }
-  // The one report with figures to type and save: a Viewer reads it (2026-12-25).
-  if (BUILT_IN_ROLES[at] === 'Viewer') out['GSTR-9'] = 'view';
+  // The reports with something to type and save: a Viewer reads them (2026-12-25, 2026-12-26).
+  if (BUILT_IN_ROLES[at] === 'Viewer') for (const [page] of LATER_PAGES) out[page] = 'view';
   return out;
 }
 
@@ -152,10 +160,8 @@ export function resolvePageAccess(input: {
   const admin = isAdminRole(input.role);
   const set = { ...cleanPageAccess(input.rolePages), ...cleanPageAccess(input.userPages) };
   const merged: PageAccess = { ...defaultPageAccess(input.role), ...set };
-  // GSTR-9 came after some books had their rights set (2026-12-25): until an Admin sets it too, it
-  // is never more open than GSTR-3B.
-  if (!set['GSTR-9'] && merged['GSTR-3B'] !== 'full')
-    merged['GSTR-9'] = merged['GSTR-3B'] ?? 'hidden';
+  for (const [page, like] of LATER_PAGES)
+    if (!set[page] && merged[like] !== 'full') merged[page] = merged[like] ?? 'hidden';
   const out: PageAccess = {};
   for (const page of PERMISSION_PAGES) {
     out[page] = admin ? 'full' : ADMIN_ONLY_PAGES.has(page) ? 'hidden' : (merged[page] ?? 'hidden');

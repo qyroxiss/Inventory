@@ -52,6 +52,9 @@ export const ITEM_ICONS: Record<string, string> = {
     'M12 4v16M8 20h8M5 7h14M5 7l-2.5 6.5h5zM19 7l-2.5 6.5h5zM2.5 13.5a2.5 2.5 0 0 0 5 0M16.5 13.5a2.5 2.5 0 0 0 5 0',
   'Day Book': `${CALENDAR}M8 13h3M8 16.5h7`,
   'Ledger Statement': `${SHEET}M12 10.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8.5 14.5c.3-1.6 1.7-2.3 3.5-2.3s3.2.7 3.5 2.3M8.5 17.7h7`,
+  // A bank, and a tick.
+  'Bank Reconciliation':
+    'M3 9.5 11 4l8 5.5zM5 9.5V17M9 9.5V17M13 9.5V13M3 20h9M14.500 18l2.300 2.300 4.200-4.600',
   Outstanding: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5.5l3.5 2',
 
   'GSTR-1': `${PAGE}M12.5 17.5v-6M10 14l2.5-2.5L15 14`,

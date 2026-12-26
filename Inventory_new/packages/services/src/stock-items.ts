@@ -15,9 +15,13 @@
 
 import {
   STOCK_SUB_GROUP_TYPE,
+  TAXABLE,
   barcodeKey,
   cleanBarcode,
   cleanSerials,
+  gstRateNumber,
+  mrpLessGst,
+  nextItemCodes,
   serialLineProblem,
   serialMessages,
   qtyValue,
@@ -28,6 +32,7 @@ import {
 } from '@qi/core';
 import { and, asc, eq, ne, schema, sql, type Db } from '@qi/db';
 import { UserError, assertNoFieldErrors } from './errors.ts';
+import { lockBook } from './lock.ts';
 import { serialBillingOn, serialsInStock, setOpeningSerials } from './serials.ts';
 
 const { financialYears, miscList, stockItems } = schema;
@@ -196,6 +201,40 @@ export async function createStockItem(
     await syncOpeningSerials(tx, bookId, code, input);
   });
   return { code, name: v.partName };
+}
+
+/** Items a supplier's bill has and the book doesn't (2026-12-26), all of them or none. They take
+ *  the next codes in the shop's own style, and the MRP less its GST as the Sale Rate. */
+export async function createStockItems(
+  db: Db,
+  bookId: string,
+  inputs: Omit<StockItemInput, 'code'>[],
+): Promise<{ code: string; name: string }[]> {
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    await lockBook(tx, bookId);
+    const used = await tx
+      .select({ code: stockItems.partCode })
+      .from(stockItems)
+      .where(eq(stockItems.bookId, bookId));
+    const codes = nextItemCodes(
+      used.map((u) => u.code),
+      inputs.length,
+    );
+    const made: { code: string; name: string }[] = [];
+    for (const [i, input] of inputs.entries()) {
+      const mrp = rateValue(input.mrp) ?? 0;
+      const saleRate = String(mrpLessGst(mrp, gstRateNumber(input.gstRate)));
+      try {
+        const item = { saleRate, regType: TAXABLE, ...input, code: codes[i]! };
+        made.push(await createStockItem(tx, bookId, item));
+      } catch (e) {
+        if (e instanceof UserError) throw new UserError(msg.about(t(input.name), e.message));
+        throw e;
+      }
+    }
+    return made;
+  });
 }
 
 /** Opening stock serial numbers (2026-12-02): while Billing by Serial No. is on, a serial-

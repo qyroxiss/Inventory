@@ -101,6 +101,9 @@ puts Opening Balance in a bottom bar; changed on 2026-10-04 under the layout rul
 - **Left column:** Name\*, Address (multiline), City\* (type-to-add, learns new entries), State\*
   (36 Indian states/UTs), Country (India/Others, default India), Pincode\* (6 digits, must not
   start with 0), Mobile No.
+- **Purchase Bill** (2026-12-26, owner; beyond MDA): beside Under Group, for a ledger under Sundry Creditors. One of
+  the supplier's bills is given there once, and Purchase reads the next ones itself (LOGIC-SPEC §10.2). A tick on
+  the button means a format is kept; it opens to look at, change or remove it.
 - **Right column:** Email, PAN No., Aadhar No., Under Group\* (every group _and_ sub group by
   name, unlike Sub Group Master's own Under Group list, which is top-level groups only), Sales
   Executive, Reg. Type (default Regular), GSTIN / UIN, Opening Balance.

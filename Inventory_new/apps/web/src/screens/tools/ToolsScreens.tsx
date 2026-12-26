@@ -764,7 +764,7 @@ function PreferenceForm({ part }: { part: 'entry' | 'print' }) {
 
   const changed =
     part === 'entry'
-      ? form.itemEntry !== q.data.itemEntry
+      ? form.itemEntry !== q.data.itemEntry || !!form.purchaseMrp !== !!q.data.purchaseMrp
       : form.paperSize !== q.data.paperSize || form.paperOrientation !== q.data.paperOrientation;
   const update = async () => {
     setBusy(true);
@@ -772,7 +772,7 @@ function PreferenceForm({ part }: { part: 'entry' | 'print' }) {
       // Only this tab's choice is sent changed; the other keeps what is saved.
       const json: Preferences =
         part === 'entry'
-          ? { ...q.data!, itemEntry: form.itemEntry }
+          ? { ...q.data!, itemEntry: form.itemEntry, purchaseMrp: !!form.purchaseMrp }
           : { ...q.data!, paperSize: form.paperSize, paperOrientation: form.paperOrientation };
       const saved = await unwrap(api.api.settings.preferences.$put({ json }));
       setPreferences(saved);
@@ -808,10 +808,28 @@ function PreferenceForm({ part }: { part: 'entry' | 'print' }) {
   return (
     <div className="flex max-w-[560px] flex-col gap-4">
       {part === 'entry' ? (
-        select('itemEntry', 'Item entry by default', [
-          ['name', 'Name  (Item Name first, then Item Code)'],
-          ['code', 'Code  (Item Code first, then Item Name)'],
-        ])
+        <>
+          {select('itemEntry', 'Item entry by default', [
+            ['name', 'Name  (Item Name first, then Item Code)'],
+            ['code', 'Code  (Item Code first, then Item Name)'],
+          ])}
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={!!form.purchaseMrp}
+              onChange={(e) => setForm({ ...form, purchaseMrp: e.target.checked })}
+              className="mt-0.5 size-5 flex-none accent-primary"
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold">Show MRP in Purchase Invoice</span>
+              <span className="text-sm text-muted-foreground">
+                An MRP box comes beside Rate. Type a new MRP and the Rate is worked out again, less
+                the item&rsquo;s GST Rate. The new MRP stays on that bill only; Stock Item keeps its
+                own.
+              </span>
+            </span>
+          </label>
+        </>
       ) : (
         <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
           {select('paperSize', 'Paper size', [

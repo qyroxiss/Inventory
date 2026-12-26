@@ -3,10 +3,18 @@
 // type-to-search lookup with its "..." picker, and Enter moving through the fields in MDA's order.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { BackButton } from '../../components/BackButton.tsx';
 import { whenToastClosed } from '../../components/Toast.tsx';
 import { Heading } from '../../components/ledger.tsx';
+import { fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 
 /** A field box on these screens: the bordered box, a little tighter than on the masters so a
@@ -478,6 +486,55 @@ export type GridCol<T> = {
   cell: (line: T, index: number) => string;
 };
 
+/** Changing a quantity in the table itself (owner, 2026-12-26), as a scanned item comes with 1. */
+export type LineQty<T> = {
+  of: (line: T) => { name: string; qty: number };
+  /** Not a serial-numbered item's: its quantity is its serial numbers. */
+  can: (line: T) => boolean;
+  set: (i: number, qty: number) => void;
+};
+
+/** Enter, or leaving the box, takes the new quantity; Esc or an empty box keeps the old one. */
+export function QtyCell({
+  name,
+  qty,
+  onQty,
+}: {
+  name: string;
+  qty: number;
+  onQty: (qty: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const keep = useRef(false);
+  // A scan has added to this line meanwhile: what the box held is old.
+  useEffect(() => setText(null), [qty]);
+  return (
+    <input
+      value={text ?? fq(qty)}
+      aria-label={`Quantity of ${name}`}
+      title="Type to change the quantity"
+      inputMode="decimal"
+      autoComplete="off"
+      className="qty-cell"
+      onClick={(e) => e.stopPropagation()}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setText(e.target.value.replace(/[^0-9.]/g, ''))}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        e.preventDefault();
+        keep.current = e.key === 'Escape';
+        e.currentTarget.blur();
+      }}
+      onBlur={() => {
+        const n = Math.round(Number(text) * 1000) / 1000;
+        if (text !== null && !keep.current && n > 0 && n !== qty) onQty(n);
+        keep.current = false;
+        setText(null);
+      }}
+    />
+  );
+}
+
 /** Only the tax that applies (user's request, 2026-11-13): IGST columns on an inter-state bill,
  *  else SGST and CGST. */
 export const gstCols = <T,>(cols: GridCol<T>[], inter: boolean) =>
@@ -500,6 +557,7 @@ export function ItemGrid<T>({
   selected,
   minWidth = 1110,
   fresh,
+  qty,
   onEdit,
   onRemove,
 }: {
@@ -510,6 +568,8 @@ export function ItemGrid<T>({
   minWidth?: number;
   /** The line a scan has just added to. */
   fresh?: { line: number; id: number } | null;
+  /** The Qty. column can be typed in. */
+  qty?: LineQty<T>;
   onEdit: (i: number) => void;
   onRemove: (i: number) => void;
 }) {
@@ -536,14 +596,20 @@ export function ItemGrid<T>({
             onClick={() => onEdit(i)}
             className={`${fresh?.line === i ? 'scan-fresh' : ''} grid cursor-pointer items-center border-b border-border/50 text-[14px] even:bg-muted/30 hover:bg-accent ${selected === i ? 'bg-accent!' : ''}`}
           >
-            {cols.map((c, k) => (
-              <span
-                key={k}
-                className={`truncate px-2 py-[7px] ${c.num ? 'text-right font-mono' : ''}`}
-              >
-                {c.cell(l, i)}
-              </span>
-            ))}
+            {cols.map((c, k) =>
+              qty && c.label === 'Qty.' && qty.can(l) ? (
+                <span key={k} className="px-1">
+                  <QtyCell {...qty.of(l)} onQty={(n) => qty.set(i, n)} />
+                </span>
+              ) : (
+                <span
+                  key={k}
+                  className={`truncate px-2 py-[7px] ${c.num ? 'text-right font-mono' : ''}`}
+                >
+                  {c.cell(l, i)}
+                </span>
+              ),
+            )}
             <span className="flex justify-center gap-1">
               <button
                 type="button"

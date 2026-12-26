@@ -41,6 +41,9 @@ const BOOK_TABLES = [
   'claims',
   // The typed GSTR-9 figures (2026-12-25).
   'gstr9Entries',
+  // Suppliers' bill formats and the dates entries reached the bank (2026-12-26).
+  'supplierFormats',
+  'bankDates',
   'auditLog',
 ] as const;
 type BookTable = (typeof BOOK_TABLES)[number];
@@ -147,6 +150,11 @@ export async function exportBackup(db: Db, accountId: string, companyId: string)
       serialTrn: await db.select().from(S.serialTrn).where(eq(S.serialTrn.bookId, b)),
       claims: await db.select().from(S.claims).where(eq(S.claims.bookId, b)),
       gstr9Entries: await db.select().from(S.gstr9Entries).where(eq(S.gstr9Entries.bookId, b)),
+      supplierFormats: await db
+        .select()
+        .from(S.supplierFormats)
+        .where(eq(S.supplierFormats.bookId, b)),
+      bankDates: await db.select().from(S.bankDates).where(eq(S.bankDates.bookId, b)),
       auditLog: await db.select().from(S.auditLog).where(eq(S.auditLog.bookId, b)),
     };
     out.years.push({ year: y, tables });
@@ -309,6 +317,8 @@ export async function restoreBackup(
       await insertAll(tx, S.serialTrn, linked('serialTrn', byVoucher, true));
       await plain('claims', S.claims);
       await plain('gstr9Entries', S.gstr9Entries);
+      await plain('supplierFormats', S.supplierFormats);
+      await plain('bankDates', S.bankDates);
       await plain('auditLog', S.auditLog);
 
       const yr = y.year;

@@ -448,6 +448,7 @@ export function SalesInvoiceScreen() {
             <ItemGrid
               cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState)}
               lines={lines}
+              qty={s.lineQty}
               empty={sm.noLines}
               selected={entry.line}
               fresh={freshLine(s.scans, lines)}
@@ -592,7 +593,7 @@ const AMOUNTS: GridCol<SaleLine>[] = [
   // Amounts with Indian grouping (1,41,458.40), as read rather than typed (2026-12-05).
   { label: 'Qty.', w: '80px', num: true, cell: (l) => fq(l.qty) },
   { label: 'Rate', w: '92px', num: true, cell: (l) => faIN(l.rate) },
-  { label: 'DisP', w: '56px', num: true, cell: (l) => f2(l.disP) },
+  { label: 'DisP', w: '62px', num: true, cell: (l) => f2(l.disP) },
   { label: 'DisA', w: '84px', num: true, cell: (l) => faIN(l.disA) },
   { label: 'Amount', w: '108px', num: true, cell: (l) => faIN(l.amount) },
   { label: 'SGST%', w: '62px', num: true, cell: (l) => f2(l.sgstP) },

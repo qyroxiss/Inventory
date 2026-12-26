@@ -15,6 +15,7 @@ import { tyreSteps } from './tyre-steps.mjs';
 import { frameSteps } from './frame-steps.mjs';
 import { ownerSteps } from './owner-steps.mjs';
 import { scanSteps } from './scan-steps.mjs';
+import { billSteps } from './bill-steps.mjs';
 
 const URL = process.env.E2E_URL ?? 'http://localhost:5174';
 const EMAIL = process.env.E2E_EMAIL ?? 'e2e@example.com';
@@ -86,6 +87,7 @@ await tyreSteps({ p, check, go, message, billSaved, shot, FOOD });
 await frameSteps({ p, check, go, shot, FOOD });
 if (FOOD) await foodSteps({ p, check, go, message, billSaved, shot });
 await scanSteps({ p, check, go, message, shot, FOOD });
+await billSteps({ p, check, go, message, billSaved, shot, FOOD });
 if (!FOOD) await ownerSteps({ p, check, go, shot, EMAIL, PASS });
 
 await browser.close();

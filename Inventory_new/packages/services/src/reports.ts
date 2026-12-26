@@ -443,30 +443,20 @@ export async function balanceSheetReport(db: Db, bookId: string, to: string) {
 // ── Ledger Statement, Trial Balance, Purchase Register, Outstanding ─────────────
 // Added 2026-10-25 (WORKFLOW Phase 6; MDA has none of them). Active vouchers only.
 
-/** One ledger's entries in the period with a running balance, starting from its balance on
- *  the day before (opening balance ± every earlier entry). The particulars are the account on
- *  the other side of each voucher. */
-export async function ledgerStatementReport(db: Db, bookId: string, accCode: string, p: Period) {
-  const [ledger] = await db
-    .select()
-    .from(ledgers)
-    .where(and(eq(ledgers.bookId, bookId), eq(ledgers.accCode, accCode)));
-  if (!ledger) return null;
-  const active = and(eq(vouchers.bookId, bookId), eq(vouchers.status, 'Active'));
-  const [before] = await db
-    .select({
-      bal: sql<string>`coalesce(sum(${voucherLines.drAmount} - ${voucherLines.crAmount}), 0)`,
-    })
-    .from(voucherLines)
-    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
-    .where(and(active, eq(voucherLines.accCode, accCode), sql`${vouchers.vchrDate} < ${p.from}`));
-  const op = Number(ledger.opBal);
-  const opening = round2((ledger.drCr === 'Cr' ? -op : op) + Number(before?.bal ?? 0));
+/** One ledger's entries up to a day (or in a period). The particulars are the account on the other
+ *  side of each voucher. Also what Bank Reconciliation lists. */
+export async function ledgerEntries(
+  db: Db,
+  bookId: string,
+  accCode: string,
+  p: { from?: string; to: string },
+) {
   const rows = await db
     .select({
       date: sql<string>`${vouchers.vchrDate}::text`,
       vchrNo: vouchers.vchrNo,
       type: vouchers.vchrType,
+      refNo: vouchers.refNo,
       narration: vouchers.narration,
       ownNarration: voucherLines.narration,
       // A Receipt or Payment for several parties: how many entries it has on their side.
@@ -489,27 +479,59 @@ export async function ledgerStatementReport(db: Db, bookId: string, accCode: str
     .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
     .where(
       and(
-        active,
+        eq(vouchers.bookId, bookId),
+        eq(vouchers.status, 'Active'),
         eq(voucherLines.accCode, accCode),
-        gte(vouchers.vchrDate, p.from),
+        ...(p.from ? [gte(vouchers.vchrDate, p.from)] : []),
         lte(vouchers.vchrDate, p.to),
       ),
     )
     .orderBy(asc(vouchers.vchrDate), asc(vouchers.createdAt), asc(voucherLines.lineNo));
-  const lines: StatementLine[] = rows.map((r) => {
+  return rows.map((r) => {
     // On the Cash or Bank side of a voucher for several parties, all of them are the other side;
     // a party's own line has its own narration.
     const cashSide = Number(['RCP', 'BNK'].includes(r.type) ? r.debit : r.credit) > 0;
     return {
       date: r.date,
       vchrNo: r.vchrNo,
+      typeCode: r.type,
       type: VCHR_KINDS[r.type]?.[0] ?? r.type,
       particulars: withMore(r.other ?? '', cashSide ? r.more : 0),
+      refNo: r.refNo ?? '',
       narration: (r.entries > 1 && !cashSide ? r.ownNarration : r.narration) ?? '',
       debit: Number(r.debit),
       credit: Number(r.credit),
     };
   });
+}
+
+/** One ledger's entries in the period with a running balance, starting from its balance on
+ *  the day before (opening balance ± every earlier entry). */
+export async function ledgerStatementReport(db: Db, bookId: string, accCode: string, p: Period) {
+  const [ledger] = await db
+    .select()
+    .from(ledgers)
+    .where(and(eq(ledgers.bookId, bookId), eq(ledgers.accCode, accCode)));
+  if (!ledger) return null;
+  const active = and(eq(vouchers.bookId, bookId), eq(vouchers.status, 'Active'));
+  const [before] = await db
+    .select({
+      bal: sql<string>`coalesce(sum(${voucherLines.drAmount} - ${voucherLines.crAmount}), 0)`,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .where(and(active, eq(voucherLines.accCode, accCode), sql`${vouchers.vchrDate} < ${p.from}`));
+  const op = Number(ledger.opBal);
+  const opening = round2((ledger.drCr === 'Cr' ? -op : op) + Number(before?.bal ?? 0));
+  const lines: StatementLine[] = (await ledgerEntries(db, bookId, accCode, p)).map((e) => ({
+    date: e.date,
+    vchrNo: e.vchrNo,
+    type: e.type,
+    particulars: e.particulars,
+    narration: e.narration,
+    debit: e.debit,
+    credit: e.credit,
+  }));
   return {
     ledger: { accCode: ledger.accCode, accName: ledger.accName },
     ...ledgerStatement(opening, lines),

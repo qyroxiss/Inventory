@@ -137,6 +137,24 @@ Maths: `packages/core/src/reports.ts`.
   - Cash shows 10,000 + 708 − 500 = 10,208.
   - The purchase is payable and 60 days overdue on 30-06-2026.
 
+## Added 2026-12-26: Bank Reconciliation
+
+MDA has none; the owner asked for one under Reports › Accounting Reports, after Ledger Statement. Screen:
+`apps/web/src/screens/reports/BankReconciliation.tsx`. Rules: `packages/services/src/bank-reconciliation.ts`.
+Address: `/app/bank-reconciliation`.
+
+- **Bank account:** every ledger under Bank Accounts or a sub group of it.
+- **Bank Date:** the day an entry showed in the bank's own statement, typed beside it. **Fill Same Dates** puts each
+  entry's own date in the empty ones, to change where it differs; Enter goes to the next. Save keeps them
+  (`bank_dates`), and the Logs page records it.
+- **The sum:** balance in your books − received, not in the bank yet + paid, not in the bank yet = the bank should
+  show. **Bank statement shows** compares it with the figure typed there; that figure isn't kept.
+- **Listed:** the period's entries, and older ones still not in the bank, last year's too.
+- **An entry whose amount changes later** waits for its date again.
+- **Permission:** its own page in Role Permissions. Until an Admin sets it, it follows Ledger Statement. A Viewer can
+  look but not save.
+- **Tested:** `packages/core/test/bank-reconciliation.test.ts`, `packages/services/test/bank-reconciliation.test.ts`.
+
 ## Added 2026-11-11: Stock Register
 
 MDA has no Stock Register; the owner asked for one under Reports › Inventory Reports, after

@@ -53,6 +53,7 @@ import {
   SalesRegisterScreen,
   StockSummaryScreen,
 } from './screens/reports/ListReports.tsx';
+import { BankReconciliationScreen } from './screens/reports/BankReconciliation.tsx';
 import { BalanceSheetScreen, ProfitLossScreen } from './screens/reports/Statements.tsx';
 import { StockRegisterScreen } from './screens/reports/StockRegister.tsx';
 import {
@@ -330,6 +331,7 @@ const reportRoutes = [
   reportRoute('sales-register', SalesRegisterScreen),
   reportRoute('trial-balance', TrialBalanceScreen),
   reportRoute('ledger-statement', LedgerStatementScreen),
+  reportRoute('bank-reconciliation', BankReconciliationScreen),
   reportRoute('purchase-register', PurchaseRegisterScreen),
   reportRoute('outstanding', OutstandingScreen),
   reportRoute('claim-register', ClaimRegisterScreen),

@@ -1,0 +1,97 @@
+/* Bank Reconciliation: the sum from the books to the bank, and its date boxes. */
+.bank-sum {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  border: 1.5px solid var(--border);
+  background: var(--card);
+}
+.bank-sum > div {
+  flex: 1 1 150px;
+  padding: 7px 14px 8px;
+  border-right: 1px solid var(--border);
+}
+.bank-sum > div:last-child {
+  border-right: 0;
+}
+.bank-sum dt {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.bank-sum dd {
+  margin: 1px 0 0;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bank-sum .end {
+  background: var(--accent);
+}
+.bank-sum .end dt {
+  color: var(--primary-text);
+  font-weight: 600;
+}
+.bank-sum .says {
+  flex: 1.7 1 250px;
+}
+.bank-sum .says dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.bank-sum .says input {
+  width: 176px;
+  height: 30px;
+  text-align: right;
+}
+.bank-sum .ok {
+  color: var(--primary-text);
+}
+.bank-sum .off {
+  color: var(--destructive);
+}
+.bank-date input:not([type='date']) {
+  height: 30px;
+}
+.bank-date .waiting::placeholder {
+  color: var(--destructive);
+  opacity: 0.8;
+}
+@media (max-width: 1023px) {
+  .bank-date input:not([type='date']),
+  .bank-sum .says input {
+    height: 42px;
+    font-size: 16px;
+  }
+  .bank-sum .says input {
+    width: 190px;
+  }
+}
+@media (max-width: 639px) {
+  .bank-sum > div {
+    flex-basis: 45%;
+    border-bottom: 1px solid var(--border);
+  }
+  .bank-sum .end,
+  .bank-sum .says {
+    flex-basis: 100%;
+  }
+}
+@media print {
+  .bank-sum {
+    border-color: #000;
+    background: #fff;
+  }
+  /* All eight columns on upright A4 too; a long name goes to a second line. */
+  .bank-table [style*='--cols'] {
+    --cols: 80px 68px 80px minmax(90px, 1fr) 76px 80px 80px 80px !important;
+    min-width: 0 !important;
+    column-gap: 5px;
+    font-size: 12px;
+  }
+  .bank-table [style*='--cols'] > :is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5)) {
+    white-space: normal;
+  }
+}

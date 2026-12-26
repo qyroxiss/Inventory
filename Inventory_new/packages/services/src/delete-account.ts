@@ -15,6 +15,8 @@ const { books, companies, financialYears, ownerPayment, user } = schema;
 const IN_A_BOOK = [
   S.claims,
   S.gstr9Entries,
+  S.supplierFormats,
+  S.bankDates,
   S.auditLog,
   S.serialTrn,
   S.stockTrn,

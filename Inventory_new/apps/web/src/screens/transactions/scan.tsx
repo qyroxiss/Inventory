@@ -17,6 +17,7 @@ import { Bars, ScanButton, ScanDialog, scanSound, useScanner } from '../../compo
 import { toast, whenToastClosed } from '../../components/Toast.tsx';
 import { fq } from '../../format.ts';
 import { errorText } from '../vouchers/shared.tsx';
+import { SelectInvoiceButton } from './invoiceImport.tsx';
 import type { Ref } from './shared.tsx';
 
 type ScanItem = Ref & { barcode: string; isActive: boolean };
@@ -114,12 +115,20 @@ export function ScanTools<I extends ScanItem>({
   lines,
   onEdit,
   className = 'h-[34px]',
+  invoice,
   said = 'max-sm:order-last max-sm:not-empty:basis-full',
 }: {
   scans: Scans<I>;
   lines: { itemCode: string; itemName: string; qty: number }[];
   onEdit: (i: number) => void;
   className?: string;
+  /** Select Invoice in place of the Scan button (a Purchase whose supplier has a bill format). A
+   *  USB scanner still works. */
+  invoice?: {
+    busy: boolean;
+    onFile: (file: File) => void;
+    added: { count: number; id: number } | null;
+  };
   /** Where the last scan is said on a phone: a line of its own, unless the page has a better place. */
   said?: string;
 }) {
@@ -134,7 +143,13 @@ export function ScanTools<I extends ScanItem>({
   return (
     <>
       <span role="status" className={`flex min-w-0 ${said}`}>
-        {last?.todo ? (
+        {invoice?.added && !last ? (
+          <span key={`file-${invoice.added.id}`} className="scan-last">
+            <span className="truncate">
+              {invoice.added.count} item{invoice.added.count === 1 ? '' : 's'} added
+            </span>
+          </span>
+        ) : last?.todo ? (
           <span key={last.id} className="scan-last todo">
             <span className="truncate">
               {last.name}: {last.todo}
@@ -156,7 +171,16 @@ export function ScanTools<I extends ScanItem>({
           )
         )}
       </span>
-      <ScanButton ref={button} onClick={() => scans.setOpen(true)} className={className} />
+      {invoice ? (
+        <SelectInvoiceButton
+          ref={button}
+          busy={invoice.busy}
+          onFile={invoice.onFile}
+          className={className}
+        />
+      ) : (
+        <ScanButton ref={button} onClick={() => scans.setOpen(true)} className={className} />
+      )}
     </>
   );
 }

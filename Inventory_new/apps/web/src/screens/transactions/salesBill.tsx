@@ -54,7 +54,7 @@ import { defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.t
 import { PrintInvoice } from './print.tsx';
 import { SaleList } from './SaleList.tsx';
 import { ScanPopups, useScans, type ScanResult } from './scan.tsx';
-import { Cell, GodownSelect, boxClass, focusNav, useOnce } from './shared.tsx';
+import { Cell, GodownSelect, boxClass, focusNav, useOnce, type LineQty } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.sales.setup.$get>>>;
 /** A line with the serial numbers sold on it (2026-12-02). */
@@ -629,6 +629,35 @@ export function useSalesBill({
     focusNav(NAV.qty);
   };
 
+  /** A quantity typed over in the table (2026-12-26), if the stock allows it. Everything else on
+   *  the line stays. */
+  const lineQty: LineQty<SaleLine> = {
+    of: (l) => ({ name: l.itemName, qty: l.qty }),
+    can: (l) =>
+      !l.serials?.length && !bySerial(data.items.find((x) => x.code === l.itemCode) ?? null),
+    set: (i, qty) =>
+      void (async () => {
+        const l = lines[i]!;
+        const it = data.items.find((x) => x.code === l.itemCode);
+        const problem = it && qty > l.qty ? await stockProblem(it, qty, i) : null;
+        if (problem) return toast(problem, 'error');
+        setLines((ls) =>
+          ls.map((x, k) =>
+            k === i
+              ? saleLine({
+                  ...x,
+                  qty,
+                  disA: x.disP > 0 ? 0 : x.disA,
+                  gstRate: x.sgstP + x.cgstP + x.igstP,
+                  interState: h.interState,
+                })
+              : x,
+          ),
+        );
+        if (entry.line === i) setE({ qty: fq(qty) });
+      })().catch((err: unknown) => toast(errorText(err), 'error')),
+  };
+
   const removeLine = (i: number) => {
     setLines((ls) => ls.filter((_, k) => k !== i));
     if (entry.line === i) setE({ line: null });
@@ -879,6 +908,7 @@ export function useSalesBill({
     onBarcode: (text: string, found: number) => scans.typed(data.items, text, found),
     addLine,
     editLine,
+    lineQty,
     removeLine,
     newBill,
     save,

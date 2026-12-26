@@ -245,6 +245,9 @@ export const companies = pgTable(
     /** Tools › Company Settings › "Allow Negative Stock" (user's request, 2026-12-03): when off
      *  (the default) nothing goes out beyond the stock in hand, checked on Add and on Save. */
     allowNegativeStock: boolean('allow_negative_stock').notNull().default(false),
+    /** Tools › Company Settings › "Show MRP in Purchase Invoice" (owner, 2026-12-26): an MRP box
+     *  beside Rate; typing an MRP works the Rate out, less the item's GST. Off by default. */
+    purchaseMrp: boolean('purchase_mrp').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -708,6 +711,8 @@ export const purchaseLines = pgTable(
     location: text('location'),
     qty: numeric('qty', { precision: 14, scale: 3 }).notNull().default('0'),
     rate: numeric('rate', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The MRP on this bill (2026-12-26); the Stock Item's own MRP doesn't change with it. */
+    mrp: numeric('mrp', { precision: 14, scale: 2 }).notNull().default('0'),
     disP: numeric('dis_p', { precision: 8, scale: 2 }).notNull().default('0'),
     disA: numeric('dis_a', { precision: 14, scale: 2 }).notNull().default('0'),
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull().default('0'),
@@ -1029,6 +1034,50 @@ export const gstr9Entries = pgTable(
     modifiedAt: timestamp('modified_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('gstr9_entries_book').on(t.bookId)],
+);
+
+/** How a supplier's own bill is laid out (owner, 2026-12-26), so Purchase can read the next one.
+ *  Set on the supplier's ledger from a sample; the sample itself isn't kept. */
+export const supplierFormats = pgTable(
+  'supplier_formats',
+  {
+    id: id(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id),
+    accCode: text('acc_code').notNull(),
+    /** The sample's file name, to show on the ledger. */
+    fileName: text('file_name').notNull().default(''),
+    /** Column heading → what it holds (core supplier-bill.ts BillFormat). */
+    columns: jsonb('columns').$type<Record<string, string>>().notNull(),
+    /** The supplier's name for an item (core billNameKey) → our Item Code. */
+    names: jsonb('names').$type<Record<string, string>>().notNull().default({}),
+    savedBy: text('saved_by'),
+    savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('supplier_formats_book_acc').on(t.bookId, t.accCode)],
+);
+
+/** Bank Reconciliation (owner, 2026-12-26): the day an entry showed in the bank's statement. Kept
+ *  by the voucher's number, as saving a bill again makes its voucher anew; the amount is kept too,
+ *  so an entry changed since then waits for its bank date again. */
+export const bankDates = pgTable(
+  'bank_dates',
+  {
+    id: id(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id),
+    accCode: text('acc_code').notNull(),
+    vchrType: text('vchr_type').notNull(),
+    vchrNo: text('vchr_no').notNull(),
+    /** Debit less credit. */
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    bankDate: date('bank_date').notNull(),
+    savedBy: text('saved_by'),
+    savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('bank_dates_entry').on(t.bookId, t.accCode, t.vchrType, t.vchrNo)],
 );
 
 export const auditLog = pgTable(

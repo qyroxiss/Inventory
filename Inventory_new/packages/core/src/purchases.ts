@@ -111,6 +111,8 @@ export type PurcLine = {
   lineTotal: number;
   /** Up to four free-text description lines (Purchase only; added 2026-10-25). */
   desc?: string[];
+  /** The MRP on this bill (2026-12-26), when the company shows it; the Stock Item keeps its own. */
+  mrp?: number;
 };
 
 /** `PurcLine.compute`: a line from raw entry values, with the GST split for the supply type. */
@@ -127,6 +129,7 @@ export function purcLine(p: {
   gstRate: number;
   interState: boolean;
   desc?: string[];
+  mrp?: number;
 }): PurcLine {
   const disP = p.disP ?? 0;
   const disA = p.disA ?? 0;
@@ -159,6 +162,7 @@ export function purcLine(p: {
     igstA: split.igst,
     lineTotal: split.total,
     ...(p.desc ? { desc: p.desc } : {}),
+    ...(p.mrp ? { mrp: p.mrp } : {}),
   };
 }
 

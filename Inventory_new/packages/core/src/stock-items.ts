@@ -32,6 +32,8 @@ export const stockItemMessages = {
   duplicateBarcode: (name: string) => `This barcode is already on "${name}".`,
   barcodeRequired: 'Scan or type the barcode.',
   notFound: 'This item is no longer in Stock Item.',
+  /** Which of several new items a message is about. */
+  about: (name: string, text: string) => `${name}: ${text}`,
   inactive: (name: string) => `"${name}" is inactive. Mark it active in Stock Item to use it.`,
 };
 

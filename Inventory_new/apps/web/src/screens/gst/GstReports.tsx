@@ -11,7 +11,7 @@ import {
   type NoteRateRow,
 } from '@qi/core';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { dmy } from '../transactions/shared.tsx';
 import {
@@ -25,6 +25,7 @@ import {
   yearMonths,
   type Col,
 } from '../reports/shared.tsx';
+import { ExportButtons, sheetOf, type Sheet } from './gst-export.tsx';
 
 type Period = { from: string; to: string };
 
@@ -41,6 +42,12 @@ function useMonth() {
   }, [book]);
   return [p, setP] as const;
 }
+
+/** A report with no government file: its own rows. */
+const ownFile = (report: string, p: Period, more: object) => ({
+  file: { report, from: p.from, to: p.to, ...more },
+  problems: [],
+});
 
 const line = (p: Period) => `From ${dmy(p.from)} to ${dmy(p.to)}`;
 const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((a, r) => a + f(r), 0);
@@ -201,6 +208,33 @@ export function Gstr1Screen() {
       title={['GSTR-1', '']}
       subtitle={`Outward supplies · ${line(p)}`}
       filters={<Filters p={p} set={setP} />}
+      actions={
+        r && (
+          <ExportButtons
+            title="GSTR-1"
+            period={p}
+            json={() => unwrap(api.api.gst.gstr1.file.$get({ query: p }))}
+            sheets={() => [
+              {
+                name: 'Summary',
+                head: ['Particulars', 'Taxable', 'IGST', 'CGST', 'SGST'],
+                nums: [false, true, true, true, true],
+                rows: [
+                  headed('Net taxable supplies', r.totals),
+                  headed('Credit notes in it', r.notes),
+                  ['Nil rated and exempted', r.nil.taxable, 0, 0, 0],
+                ],
+              },
+              sheetOf('B2B', invoiceCols(r.b2b, true), r.b2b),
+              sheetOf('B2C Large', invoiceCols(r.b2cl, false), r.b2cl),
+              sheetOf('B2C Small', b2csCols(r.b2cs), r.b2cs),
+              sheetOf('Credit Notes', noteCols(r.cdnr), r.cdnr),
+              sheetOf('Credit Notes Unregd', noteCols(r.cdnur), r.cdnur),
+              sheetOf('HSN', hsnCols(r.hsn), r.hsn),
+            ]}
+          />
+        )
+      }
     >
       {r && (
         <>
@@ -281,8 +315,13 @@ export function Gstr1Screen() {
   );
 }
 
-export function HsnTable({ rows }: { rows: HsnRow[] }) {
-  const cols: Col<HsnRow>[] = [
+const headed = (
+  label: string,
+  x: { taxable: number; igst: number; cgst: number; sgst: number },
+) => [label, x.taxable, x.igst, x.cgst, x.sgst];
+
+export function hsnCols(rows: HsnRow[]): Col<HsnRow>[] {
+  return [
     { head: 'HSN', w: '90px', cell: (x) => x.hsn || '—' },
     { head: 'Description', w: 'minmax(120px,1fr)', wide: true, cell: (x) => x.description },
     { head: 'UQC', w: '60px', wide: true, cell: (x) => x.uqc },
@@ -298,9 +337,12 @@ export function HsnTable({ rows }: { rows: HsnRow[] }) {
       total: amt(sum(rows, (x) => x.total)),
     },
   ];
+}
+
+export function HsnTable({ rows }: { rows: HsnRow[] }) {
   return (
     <ReportTable
-      cols={cols}
+      cols={hsnCols(rows)}
       rows={rows}
       rowKey={(x) => `${x.hsn}|${x.rate}`}
       empty="Nothing in this period"
@@ -335,6 +377,34 @@ export function Gstr3bScreen() {
       </ReportPage>
     );
   const r: Gstr3b | undefined = q.data;
+  /** The three tables, for the page and for Excel. */
+  const parts = (x: Gstr3b): [string, HeadRow[]][] => [
+    [
+      '3.1 Outward supplies',
+      [
+        { label: '(a) Outward taxable supplies (other than nil rated and exempted)', ...x.outward },
+        { label: '(c) Nil rated and exempted', taxable: x.nilExempt, igst: 0, cgst: 0, sgst: 0 },
+      ],
+    ],
+    [
+      '4 Eligible input tax credit',
+      [{ label: '(A)(5) All other ITC — purchases from registered suppliers', ...x.itc }],
+    ],
+    [
+      '6.1 Payment of tax',
+      [
+        {
+          label: 'Tax payable',
+          igst: x.outward.igst,
+          cgst: x.outward.cgst,
+          sgst: x.outward.sgst,
+        },
+        { label: 'Paid through ITC', ...x.paidByItc },
+        { label: 'Payable in cash', ...x.cash, strong: true },
+        { label: 'ITC carried forward', ...x.carryForward },
+      ],
+    ],
+  ];
   const headCols: Col<HeadRow>[] = [
     {
       head: 'Particulars',
@@ -364,57 +434,41 @@ export function Gstr3bScreen() {
       title={['GSTR-3B', '']}
       subtitle={`Summary return · ${line(p)}`}
       filters={<Filters p={p} set={setP} />}
+      actions={
+        r && (
+          <ExportButtons
+            title="GSTR-3B"
+            period={p}
+            json={() => unwrap(api.api.gst.gstr3b.file.$get({ query: p }))}
+            sheets={(): Sheet[] => [
+              {
+                name: 'GSTR-3B',
+                head: ['Particulars', 'Taxable', 'IGST', 'CGST', 'SGST'],
+                nums: [false, true, true, true, true],
+                rows: parts(r).flatMap(([name, rows]) => [
+                  [name],
+                  ...rows.map((x) => [x.label, x.taxable ?? '', x.igst, x.cgst, x.sgst]),
+                ]),
+              },
+            ]}
+          />
+        )
+      }
     >
       {r && (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto print:overflow-visible">
-          {title('3.1 Outward supplies')}
-          <ReportTable
-            cols={headCols}
-            rowKey={(x) => x.label}
-            empty=""
-            grow={false}
-            rows={[
-              {
-                label: '(a) Outward taxable supplies (other than nil rated and exempted)',
-                ...r.outward,
-              },
-              {
-                label: '(c) Nil rated and exempted',
-                taxable: r.nilExempt,
-                igst: 0,
-                cgst: 0,
-                sgst: 0,
-              },
-            ]}
-          />
-          {title('4 Eligible input tax credit')}
-          <ReportTable
-            cols={headCols}
-            rowKey={(x) => x.label}
-            empty=""
-            grow={false}
-            rows={[
-              { label: '(A)(5) All other ITC — purchases from registered suppliers', ...r.itc },
-            ]}
-          />
-          {title('6.1 Payment of tax')}
-          <ReportTable
-            cols={headCols}
-            rowKey={(x) => x.label}
-            empty=""
-            grow={false}
-            rows={[
-              {
-                label: 'Tax payable',
-                igst: r.outward.igst,
-                cgst: r.outward.cgst,
-                sgst: r.outward.sgst,
-              },
-              { label: 'Paid through ITC', ...r.paidByItc },
-              { label: 'Payable in cash', ...r.cash, strong: true },
-              { label: 'ITC carried forward', ...r.carryForward },
-            ]}
-          />
+          {parts(r).map(([name, rows]) => (
+            <Fragment key={name}>
+              {title(name)}
+              <ReportTable
+                cols={headCols}
+                rowKey={(x) => x.label}
+                empty=""
+                grow={false}
+                rows={rows}
+              />
+            </Fragment>
+          ))}
           <p className="m-0 text-xs text-muted-foreground print:text-black">
             Credit is set off as the law orders it: IGST credit pays IGST first, then CGST and SGST;
             CGST credit pays CGST, then IGST; SGST credit pays SGST, then IGST. Credit on purchases
@@ -447,6 +501,21 @@ export function HsnSummaryScreen() {
       section="gst-reports"
       title={['HSN', 'Summary']}
       subtitle={`${side === 'out' ? 'Outward (sales)' : 'Inward (purchases)'} · ${line(p)}`}
+      actions={
+        q.data && (
+          <ExportButtons
+            title={side === 'out' ? 'HSN Summary Sales' : 'HSN Summary Purchases'}
+            period={p}
+            json={() =>
+              ownFile('HSN Summary', p, {
+                side: side === 'out' ? 'sales' : 'purchases',
+                rows: q.data,
+              })
+            }
+            sheets={() => [sheetOf('HSN Summary', hsnCols(q.data), q.data)]}
+          />
+        )
+      }
       filters={
         <Filters p={p} set={setP}>
           <Segments<'out' | 'in'>
@@ -545,6 +614,20 @@ export function ItcScreen() {
       section="gst-reports"
       title={['Input Tax', 'Credit']}
       subtitle={line(p)}
+      actions={
+        q.data && (
+          <ExportButtons
+            title="Input Tax Credit"
+            period={p}
+            json={() => ownFile('Input Tax Credit', p, { rows })}
+            sheets={() => [
+              sheetOf('Input Tax Credit', cols, rows, {
+                Status: (x) => (x.eligible ? 'Eligible' : 'No GSTIN'),
+              }),
+            ]}
+          />
+        )
+      }
       filters={<Filters p={p} set={setP} />}
     >
       <ReportTable
@@ -583,6 +666,23 @@ export function GstAuditScreen() {
       section="gst-reports"
       title={['GST', 'Audit']}
       subtitle={line(p)}
+      actions={
+        q.data && (
+          <ExportButtons
+            title="GST Audit"
+            period={p}
+            json={() => ownFile('GST Audit', p, { rows: found })}
+            sheets={() => [
+              {
+                name: 'GST Audit',
+                head: ['Level', 'About', 'What to look at'],
+                nums: [false, false, false],
+                rows: found.map((f) => [f.level === 'error' ? 'Error' : 'Warning', f.area, f.text]),
+              },
+            ]}
+          />
+        )
+      }
       filters={<Filters p={p} set={setP} />}
     >
       {q.data && (

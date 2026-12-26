@@ -23,6 +23,7 @@ import {
   validators,
   parseOpeningBalance,
   REG_TYPES,
+  SUPPLIER_GROUP,
   stateOfCity,
   type DrCr,
 } from '@qi/core';
@@ -39,6 +40,8 @@ import { SearchSelect, type SearchOption } from '../../components/SearchSelect.t
 import { fa } from '../../format.ts';
 import { useCanEdit } from '../../access.tsx';
 import { useBook } from '../reports/shared.tsx';
+import { groupFamily } from '../vouchers/shared.tsx';
+import { BillFormatBox, useBillFormat } from './BillFormatBox.tsx';
 
 type Ledger = OkBody<Awaited<ReturnType<typeof api.api.ledgers.$get>>>[number];
 type Form = {
@@ -159,6 +162,11 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
   const focusName = () => setTimeout(() => nameRef.current?.focus(), 0);
   const focusId = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0);
 
+  /** Under Sundry Creditors, or a sub group of it: someone goods are bought from. */
+  const isSupplier = groupFamily(groups.data ?? [], SUPPLIER_GROUP).has(form.under);
+  /** How this supplier's bills are read on Purchase (2026-12-26). */
+  const billFormat = useBillFormat(editing?.accCode ?? null);
+
   const groupOptions: SearchOption[] = (groups.data ?? []).map((g) => ({
     value: g.grpCode,
     label: g.grpName,
@@ -192,6 +200,7 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
   /** After Save/Update/Remove, MDA resets everything, including Country/Reg. Type/Dr-Cr defaults. */
   const clearForm = () => {
     setForm(EMPTY_FORM);
+    billFormat.reset();
     setErrors({});
     setEditing(null);
     focusName();
@@ -266,17 +275,26 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
     isActive: form.active,
   });
 
+  /** The bill format goes with the ledger. The ledger is saved by now, so a problem is only said. */
+  const saveFormat = (accCode: string) =>
+    billFormat.save(accCode, isSupplier).then(
+      () => '',
+      (err: unknown) =>
+        `\n\nThe Purchase Bill format was not saved: ${err instanceof Error ? err.message : String(err)}`,
+    );
+
   async function save() {
     if (!validate()) return;
     setBusy(true);
     try {
       const l = await unwrap(api.api.ledgers.$post({ json: payload() }));
       await refresh();
+      const unread = await saveFormat(l.accCode);
       if (embedded) created.current = l.accCode;
       setMessage({
         kind: 'ok',
         title: ['Ledger', 'Saved'],
-        text: ledgerMessages.saved(l.accName, l.accCode),
+        text: ledgerMessages.saved(l.accName, l.accCode) + unread,
       });
       clearForm();
     } catch (err) {
@@ -293,12 +311,13 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
         api.api.ledgers[':accCode'].$put({ param: { accCode: editing.accCode }, json: payload() }),
       );
       await refresh();
+      const unread = await saveFormat(l.accCode);
       // A fresh form after Update too, as after Save (user's request, 2026-10-11).
       clearForm();
       setMessage({
         kind: 'ok',
         title: ['Ledger', 'Updated'],
-        text: ledgerMessages.updated(l.accName),
+        text: ledgerMessages.updated(l.accName) + unread,
       });
     } catch (err) {
       failed(err);
@@ -339,6 +358,7 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
   const pick = (l: Ledger) => {
     setListOpen(false);
     setEditing(l);
+    billFormat.reset();
     setErrors({});
     setForm(() => ({
       ...EMPTY_FORM,
@@ -608,18 +628,29 @@ export function LedgerCreationScreen({ embedded }: { embedded?: EmbeddedLedger }
             </Row>
 
             <Row label="Under Group" required error={errors.under}>
-              <SearchSelect
-                id="ledger-under"
-                value={form.under}
-                options={groupOptions}
-                placeholder="Search group…"
-                error={!!errors.under}
-                onCommit={(value) => {
-                  setForm((f) => ({ ...f, under: value }));
-                  setErrors((er) => ({ ...er, under: undefined }));
-                }}
-                onNext={() => focusId('ledger-sales-exec')}
-              />
+              <div className="flex gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <SearchSelect
+                    id="ledger-under"
+                    value={form.under}
+                    options={groupOptions}
+                    placeholder="Search group…"
+                    error={!!errors.under}
+                    onCommit={(value) => {
+                      setForm((f) => ({ ...f, under: value }));
+                      setErrors((er) => ({ ...er, under: undefined }));
+                    }}
+                    onNext={() => focusId('ledger-sales-exec')}
+                  />
+                </div>
+                {isSupplier && <BillFormatBox of={billFormat} canEdit={canEdit} />}
+              </div>
+              {isSupplier && !billFormat.format && (
+                <span className="text-[13px] leading-snug text-muted-foreground">
+                  Add one bill (PDF or Excel) from this supplier, and Purchase will read the next
+                  ones itself.
+                </span>
+              )}
             </Row>
 
             <Row label="Sales Executive">

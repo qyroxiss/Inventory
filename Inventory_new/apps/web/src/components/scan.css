@@ -117,6 +117,35 @@
   inset-inline: -6px;
 }
 
+/* A quantity in a bill's table, typed over in its place. */
+.qty-cell {
+  width: 78px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 32%, transparent);
+  background: var(--card);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: inherit;
+  font-weight: 600;
+  text-align: right;
+}
+.qty-cell:hover {
+  border-color: var(--foreground);
+}
+.qty-cell:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+@media (max-width: 1023px) {
+  .qty-cell {
+    width: 96px;
+    height: 40px;
+    font-size: 16px;
+  }
+}
+
 /* What the last scan added, beside the Scan button. */
 .scan-last {
   display: flex;

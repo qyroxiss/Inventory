@@ -338,6 +338,7 @@ export function FoodSalesInvoice() {
                 byCode={s.byCode}
                 interState={h.interState}
                 hsn
+                qty={s.lineQty}
                 notes={(l) => l.serials ?? []}
                 selected={entry.line}
                 fresh={freshLine(s.scans, lines)}

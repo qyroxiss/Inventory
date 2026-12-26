@@ -94,6 +94,8 @@ export type Preferences = {
   serialBilling?: boolean;
   /** Allow Negative Stock (2026-12-03); left out, it stays as it is. */
   allowNegativeStock?: boolean;
+  /** Show MRP in Purchase Invoice (2026-12-26); left out, it stays as it is. */
+  purchaseMrp?: boolean;
   paperSize: 'A4' | 'A5' | 'Letter' | 'Legal';
   paperOrientation: 'portrait' | 'landscape';
 };
@@ -107,6 +109,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
       paperOrientation: companies.paperOrientation,
       serialBilling: companies.serialBilling,
       allowNegativeStock: companies.allowNegativeStock,
+      purchaseMrp: companies.purchaseMrp,
     })
     .from(companies)
     .where(eq(companies.id, companyId));
@@ -116,6 +119,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
     paperOrientation: row?.paperOrientation === 'landscape' ? 'landscape' : 'portrait',
     serialBilling: row?.serialBilling ?? true,
     allowNegativeStock: row?.allowNegativeStock ?? false,
+    purchaseMrp: row?.purchaseMrp ?? false,
   };
 }
 
@@ -138,6 +142,7 @@ export async function setCompanyPreferences(
       paperOrientation: p.paperOrientation,
       ...(p.serialBilling === undefined ? {} : { serialBilling: p.serialBilling }),
       ...(p.allowNegativeStock === undefined ? {} : { allowNegativeStock: p.allowNegativeStock }),
+      ...(p.purchaseMrp === undefined ? {} : { purchaseMrp: p.purchaseMrp }),
     })
     .where(eq(companies.id, companyId));
   return companyPreferences(db, companyId);

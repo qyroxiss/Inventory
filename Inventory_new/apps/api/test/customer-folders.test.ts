@@ -516,5 +516,7 @@ async function fillBook(d: Db, ctx: PostingContext) {
   await saveReturn(d, ctx, 'SRT', { returnNo: '', returnDate: '2026-05-20', againstBillNo: 'SB-0001', lines: [{ srcLineNo: 1, qty: 1, serials: ['A1'] }] });
   await saveClaim(d, ctx, { claimNo: '1', claimDate: '2026-06-01', custName: 'Walk-in', claimAmount: 0, serviceCharge: 0 });
   await d.insert(schema.gstr9Entries).values({ bookId: ctx.bookId, values: {} });
+  await d.insert(schema.supplierFormats).values({ bookId: ctx.bookId, accCode: 'AC0001', columns: {} });
+  await d.insert(schema.bankDates).values({ bookId: ctx.bookId, accCode: 'AC0003', vchrType: 'SAL', vchrNo: '1', amount: '1', bankDate: '2026-05-11' });
   await d.insert(schema.bookRoles).values({ bookId: ctx.bookId, name: 'Helper' });
 } // prettier-ignore

@@ -75,6 +75,8 @@ export const NAV: NavSection[] = [
           'Trial Balance',
           'Day Book',
           'Ledger Statement',
+          // Added 2026-12-26 (owner).
+          'Bank Reconciliation',
           'Outstanding',
         ],
       },

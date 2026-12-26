@@ -110,7 +110,10 @@ export async function foodSteps({ p, check, go, message, billSaved, shot }) {
       await p.getByRole('button', { name: /^Update$/ }).click();
       // It asks for the stock in hand first.
       await p.getByText('Editing line 1').waitFor({ state: 'detached', timeout: 5000 });
-      const qtys = await p.locator('.fd-table td[data-label="Qty."]').allInnerTexts();
+      // The quantity is a box in the table, to type over.
+      const qtys = await p
+        .locator('.fd-table td[data-label="Qty."] input')
+        .evaluateAll((boxes) => boxes.map((b) => b.value));
       if (qtys.join() !== '7.000,3.000') throw new Error(`quantities ${qtys}`);
       await p.getByRole('button', { name: 'New Bill', exact: true }).click();
     },

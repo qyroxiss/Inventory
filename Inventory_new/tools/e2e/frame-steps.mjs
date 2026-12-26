@@ -48,7 +48,7 @@ export async function frameSteps({ p, check, go, shot, FOOD }) {
       await p.keyboard.press('Escape');
       await panel.waitFor({ state: 'detached', timeout: 5000 });
     }
-    if (links.length !== 45) throw new Error(`${links.length} pages: ${links.map((l) => l[0])}`);
+    if (links.length !== 46) throw new Error(`${links.length} pages: ${links.map((l) => l[0])}`);
     const bad = [];
     for (const [text, href] of links) {
       await p.evaluate((to) => window.history.pushState({}, '', to), href);

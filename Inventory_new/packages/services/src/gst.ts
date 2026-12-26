@@ -7,15 +7,19 @@ import {
   DEBTORS_GROUP,
   PURCHASE_LEDGERS,
   SALE_LEDGERS,
+  gstFileMessages as gf,
   gstMessages as gm,
   gstr1,
+  gstr1File,
   gstr3b,
+  gstr3bFile,
   gstr9Auto,
   hsnSummary,
   isInterState,
   negateLines,
   partyStateCode,
   placeOfSupply,
+  portalPeriod,
   round2,
   sumTax,
   validators,
@@ -27,6 +31,7 @@ import {
   type GstNote,
 } from '@qi/core';
 import { and, asc, eq, gte, inArray, lte, schema, sql, type Db } from '@qi/db';
+import { UserError } from './errors.ts';
 import { groupFamilyCodes } from './groups.ts';
 
 const {
@@ -347,6 +352,77 @@ export async function gstr3bReport(db: Db, ctx: GstContext, p: Period) {
   return gstr3b(outward, nilExempt, { igst: itc.igst, cgst: itc.cgst, sgst: itc.sgst });
 }
 
+/** Puts each line's Tax Type (Exempt, Nil Rated, Non GST) on it, from its item. */
+async function withTaxTypes(db: Db, bookId: string) {
+  const types = new Map(
+    (
+      await db
+        .select({ code: stockItems.partCode, type: stockItems.regType })
+        .from(stockItems)
+        .where(eq(stockItems.bookId, bookId))
+    ).map((i) => [i.code, i.type]),
+  );
+  return <T extends GstBill & { itemCodes: string[] }>(bills: T[]) =>
+    bills.map((b) => ({
+      ...b,
+      lines: b.lines.map((l, i) => ({ ...l, regType: types.get(b.itemCodes[i]!) })),
+    }));
+}
+
+// ── The GST portal's own files (2026-12-26) ─────────────────────────────────────
+
+/** Who files, and the month they file for. The portal takes nothing without either. */
+async function filing(db: Db, ctx: GstContext, p: Period) {
+  const [who] = await db
+    .select({ gstin: companies.gstin })
+    .from(books)
+    .innerJoin(companies, eq(companies.id, books.companyId))
+    .where(eq(books.id, ctx.bookId));
+  const gstin = (who?.gstin ?? '').trim().toUpperCase();
+  if (!gstin) throw new UserError(gf.noGstin);
+  if (!portalPeriod(p.from, p.to)) throw new UserError(gf.period);
+  const typed = await withTaxTypes(db, ctx.bookId);
+  return {
+    gstin,
+    companyState: ctx.companyStateCode || gstin.slice(0, 2),
+    from: p.from,
+    to: p.to,
+    bills: typed(await saleBills(db, ctx.bookId, p)),
+    notes: typed(await returnNotes(db, ctx.bookId, 'SRT', p)),
+  };
+}
+
+export async function gstr1Portal(db: Db, ctx: GstContext, p: Period) {
+  const f = await filing(db, ctx, p);
+  // Every number given out in the period: the return counts the cancelled ones too.
+  const billNos = await db
+    .select({ no: sales.billNo, status: sales.status })
+    .from(sales)
+    .where(
+      and(eq(sales.bookId, ctx.bookId), gte(sales.billDate, p.from), lte(sales.billDate, p.to)),
+    );
+  const noteNos = await db
+    .select({ no: returns.returnNo, status: returns.status })
+    .from(returns)
+    .where(
+      and(
+        eq(returns.bookId, ctx.bookId),
+        eq(returns.kind, 'SRT'),
+        gte(returns.returnDate, p.from),
+        lte(returns.returnDate, p.to),
+      ),
+    );
+  const nos = (rows: { no: string; status: string }[]) =>
+    rows.map((r) => ({ no: r.no, cancelled: r.status !== 'Active' }));
+  return gstr1File({ ...f, billNos: nos(billNos), noteNos: nos(noteNos) });
+}
+
+export async function gstr3bPortal(db: Db, ctx: GstContext, p: Period) {
+  const f = await filing(db, ctx, p);
+  const itc = sumTax((await itcReport(db, ctx, p)).filter((r) => r.eligible));
+  return { file: gstr3bFile({ ...f, itc }), problems: [] as string[] };
+}
+
 // ── GSTR-9, the annual return (2026-12-25) ──────────────────────────────────────
 
 export type YearContext = GstContext & { fyFrom: string | null; fyTo: string | null };
@@ -368,19 +444,8 @@ export async function gstr9Report(db: Db, ctx: YearContext) {
   const sold = await saleBills(db, ctx.bookId, p);
   const back = await returnNotes(db, ctx.bookId, 'SRT', p);
   const itc = sumTax((await itcReport(db, ctx, p)).filter((r) => r.eligible));
-  const items = new Map(
-    (
-      await db
-        .select({ code: stockItems.partCode, type: stockItems.regType })
-        .from(stockItems)
-        .where(eq(stockItems.bookId, ctx.bookId))
-    ).map((i) => [i.code, i.type]),
-  );
-  const typed = (bills: (GstBill & { itemCodes: string[] })[]): G9Bill[] =>
-    bills.map((b) => ({
-      gstin: b.gstin,
-      lines: b.lines.map((l, i) => ({ ...l, regType: items.get(b.itemCodes[i]!) })),
-    }));
+  const typed: <T extends GstBill & { itemCodes: string[] }>(bills: T[]) => G9Bill[] =
+    await withTaxTypes(db, ctx.bookId);
   return {
     gstin: (who?.gstin ?? '').trim().toUpperCase(),
     name: who?.name ?? '',

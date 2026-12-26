@@ -60,6 +60,7 @@ export const preferencesSave = z.object({
   paperOrientation: z.enum(['portrait', 'landscape']),
   serialBilling: z.boolean().optional(),
   allowNegativeStock: z.boolean().optional(),
+  purchaseMrp: z.boolean().optional(),
 });
 
 /** The Add check (2026-12-03): the bill's lines of the item being added, with that line. */
@@ -173,6 +174,55 @@ export const stockItemSave = z.object({
 /** A barcode scanned on a bill, for the item it belongs to (2026-12-26). */
 export const stockItemBarcode = z.object({ barcode: z.string().max(200) });
 
+/** New items off a supplier's bill (2026-12-26); the server gives each its code. */
+export const stockItemBatch = z.object({
+  items: z
+    .array(
+      z.object({
+        name: z.string(),
+        unit: opt,
+        regType: opt,
+        gstRate: opt,
+        hsn: opt,
+        purRate: opt,
+        mrp: opt,
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
+const shortText = z.string().max(300);
+/** A supplier's bill format: the sample's name, and what each column of it holds. */
+export const billFormatSave = z.object({
+  fileName: shortText,
+  columns: z.record(shortText, z.string().max(20)),
+});
+/** The supplier's names for items, as chosen on a Purchase. */
+export const billNamesSave = z.object({
+  supplier: z.string(),
+  names: z.record(shortText, z.string().max(100)),
+});
+
+/** Bank dates typed on Bank Reconciliation; null takes one off. */
+export const bankDatesSave = z.object({
+  acc: z.string(),
+  dates: z
+    .array(
+      z.object({
+        type: z.string(),
+        no: z.string(),
+        /** An entry of the year before. */
+        last: z.boolean().optional(),
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullable(),
+      }),
+    )
+    .max(5000),
+});
+
 /** A voucher as the tabs build it (receiptDraft, journalDraft, …). Rules are checked in @qi/core. */
 const voucherLine = z.object({
   accCode: z.string(),
@@ -242,6 +292,8 @@ export const purchaseSave = z.object({
       gstRate: z.number(),
       /** Up to four lines; a serial-numbered item's serial numbers, one per piece. */
       desc: z.array(z.string()).max(10_000).optional(),
+      /** The MRP on this bill, when the company shows it (2026-12-26). */
+      mrp: z.number().min(0).optional(),
     }),
   ),
 });

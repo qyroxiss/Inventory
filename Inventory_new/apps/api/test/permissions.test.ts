@@ -1,6 +1,6 @@
 // Role Permissions through HTTP: pages an account can't use are refused by the server itself.
 import { beforeAll, describe, expect, test } from 'vitest';
-import { deleteMessages, permissionMessages as pm } from '@qi/core';
+import { bankMessages, deleteMessages, gstFileMessages, permissionMessages as pm } from '@qi/core';
 import { openDatabase, sql, type Db } from '@qi/db';
 import { ruleFor, type CallInfo } from '../src/access.ts';
 import { createApp } from '../src/app.ts';
@@ -133,6 +133,49 @@ describe('Role Permissions over HTTP (desktop / local account)', () => {
     expect(await gita('PUT', '/api/gst/gstr9', save)).toEqual({ status: 403, body: { message: pm.viewOnly } });
     expect((await ravi('GET', '/api/gst/gstr9')).status).toBe(403);
     expect((await admin('PUT', '/api/gst/gstr9', { values: { '8A.cgst': 'x' } })).status).toBe(400);
+  }); // prettier-ignore
+
+  test('Bank Reconciliation: a Viewer reads it, only full access saves bank dates', async () => {
+    const at = '/api/reports/bank-reconciliation';
+    const see = at + '?acc=NONE&from=2026-04-01&to=2026-04-30';
+    expect(await admin('GET', see)).toEqual({ status: 200, body: { statement: null } });
+    expect((await gita('GET', see)).status).toBe(200);
+    expect((await gita('GET', '/api/reports/bank-accounts')).body).toEqual([]);
+    expect((await ravi('GET', see)).status).toBe(403);
+    const save = { acc: 'NONE', dates: [{ type: 'BPAY', no: '1', date: '2026-04-02' }] };
+    expect(await gita('PUT', at, save)).toEqual({ status: 403, body: { message: pm.viewOnly } });
+    expect(await admin('PUT', at, save)).toMatchObject({ status: 422, body: { message: bankMessages.notABank } });
+    expect((await admin('PUT', at, { acc: 'NONE', dates: [{ type: 'BPAY', no: '1', date: 'soon' }] })).status).toBe(400);
+  }); // prettier-ignore
+
+  test("a supplier's bill format: set in Ledger Creation, used by whoever makes a Purchase", async () => {
+    const led = await admin('POST', '/api/ledgers', { name: 'North Foods', under: 'L007', city: 'Pune', state: 'Maharashtra', pincode: '411001' });
+    const at = `/api/ledgers/${led.body.accCode}/bill-format`;
+    const format = { fileName: 'sample.pdf', columns: { product: 'name', qty: 'qty', rate: 'rate' } };
+    expect(await ravi('PUT', at, format)).toEqual({ status: 403, body: { message: pm.noAccess } });
+    expect((await admin('PUT', at, format)).body.format).toMatchObject(format);
+    expect((await admin('PUT', at, { ...format, columns: {} })).status).toBe(422);
+    // An Operator makes Purchases: may read it, and teach it the names, but not add items.
+    expect((await ravi('GET', at)).body.format).toMatchObject(format);
+    const learn = { supplier: led.body.accCode, names: { 'GHEE TIN 1L': 'GHEE' } };
+    expect((await ravi('POST', '/api/purchases/bill-names', learn)).status).toBe(200);
+    expect((await ravi('GET', at)).body.format.names).toEqual({ GHEETIN1L: 'GHEE' });
+    expect((await gita('POST', '/api/purchases/bill-names', learn)).status).toBe(403);
+    const items = { items: [{ name: 'Milk 1 L', unit: 'Pcs', gstRate: '5%', mrp: '63' }] };
+    expect((await ravi('POST', '/api/stock-items/batch', items)).status).toBe(403);
+    expect(await admin('POST', '/api/stock-items/batch', items)).toEqual({ status: 201, body: [{ code: 'IT0001', name: 'Milk 1 L' }] });
+    expect((await admin('POST', '/api/stock-items/batch', { items: [] })).status).toBe(400);
+    expect((await admin('DELETE', at)).status).toBe(200);
+    expect((await ravi('GET', at)).body).toEqual({ format: null });
+  }); // prettier-ignore
+
+  test("the GST portal's files open to whoever may see that return", async () => {
+    const month = '?from=2026-04-01&to=2026-04-30';
+    for (const file of ['/api/gst/gstr1/file', '/api/gst/gstr3b/file']) {
+      expect((await ravi('GET', file + month)).status).toBe(403);
+      // This company has no GSTIN yet.
+      expect(await admin('GET', file + month)).toMatchObject({ status: 422, body: { message: gstFileMessages.noGstin } });
+    }
   }); // prettier-ignore
 
   test('a change for one user applies on their next request', async () => {

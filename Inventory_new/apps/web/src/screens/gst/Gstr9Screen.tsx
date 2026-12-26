@@ -10,6 +10,7 @@ import {
   g9CanType,
   g9Key,
   gstr9,
+  gstr9File,
   gstr9Messages as gm,
   type G9Col,
   type G9Row,
@@ -25,7 +26,8 @@ import { toast, whenToastClosed } from '../../components/Toast.tsx';
 import { fa } from '../../format.ts';
 import { ReportPage, amt, useBook } from '../reports/shared.tsx';
 import { boxClass, dmy } from '../transactions/shared.tsx';
-import { HsnTable } from './GstReports.tsx';
+import { ExportButtons, sheetOf } from './gst-export.tsx';
+import { HsnTable, hsnCols } from './GstReports.tsx';
 import './gstr9.css';
 
 /** Where each part's figures come from, in plain words. */
@@ -101,18 +103,21 @@ export function Gstr9Screen() {
     setBoxes({ ...boxes, [key]: s });
     setChanged(true);
   };
-  const save = async () => {
+  /** Every box is an amount; if not, it opens the one that isn't and says so. */
+  const allRead = () => {
     const bad = Object.entries(boxes).find(([, s]) => problem(s));
-    if (bad) {
-      const [key, s] = bad;
-      const t = GSTR9_TABLES.find((x) =>
-        x.rows.some((row) => x.cols.some((c) => g9Key(row.id, c) === key)),
-      );
-      if (t) setTab(t.key);
-      toast(problem(s), 'error');
-      whenToastClosed(() => document.getElementById(`g9-${key}`)?.focus());
-      return;
-    }
+    if (!bad) return true;
+    const [key, s] = bad;
+    const t = GSTR9_TABLES.find((x) =>
+      x.rows.some((row) => x.cols.some((c) => g9Key(row.id, c) === key)),
+    );
+    if (t) setTab(t.key);
+    toast(problem(s), 'error');
+    whenToastClosed(() => document.getElementById(`g9-${key}`)?.focus());
+    return false;
+  };
+  const save = async () => {
+    if (!allRead()) return;
     setBusy(true);
     try {
       await unwrap(api.api.gst.gstr9.$put({ json: { values: typed } }));
@@ -138,6 +143,41 @@ export function Gstr9Screen() {
       section="gst-reports"
       title={['GSTR-9', '']}
       subtitle={`Annual return · ${dmy(r.from)} to ${dmy(r.to)}`}
+      actions={
+        <ExportButtons
+          title="GSTR-9"
+          period={r}
+          json={() =>
+            allRead()
+              ? gstr9File({
+                  gstin: r.gstin,
+                  to: r.to,
+                  values: v,
+                  hsnOut: r.hsnOut,
+                  hsnIn: r.hsnIn,
+                })
+              : null
+          }
+          sheets={() =>
+            allRead()
+              ? [
+                  ...GSTR9_TABLES.map((t) => ({
+                    name: `Table ${t.no}`,
+                    head: ['No.', 'Details', ...t.cols.map((c) => G9_COL_LABEL[c])],
+                    nums: [false, false, ...t.cols.map(() => true)],
+                    rows: t.rows.map((row) => [
+                      numberOf(row),
+                      row.label,
+                      ...t.cols.map((c) => v[row.id]?.[c] ?? ''),
+                    ]),
+                  })),
+                  sheetOf('Table 17 HSN Sales', hsnCols(r.hsnOut), r.hsnOut),
+                  sheetOf('Table 18 HSN Purchases', hsnCols(r.hsnIn), r.hsnIn),
+                ]
+              : null
+          }
+        />
+      }
       filters={
         <>
           <div

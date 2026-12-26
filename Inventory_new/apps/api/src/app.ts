@@ -97,6 +97,16 @@ import {
   gstr1Report,
   gstr3bReport,
   gstr9Report,
+  bankAccounts,
+  bankReconciliation,
+  createStockItems,
+  gstr1Portal,
+  gstr3bPortal,
+  rememberBillNames,
+  removeSupplierFormat,
+  saveBankDates,
+  saveSupplierFormat,
+  supplierFormat,
   saveGstr9,
   hsnReport,
   itcReport,
@@ -1105,6 +1115,32 @@ export function createApp(opts: AppOptions) {
       await deleteLedger(c.get('db'), book.bookId, c.req.param('accCode'));
       return c.json({ ok: true });
     })
+    // How this supplier's bills are read (2026-12-26); Purchase reads it too.
+    .get('/api/ledgers/:accCode/bill-format', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({
+        format: await supplierFormat(c.get('db'), book.bookId, c.req.param('accCode')),
+      });
+    })
+    .put('/api/ledgers/:accCode/bill-format', json(contract.billFormatSave), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json({
+        format: await saveSupplierFormat(
+          c.get('db'),
+          book,
+          c.req.param('accCode'),
+          c.req.valid('json'),
+        ),
+      });
+    })
+    .delete('/api/ledgers/:accCode/bill-format', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      await removeSupplierFormat(c.get('db'), book, c.req.param('accCode'));
+      return c.json({ ok: true });
+    })
 
     // ── Unit Master, Godown, Sales Executive (Misc_Master rows) ──────────────────
     .get('/api/misc-masters/:kind', kindParam, async (c) => {
@@ -1232,6 +1268,14 @@ export function createApp(opts: AppOptions) {
       const book = await readBook(c);
       if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
       return c.json(await createStockItem(c.get('db'), book.bookId, c.req.valid('json')), 201);
+    })
+    .post('/api/stock-items/batch', json(contract.stockItemBatch), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(
+        await createStockItems(c.get('db'), book.bookId, c.req.valid('json').items),
+        201,
+      );
     })
     .put('/api/stock-items/:code', json(contract.stockItemSave), async (c) => {
       const book = await readBook(c);
@@ -1453,6 +1497,13 @@ export function createApp(opts: AppOptions) {
         billNo: await nextPurchaseBillNo(c.get('db'), book.bookId),
         companyStateCode: book.companyStateCode,
       });
+    })
+    .post('/api/purchases/bill-names', json(contract.billNamesSave), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      const { supplier, names } = c.req.valid('json');
+      await rememberBillNames(c.get('db'), book, supplier, names);
+      return c.json({ ok: true });
     })
     .get('/api/purchases/next', async (c) => {
       const book = await readBook(c);
@@ -1778,6 +1829,28 @@ export function createApp(opts: AppOptions) {
         return c.json({ statement: await ledgerStatementReport(c.get('db'), book.bookId, acc, p) });
       },
     )
+    // Bank Reconciliation (2026-12-26): the bank accounts, one account's entries, its bank dates.
+    .get('/api/reports/bank-accounts', async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await bankAccounts(c.get('db'), book.bookId));
+    })
+    .get(
+      '/api/reports/bank-reconciliation',
+      zValidator('query', period.extend({ acc: z.string() })),
+      async (c) => {
+        const book = await readBook(c);
+        if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+        const { acc, ...p } = c.req.valid('query');
+        return c.json({ statement: await bankReconciliation(c.get('db'), book, acc, p) });
+      },
+    )
+    .put('/api/reports/bank-reconciliation', json(contract.bankDatesSave), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      const { acc, dates } = c.req.valid('json');
+      return c.json(await saveBankDates(c.get('db'), book, acc, dates));
+    })
     // Several ledgers at once: the ones listed, or every ledger (or party) in use.
     .get(
       '/api/reports/ledger-statements',
@@ -1831,6 +1904,18 @@ export function createApp(opts: AppOptions) {
       const book = await readBook(c);
       if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
       return c.json(await gstr1Report(c.get('db'), book, c.req.valid('query')));
+    })
+    // The portal's own files for the two monthly returns (2026-12-26); GSTR-9's is made on its page,
+    // which has every figure.
+    .get('/api/gst/gstr1/file', zValidator('query', period), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await gstr1Portal(c.get('db'), book, c.req.valid('query')));
+    })
+    .get('/api/gst/gstr3b/file', zValidator('query', period), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      return c.json(await gstr3bPortal(c.get('db'), book, c.req.valid('query')));
     })
     .get('/api/gst/gstr3b', zValidator('query', period), async (c) => {
       const book = await readBook(c);

@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon.tsx';
 import { SaveBar, useSmallScreen } from './phone.tsx';
 import { fa, faIN, fq } from '../format.ts';
 import { preferences } from '../prefs.ts';
-import { Chip, NumBox, intoView } from '../screens/transactions/shared.tsx';
+import { Chip, NumBox, QtyCell, intoView, type LineQty } from '../screens/transactions/shared.tsx';
 
 export const BACK = 'M19 12H5M11 18l-6-6 6-6';
 const TICK = 'M5 12.5l4.5 4.5L19 7.5';
@@ -344,7 +344,7 @@ type Col<T> = {
   spare?: boolean;
   /** The line's full amount: a row of its own on a phone's card. */
   grand?: boolean;
-  cell: (line: T) => ReactNode;
+  cell: (line: T, index: number) => ReactNode;
 };
 
 /** A grid of lines that scrolls inside itself: the line just added is brought into view. */
@@ -362,15 +362,19 @@ export function useNewestInView(lines: number) {
 /** The bill's items: a table with every column of the usual screen, or cards on a phone. It is
  *  always there, its headings too, so it's clear where the items go. Tap one to change it. Only
  *  the tax that applies has columns. */
+const mrpText = (v: number) => (v > 0 ? faIN(v) : '');
+
 export function BillLines<T extends Line>({
   lines,
   byCode,
   interState,
   hsn,
+  mrp,
   notes,
   selected,
   fresh,
   empty,
+  qty,
   onEdit,
   onRemove,
 }: {
@@ -380,12 +384,16 @@ export function BillLines<T extends Line>({
   interState: boolean;
   /** An HSN Code column, as on the usual Sales Invoice. */
   hsn?: boolean;
+  /** Each line's MRP, on a Purchase that shows it (Company Settings). */
+  mrp?: (line: T) => number;
   /** Serial numbers or description lines, after the item. */
   notes: (line: T) => string[];
   selected: number | null;
   /** The line a scan has just added to. */
   fresh?: { line: number; id: number } | null;
   empty: string;
+  /** The Qty. column can be typed in. */
+  qty?: LineQty<T>;
   onEdit: (i: number) => void;
   onRemove: (i: number) => void;
 }) {
@@ -408,8 +416,24 @@ export function BillLines<T extends Line>({
       wide: true,
       cell: (l) => (byCode ? l.itemName : l.itemCode),
     },
-    { label: 'Qty.', num: true, cell: (l) => <b>{fq(l.qty)}</b> },
-    { label: 'Rate', num: true, cell: (l) => faIN(l.rate) },
+    {
+      label: 'Qty.',
+      num: true,
+      cell: (l, i) =>
+        qty?.can(l) ? <QtyCell {...qty.of(l)} onQty={(n) => qty.set(i, n)} /> : <b>{fq(l.qty)}</b>,
+    },
+    ...(mrp
+      ? [{ label: 'MRP', num: true, wide: true, cell: (l: T) => mrpText(mrp(l)) } as Col<T>]
+      : []),
+    {
+      label: 'Rate',
+      num: true,
+      cell: (l) => (
+        <>
+          {faIN(l.rate)} {!!mrp?.(l) && <small className="tuck">MRP {mrpText(mrp(l))}</small>}
+        </>
+      ),
+    },
     { label: 'Disc %', num: true, wide: true, cell: (l) => f2(l.disP) },
     {
       label: 'Disc Amt',
@@ -489,7 +513,7 @@ export function BillLines<T extends Line>({
               </th>
               {cols.map((c) => (
                 <td key={c.label} className={cls(c)} data-label={c.label}>
-                  {c.cell(l)}
+                  {c.cell(l, i)}
                 </td>
               ))}
               <td className="acts">

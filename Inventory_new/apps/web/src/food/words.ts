@@ -54,6 +54,7 @@ export const HELP: Record<string, string> = {
   'Trial Balance': 'Check that accounts match',
   'Day Book': 'Everything done in a day',
   'Ledger Statement': "One party's full account",
+  'Bank Reconciliation': 'Match your books with the bank',
   Outstanding: 'Who still has to pay',
 
   'GSTR-1': 'Sales details for GST',

@@ -87,6 +87,7 @@ export {
 } from './sale-types.ts';
 export {
   createStockItem,
+  createStockItems,
   listStockItems,
   removeStockItem,
   setStockItemBarcode,
@@ -183,7 +184,9 @@ export {
 } from './reports.ts';
 export {
   gstAudit,
+  gstr1Portal,
   gstr1Report,
+  gstr3bPortal,
   gstr3bReport,
   gstr9Report,
   saveGstr9,
@@ -297,3 +300,17 @@ export {
 } from './claims.ts';
 export { deleteDocuments } from './delete-documents.ts';
 export { deleteAccount } from './delete-account.ts';
+export {
+  rememberBillNames,
+  removeSupplierFormat,
+  saveSupplierFormat,
+  supplierFormat,
+  type SupplierFormat,
+} from './supplier-formats.ts';
+export {
+  bankAccounts,
+  bankReconciliation,
+  saveBankDates,
+  type BankEntry,
+  type BankReconciliation,
+} from './bank-reconciliation.ts';
