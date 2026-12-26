@@ -101,6 +101,16 @@ describe('Role Permissions over HTTP (desktop / local account)', () => {
       expect((await admin('POST', '/api/documents/delete', bad)).status).toBe(400);
   }); // prettier-ignore
 
+  test('a barcode scanned on a bill is saved only by someone who may use Stock Item', async () => {
+    await admin('POST', '/api/stock-items', { code: 'GHEE', name: 'Ghee 1 L' });
+    const put = '/api/stock-items/GHEE/barcode';
+    expect(await ravi('PUT', put, { barcode: '8901030865278' })).toEqual({ status: 403, body: { message: pm.noAccess } });
+    expect(await admin('PUT', put, { barcode: '8901030865278' })).toEqual({ status: 200, body: { code: 'GHEE', name: 'Ghee 1 L' } });
+    // Everyone's bills know it from then on.
+    expect((await ravi('GET', '/api/sales/setup')).body.items[0].barcode).toBe('8901030865278');
+    expect((await client()('PUT', put, { barcode: '1' })).status).toBe(401);
+  }); // prettier-ignore
+
   test('View only: lists open, saving is refused', async () => {
     const roles = (await admin('GET', '/api/permissions')).body.roles;
     const op = roles.find((x: any) => x.name === 'Operator');

@@ -3,12 +3,15 @@
 // HSN No. when the Tax Type is Taxable, or HSN No. alone, then Purchase Rate | Sale Rate (added
 // here: MDA's table has them but its form doesn't). Enter moves through them in that order and
 // on to Save Item (or Update). The code can't be changed once saved.
+// Barcode (2026-12-26): typed, or scanned from anywhere on the page. One barcode is on one item.
 // Logic and quirks: packages/services/src/stock-items.ts.
 
 import {
   ITEM_GST_RATES,
   TAXABLE,
   TAX_TYPES,
+  findItems,
+  barcodeKey,
   qtyValue,
   rateValue,
   stockItemMessages as msg,
@@ -27,6 +30,7 @@ import {
   inputClass,
   type Column,
 } from '../../components/master.tsx';
+import { ScanButton, ScanDialog, scanSound, useScanner } from '../../components/Scan.tsx';
 import { SearchSelect } from '../../components/SearchSelect.tsx';
 import { SerialEntryDialog } from '../../components/Serials.tsx';
 import { fa } from '../../format.ts';
@@ -47,6 +51,8 @@ type Form = {
   opQty: string;
   opRate: string;
   mrp: string;
+  /** What a scanner reads on the item (2026-12-26). */
+  barcode: string;
   /** Inactive items stay in old bills and reports but can't be picked on new ones. */
   isActive: boolean;
   /** Serial No. and Service (2026-12-02), and the opening stock's serial numbers. */
@@ -55,7 +61,7 @@ type Form = {
   opSerials: string[];
 };
 type Errors = Partial<
-  Record<'code' | 'name' | 'purRate' | 'saleRate' | 'opQty' | 'opRate' | 'mrp', string>
+  Record<'code' | 'name' | 'purRate' | 'saleRate' | 'opQty' | 'opRate' | 'mrp' | 'barcode', string>
 >;
 type Message = { kind: 'ok' | 'error'; title: [string, string]; text: string };
 
@@ -73,6 +79,7 @@ const EMPTY: Form = {
   opQty: '',
   opRate: '',
   mrp: '',
+  barcode: '',
   isActive: true,
   serialNo: false,
   isService: false,
@@ -85,11 +92,12 @@ const rateText = (v: number) => (v > 0 ? fa(v) : '');
 
 const viewColumns: Column<Item>[] = [
   { head: 'Code', width: '75px', cell: (i) => i.code, mono: true },
-  { head: 'Item Name', width: 'minmax(0,1fr)', cell: (i) => i.name },
-  { head: 'Sub Group', width: '130px', cell: (i) => i.subGrpName, wide: true },
+  { head: 'Item Name', width: 'minmax(0,1.6fr)', cell: (i) => i.name },
+  { head: 'Sub Group', width: 'minmax(0,1fr)', cell: (i) => i.subGrpName, wide: true },
   { head: 'Unit', width: '55px', cell: (i) => i.unit },
   { head: 'GST Rate', width: '70px', cell: (i) => i.gstRate, wide: true },
   { head: 'HSN No.', width: '80px', cell: (i) => i.hsn, wide: true },
+  { head: 'Barcode', width: '125px', cell: (i) => i.barcode, mono: true, wide: true },
 ];
 const printColumns: Column<Item>[] = [
   { head: 'Code', width: '', cell: (i) => i.code },
@@ -113,12 +121,27 @@ const FIELD_IDS = {
   opQty: 'si-opqty',
   opRate: 'si-oprate',
   mrp: 'si-mrp',
+  barcode: 'si-barcode',
 };
-const CHECKED = ['code', 'name', 'opQty', 'opRate', 'saleRate', 'purRate', 'mrp'] as const;
+const CHECKED = [
+  'code',
+  'name',
+  'opQty',
+  'opRate',
+  'saleRate',
+  'purRate',
+  'mrp',
+  'barcode',
+] as const;
 
 /** Opened from a "+ New" beside an item box (2026-11-10): Back returns to that page, and a saved
  *  item is handed back to it (after its "saved" message is closed). */
-export type EmbeddedItem = { onBack: () => void; onCreated: (code: string) => void };
+export type EmbeddedItem = {
+  onBack: () => void;
+  onCreated: (code: string) => void;
+  /** The barcode just scanned there, which no item has yet. */
+  barcode?: string;
+};
 
 export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) {
   const queryClient = useQueryClient();
@@ -146,7 +169,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     return (stockGroups.data ?? []).find((g) => g.code === under);
   };
 
-  const [form, setForm] = useState<Form>(EMPTY);
+  const [form, setForm] = useState<Form>({ ...EMPTY, barcode: embedded?.barcode ?? '' });
   const [errors, setErrors] = useState<Errors>({});
   const [editing, setEditing] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
@@ -155,6 +178,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
   const [removeConfirm, setRemoveConfirm] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [serialsOpen, setSerialsOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   // Billing by Serial No. (Company Settings): when off, items take no serial numbers.
   const prefs = useQuery({
     queryKey: ['preferences'],
@@ -173,6 +197,21 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
   const taxable = form.regType === TAXABLE;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['stock-items'] });
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  /** Another item that has this barcode already. */
+  const barcodeTaken = (barcode: string) => {
+    const key = barcodeKey(barcode);
+    const other =
+      key &&
+      items.data?.find((i) => i.barcode && barcodeKey(i.barcode) === key && i.code !== form.code);
+    return other ? msg.duplicateBarcode(other.name) : undefined;
+  };
+  const scanned = (barcode: string) => {
+    const taken = barcodeTaken(barcode);
+    set({ barcode });
+    setErrors((x) => ({ ...x, barcode: taken }));
+    scanSound(!taken);
+  };
+  useScanner(scanned, () => !!document.getElementById('si-barcode')?.offsetParent);
 
   /** Enter moves to the next field, as MDA's onSubmitted does. */
   const enterTo = (next: string | (() => void)) => (e: KeyboardEvent) => {
@@ -200,6 +239,8 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     if (qtyValue(form.opQty) === null) e.opQty = msg.invalidQty;
     if (rateValue(form.opRate) === null) e.opRate = msg.invalidRate;
     if (rateValue(form.mrp) === null) e.mrp = msg.invalidRate;
+    const taken = barcodeTaken(form.barcode);
+    if (taken) e.barcode = taken;
     if (usesSerials && !e.opQty) {
       const q = qtyValue(form.opQty) ?? 0;
       if (!Number.isInteger(q)) e.opQty = 'Opening Stock must be a whole number of pieces.';
@@ -300,6 +341,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
       opQty: i.opQty > 0 ? String(i.opQty) : '',
       opRate: rateText(i.opRate),
       mrp: rateText(i.mrp),
+      barcode: i.barcode,
       isActive: i.isActive,
       serialNo: i.serialNo,
       isService: i.isService,
@@ -462,8 +504,25 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
           {rateField('opRate', 'Opening Rate', '0.00', 'si-sale')}
           {rateField('saleRate', 'Sale Rate', '0.00', 'si-pur')}
           {rateField('purRate', 'Purchase Rate', '0.00', 'si-mrp')}
+          {rateField('mrp', 'MRP', '0.00', 'si-barcode')}
           {/* Enter moves to Save Item, or to Update while an item is open (MDA). */}
-          {rateField('mrp', 'MRP', '0.00', toAction)}
+          <FieldRow id="si-barcode" label="Barcode" error={errors.barcode}>
+            <div className="flex gap-2">
+              <input
+                id="si-barcode"
+                value={form.barcode}
+                placeholder="Scan or type"
+                autoComplete="off"
+                onChange={(e) => {
+                  set({ barcode: e.target.value });
+                  setErrors((x) => ({ ...x, barcode: undefined }));
+                }}
+                onKeyDown={enterTo(toAction)}
+                className={`${inputClass(errors.barcode)} min-w-0 font-mono placeholder:font-sans`}
+              />
+              <ScanButton onClick={() => setScanOpen(true)} className="h-[42px]" />
+            </div>
+          </FieldRow>
           <FieldRow id="si-status" label="Status">
             <select
               id="si-status"
@@ -478,7 +537,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
           {/* Tyres carry a serial number each; a service (fitting, claim service charge) is
               billed but never in stock (2026-12-02). */}
           <FieldRow id="si-serial" label="Serial No.">
-            <div className="flex h-12 items-center gap-3">
+            <div className="flex h-[42px] items-center gap-3 max-sm:h-12">
               <label className="flex cursor-pointer items-center gap-2 text-[15px]">
                 <input
                   id="si-serial"
@@ -511,7 +570,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
             )}
           </FieldRow>
           <FieldRow id="si-service" label="Service">
-            <label className="flex h-12 cursor-pointer items-center gap-2 text-[15px]">
+            <label className="flex h-[42px] cursor-pointer items-center gap-2 text-[15px] max-sm:h-12">
               <input
                 id="si-service"
                 type="checkbox"
@@ -545,6 +604,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
 
       <RecordList
         title={['Stock', 'Item']}
+        search={{ placeholder: 'Search by code or name', find: findItems }}
         noneFound={msg.noneFound}
         hint="↑ ↓ navigate  •  Enter select  •  Double-click row  •  Esc close"
         open={listOpen}
@@ -577,6 +637,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
         rowKey={(i) => i.code}
         columns={printColumns}
       />
+      <ScanDialog open={scanOpen} single onCode={scanned} onClose={() => setScanOpen(false)} />
       <SerialEntryDialog
         open={serialsOpen}
         itemName={form.name || 'Item'}

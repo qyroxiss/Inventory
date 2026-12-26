@@ -29,13 +29,16 @@
 
 import {
   GST_STATES,
+  cleanSerial,
   f2,
   isInterState,
+  itemOfScan,
   saleLine,
   saleMessages as sm,
   saleTotals,
   serialMessages,
   stateCodeOfName,
+  stockItemMessages,
   type SaleLine as CoreLine,
 } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,13 +46,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useCanEdit } from '../../access.tsx';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
-import { serialNav, type SerialChoice } from '../../components/Serials.tsx';
+import { MOST_PIECES, serialNav, type SerialChoice } from '../../components/Serials.tsx';
 import { toast } from '../../components/Toast.tsx';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
 import { SaleList } from './SaleList.tsx';
+import { ScanPopups, useScans, type ScanResult } from './scan.tsx';
 import { Cell, GodownSelect, boxClass, focusNav, useOnce } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.sales.setup.$get>>>;
@@ -192,6 +196,7 @@ export function useSalesBill({
   const [editing, setEditing] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ saleType?: boolean; customer?: boolean }>({});
   const [saving, setSaving] = useState(false);
+  const scans = useScans<Item>(saving);
   const [list, setList] = useState<ListRow[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
@@ -263,8 +268,13 @@ export function useSalesBill({
   const shownPct =
     entry.discBy === 'pct' ? entry.discPct : gross > 0 ? f2((disA / gross) * 100) : '0.00';
   const shownAmt = entry.discBy === 'amt' ? entry.discAmt : fa(Math.round(gross * disP) / 100);
-  const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
-  const pieces = Math.max(0, Math.floor(num(entry.qty)));
+  /** Every piece of the item has a serial number of its own. */
+  const bySerial = (it: Item | null) => !!(data.serialBilling && it?.serialNo && !it.isService);
+  const serialMode = bySerial(entry.item);
+  const piecesOf = (x: Entry) => Math.min(MOST_PIECES, Math.max(0, Math.floor(num(x.qty))));
+  const pieces = piecesOf(entry);
+  /** An entry's Serial No. boxes, one per piece. */
+  const boxesOf = (x: Entry) => Array.from({ length: piecesOf(x) }, (_, k) => x.serials[k] ?? '');
   /** The item's serial numbers in stock in the bill's godown, less those already on the bill's
    *  other lines: what the Serial No. boxes offer. Sold ones never come back here. */
   const loadSerials = async (it: Item | null = entry.item, line = entry.line) => {
@@ -354,78 +364,89 @@ export function useSalesBill({
       serials: x.item?.code === it.code ? x.serials : [],
     }));
     // A serial-numbered item fetches its serial numbers in stock for the boxes.
-    if (data.serialBilling && it.serialNo && !it.isService) void loadSerials(it, entry.line);
+    if (bySerial(it)) void loadSerials(it, entry.line);
     focusNav(NAV.qty);
   };
 
-  const addLine = async () => {
-    if (checking.current) return;
+  /** What's wrong with selling `qty` of an item, counting the bill's other lines of it (not
+   *  `except`): nothing if there's enough in stock, or if stock isn't checked. */
+  const stockProblem = async (item: Item, qty: number, except: number | null) => {
+    if (preferences().allowNegativeStock || bySerial(item) || item.isService) return null;
+    const r = await unwrap(
+      api.api.stock.check.$post({
+        json: {
+          lines: [
+            ...lines
+              .filter((l, i) => i !== except && l.itemCode === item.code)
+              .map((l) => ({
+                itemCode: l.itemCode,
+                itemName: l.itemName,
+                qty: l.qty,
+                location: l.location,
+              })),
+            {
+              itemCode: item.code,
+              itemName: item.name,
+              qty,
+              location: h.location.trim() || null,
+            },
+          ],
+          date: h.billDate || undefined,
+          saleBillNo: editing ?? undefined,
+        },
+      }),
+    );
+    return r.message;
+  };
+
+  /** Puts the entry row (or what a scan makes of it) on the bill. True once it's there. */
+  const addEntry = async (entry: Entry): Promise<boolean> => {
+    if (checking.current) return false;
     if (!entry.item) {
       toast(sm.selectItemFirst, 'error');
-      return focusNav(NAV.item);
+      focusNav(NAV.item);
+      return false;
     }
     if (num(entry.qty) <= 0) {
       toast(sm.qtyZero, 'error');
-      return focusNav(NAV.qty);
+      focusNav(NAV.qty);
+      return false;
     }
     // Serial No. (2026-12-03): one picked per piece, or the line isn't added.
-    const boxes = Array.from({ length: pieces }, (_, k) => entry.serials[k] ?? '');
+    const boxes = boxesOf(entry);
     if (serialMode) {
       if (!Number.isInteger(num(entry.qty))) {
         toast(serialMessages.wholeQty(entry.item.name), 'error');
-        return focusNav(NAV.qty);
+        focusNav(NAV.qty);
+        return false;
       }
       const blank = boxes.findIndex((x) => !x);
       if (blank >= 0) {
         setSerialError(true);
         toast(
-          serialMessages.missing(entry.item.name, boxes.filter((x) => !x).length, pieces),
+          serialMessages.missing(entry.item.name, boxes.filter((x) => !x).length, boxes.length),
           'error',
         );
-        return focusNav(serialNav(NAV.discAmt, 0));
+        focusNav(serialNav(NAV.discAmt, 0));
+        return false;
       }
     }
     // Stock in hand (user's request, 2026-12-03): unless Company Settings allows negative stock,
     // the line isn't added beyond it, counting the bill's other lines of the item. Serial pieces
     // are picked from stock already; services carry none.
-    if (!preferences().allowNegativeStock && !serialMode && !entry.item.isService) {
-      const item = entry.item;
-      checking.current = true;
-      try {
-        const r = await unwrap(
-          api.api.stock.check.$post({
-            json: {
-              lines: [
-                ...lines
-                  .filter((l, i) => i !== entry.line && l.itemCode === item.code)
-                  .map((l) => ({
-                    itemCode: l.itemCode,
-                    itemName: l.itemName,
-                    qty: l.qty,
-                    location: l.location,
-                  })),
-                {
-                  itemCode: item.code,
-                  itemName: item.name,
-                  qty: num(entry.qty),
-                  location: h.location.trim() || null,
-                },
-              ],
-              date: h.billDate || undefined,
-              saleBillNo: editing ?? undefined,
-            },
-          }),
-        );
-        if (r.message) {
-          toast(r.message, 'error');
-          return focusNav(NAV.qty);
-        }
-      } catch (err) {
-        toast(errorText(err), 'error');
-        return;
-      } finally {
-        checking.current = false;
+    checking.current = true;
+    try {
+      const problem = await stockProblem(entry.item, num(entry.qty), entry.line);
+      if (problem) {
+        toast(problem, 'error');
+        focusNav(NAV.qty);
+        return false;
       }
+    } catch (err) {
+      toast(errorText(err), 'error');
+      return false;
+    } finally {
+      checking.current = false;
     }
     const line: SaleLine = saleLine({
       itemCode: entry.item.code,
@@ -447,6 +468,136 @@ export function useSalesBill({
     setEntry(blankEntry());
     setSerialError(false);
     focusNav(NAV.item);
+    return true;
+  };
+  const addLine = () => addEntry(entry);
+
+  // ── Scanning (2026-12-26) ──
+  /** A scanned item that needs the entry boxes: its Rate is missing, or its Serial No. What was
+   *  being typed for another item goes on the bill first. */
+  const toEntry = async (it: Item, serials: string[], todo: string): Promise<ScanResult> => {
+    if (entry.item && num(entry.qty) > 0 && !(await addEntry(entry))) return null;
+    const rate = it.saleRate > 0 ? fa(it.saleRate) : fa(0);
+    setEntry({ ...blankEntry(), item: it, qty: fq(1), rate, serials });
+    setSerialError(false);
+    if (bySerial(it)) void loadSerials(it, null);
+    focusNav(it.saleRate > 0 ? serialNav(NAV.discAmt, 0) : NAV.rate);
+    return { code: it.code, name: it.name, qty: 1, todo, atBoxes: !(it.saleRate > 0) };
+  };
+  /** One more on a line that is on the bill already, at the line's own rate and discount. */
+  const oneMore = (i: number, serial?: string): ScanResult => {
+    const l = lines[i]!;
+    const line: SaleLine = saleLine({
+      ...l,
+      qty: l.qty + 1,
+      disA: l.disP > 0 ? 0 : l.disA,
+      gstRate: gstRateOf(l.itemCode),
+      interState: h.interState,
+    });
+    if (l.serials || serial) line.serials = [...(l.serials ?? []), ...(serial ? [serial] : [])];
+    setLines((ls) => ls.map((x, k) => (k === i ? line : x)));
+    return { code: l.itemCode, name: l.itemName, qty: line.qty };
+  };
+  const newLine = (it: Item, serial?: string): ScanResult => {
+    const line: SaleLine = saleLine({
+      itemCode: it.code,
+      itemName: it.name,
+      hsnNo: it.hsnNo,
+      unit: it.unit,
+      location: h.location.trim() || null,
+      qty: 1,
+      rate: it.saleRate,
+      disP: 0,
+      disA: 0,
+      gstRate: it.gstRate,
+      interState: h.interState,
+    });
+    if (serial) line.serials = [serial];
+    setLines((ls) => [...ls, line]);
+    return { code: it.code, name: it.name, qty: 1 };
+  };
+
+  const scanItem = async (it: Item): Promise<ScanResult> => {
+    if (!it.isActive) {
+      toast(stockItemMessages.inactive(it.name), 'error');
+      return null;
+    }
+    // It is in the entry boxes: one more there.
+    if (entry.item?.code === it.code) {
+      const qty = num(entry.qty) + 1;
+      setE({ qty: fq(qty) });
+      if (!serialMode) return { code: it.code, name: it.name, qty, todo: 'press Add' };
+      focusNav(serialNav(NAV.discAmt, 0));
+      return { code: it.code, name: it.name, qty, todo: 'scan its Serial No.' };
+    }
+    if (bySerial(it)) return toEntry(it, [], 'scan its Serial No.');
+    const i = lines.findLastIndex((l, k) => l.itemCode === it.code && k !== entry.line);
+    if (i < 0 && !(it.saleRate > 0)) return toEntry(it, [], 'enter the Rate');
+    const problem = await stockProblem(it, i < 0 ? 1 : lines[i]!.qty + 1, i < 0 ? null : i);
+    if (problem) {
+      toast(problem, 'error');
+      return null;
+    }
+    return i < 0 ? newLine(it) : oneMore(i);
+  };
+
+  /** A piece's own serial number: that piece goes on the bill. Undefined if it isn't in stock. */
+  const scanSerial = async (code: string): Promise<ScanResult | undefined> => {
+    const serial = cleanSerial(code);
+    if ([...lines.flatMap((l) => l.serials ?? []), ...boxesOf(entry)].includes(serial)) {
+      toast(serialMessages.repeated(serial), 'error');
+      return null;
+    }
+    const [found] = await unwrap(api.api.serials['in-stock'].$get({ query: { serial } }));
+    const it = found && data.items.find((i) => i.code === found.partCode);
+    if (!it || !bySerial(it)) return undefined;
+    const godown = h.location.trim();
+    if (!it.isActive || (godown && found.godown && found.godown !== godown)) {
+      const { inactive } = stockItemMessages;
+      toast(it.isActive ? serialMessages.otherGodown(serial, godown) : inactive(it.name), 'error');
+      return null;
+    }
+    const line = (rate: number) =>
+      lines.findLastIndex(
+        (l, k) =>
+          l.itemCode === it.code &&
+          k !== entry.line &&
+          l.serials?.length === l.qty &&
+          (!rate || l.rate === rate),
+      );
+    if (entry.item?.code !== it.code) {
+      const i = line(0);
+      if (i < 0 && !(it.saleRate > 0)) return toEntry(it, [serial], 'enter the Rate');
+      return i < 0 ? newLine(it, serial) : oneMore(i, serial);
+    }
+    // Its item is in the entry boxes: the first empty one takes it, and the last one adds the line.
+    const boxes = boxesOf(entry);
+    const free = boxes.indexOf('');
+    if (free < 0) boxes.push(serial);
+    else boxes[free] = serial;
+    const next = { ...entry, serials: boxes, qty: fq(boxes.length) };
+    const left = boxes.filter((x) => !x).length;
+    const result = { code: it.code, name: it.name, qty: boxes.length };
+    if (left || entry.line !== null || !(num(entry.rate) > 0)) {
+      setEntry(next);
+      const todo = left
+        ? `${left} Serial No. left`
+        : `press ${entry.line === null ? 'Add' : 'Update'}`;
+      return { ...result, todo };
+    }
+    // A single piece without a discount joins the item's line at the same rate.
+    const i = boxes.length === 1 && !disP && !disA ? line(num(entry.rate)) : -1;
+    if (i < 0) return (await addEntry(next)) ? result : null;
+    setEntry(blankEntry());
+    focusNav(NAV.item);
+    return oneMore(i, serial);
+  };
+  scans.work.current = async (job) => {
+    if ('item' in job) return scanItem(job.item);
+    const it = itemOfScan(data.items, job.scanned);
+    if (it) return scanItem(it);
+    const piece = data.serialBilling ? await scanSerial(job.scanned) : undefined;
+    return piece === undefined ? 'unknown' : piece;
   };
 
   const editLine = (i: number) => {
@@ -458,6 +609,7 @@ export function useSalesBill({
       hsnNo: l.hsnNo,
       gstRate: l.sgstP + l.cgstP + l.igstP,
       saleRate: 0,
+      barcode: '',
       isActive: false,
       serialNo: (l.serials?.length ?? 0) > 0,
       isService: false,
@@ -473,7 +625,7 @@ export function useSalesBill({
       serials: l.serials ?? [],
     });
     setSerialError(false);
-    if (data.serialBilling && it.serialNo && !it.isService) void loadSerials(it, i);
+    if (bySerial(it)) void loadSerials(it, i);
     focusNav(NAV.qty);
   };
 
@@ -491,6 +643,7 @@ export function useSalesBill({
     void setup.refetch();
     setH(blankHeader(billNo));
     setLines([]);
+    scans.clear();
     setEditing(null);
     setErrors({});
     setByCode(codeFirst());
@@ -626,6 +779,7 @@ export function useSalesBill({
       narration: bill.narration,
     });
     setLines(bill.lines);
+    scans.clear();
     setEditing(cancelled ? null : bill.billNo);
     setShownCancelled(cancelled);
     setErrors({});
@@ -720,6 +874,9 @@ export function useSalesBill({
     onSaleType,
     onCustomer,
     onItem,
+    scans,
+    /** Enter in the item box: a barcode typed there goes on the bill like a scanned one. */
+    onBarcode: (text: string, found: number) => scans.typed(data.items, text, found),
     addLine,
     editLine,
     removeLine,
@@ -785,6 +942,16 @@ export function SalesPopups({ s }: { s: SalesBill }) {
         open={printOpen}
         defaultNo={editing ?? lastSaved}
         onDone={() => setPrintOpen(false)}
+      />
+      <ScanPopups
+        scans={s.scans}
+        items={s.itemRefs}
+        refetch={async () => (await s.setup.refetch()).data?.items}
+        note={
+          data.serialBilling && data.items.some((i) => i.serialNo)
+            ? 'If this is a serial number, it is not in stock.'
+            : undefined
+        }
       />
       <Dialog
         open={otherOpen}

@@ -1349,6 +1349,18 @@ html.book .page-acts {
     }
   }
 
+  /* Stock Item is the longest form; its Barcode (2026-12-26) made one more row. */
+  @media screen and (min-width: 1024px) and (min-height: 720px) and (max-height: 799px) {
+    .book .master-page:has(#si-barcode) {
+      gap: 14px;
+      padding-block: 16px;
+    }
+    .book .master-page:has(#si-barcode) .master-head {
+      gap: 4px;
+      padding-bottom: 10px;
+    }
+  }
+
   /* A short window (a small laptop, or a browser with many bars): closer spacing, the boxes and
      letters as they are, so every page still fits without scrolling (owner, 2026-12-25). */
   @media screen and (min-width: 1024px) and (max-height: 719px) {
@@ -1450,6 +1462,16 @@ html.book .page-acts {
     }
     .book .fd-total dl > div {
       padding-block: 1px;
+    }
+    .book .master-page:has(#si-barcode) {
+      gap: 8px;
+      padding-bottom: 8px;
+    }
+    .book .master-page:has(#si-barcode) .master-head {
+      padding-bottom: 6px;
+    }
+    .book .master-page:has(#si-barcode) > :last-child {
+      gap: 10px;
     }
   }
 }

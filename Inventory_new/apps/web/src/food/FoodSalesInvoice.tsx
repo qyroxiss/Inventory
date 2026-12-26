@@ -8,6 +8,7 @@
 
 import { CUSTOMER_GROUP, saleMessages as sm } from '@qi/core';
 import { useState } from 'react';
+import { ScanTools, freshLine } from '../screens/transactions/scan.tsx';
 import { Waiting } from '../components/Logo.tsx';
 import { NewItemButton, NewLedgerButton } from '../components/NewLedger.tsx';
 import { SerialBoxes, serialNav } from '../components/Serials.tsx';
@@ -31,6 +32,7 @@ import {
 import { DateBox } from '../screens/vouchers/shared.tsx';
 import { SaleArt } from './art.tsx';
 import {
+  BESIDE_LABEL,
   BillLines,
   BillSheet,
   CountButton,
@@ -98,9 +100,10 @@ export function FoodSalesInvoice() {
           nav={NAV.item}
           value={entry.item}
           items={s.itemRefs}
-          hint="Type or tap to choose"
+          hint="Type, tap or scan"
           showCode={kind === 'code'}
           onChange={s.onItem}
+          onBarcode={s.onBarcode}
         />
       </Field>
     ) : (
@@ -228,6 +231,9 @@ export function FoodSalesInvoice() {
                 s.setByCode(c);
                 focusNav(NAV.item);
               }}
+              tools={
+                <ScanTools scans={s.scans} lines={lines} onEdit={s.editLine} said={BESIDE_LABEL} />
+              }
             >
               <div className="fd-entry">
                 <div className="fd-row">
@@ -334,6 +340,7 @@ export function FoodSalesInvoice() {
                 hsn
                 notes={(l) => l.serials ?? []}
                 selected={entry.line}
+                fresh={freshLine(s.scans, lines)}
                 empty="No items yet. Choose an item above and press Add."
                 onEdit={s.editLine}
                 onRemove={s.removeLine}

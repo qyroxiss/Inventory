@@ -90,6 +90,7 @@ export type PurchaseItem = {
   /** Inactive items are left out of new lines (2026-11-14). */
   isActive: boolean;
   name: string;
+  barcode: string;
   unit: string | null;
   hsnNo: string | null;
   gstRate: number;
@@ -138,6 +139,7 @@ export async function purchaseLookups(db: Db, bookId: string) {
       code: r.partCode,
       isActive: r.isActive,
       name: r.partName,
+      barcode: r.barcode ?? '',
       unit: r.unit,
       hsnNo: r.hsnNo,
       gstRate: gstRateNumber(r.gstRate),

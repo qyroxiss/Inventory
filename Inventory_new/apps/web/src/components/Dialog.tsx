@@ -8,6 +8,7 @@ export function Dialog({
   onClose,
   title,
   alert = false,
+  scanCloses = false,
   className = 'w-[480px]',
   children,
 }: {
@@ -17,6 +18,8 @@ export function Dialog({
   title: [string, string];
   /** A confirmation (announced as an alert dialog). */
   alert?: boolean;
+  /** Only tells that something is done: the next barcode scanned closes it (Scan.tsx). */
+  scanCloses?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -33,6 +36,7 @@ export function Dialog({
       ref={ref}
       role={alert ? 'alertdialog' : 'dialog'}
       aria-label={title.join(' ')}
+      data-scan-closes={scanCloses ? '' : undefined}
       // Only this dialog's own close or Escape: a confirmation opened inside it (React passes
       // its events up the tree) must not close this one too (2026-12-02).
       onClose={(e) => {
@@ -120,7 +124,7 @@ export function MessageDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} title={title} alert>
+    <Dialog open={open} onClose={onClose} title={title} alert scanCloses={kind === 'ok'}>
       <div className="flex flex-col gap-[18px] px-[26px] pb-[26px] pt-[18px]">
         <p
           className={`m-0 whitespace-pre-line text-[15px] leading-[1.55] ${

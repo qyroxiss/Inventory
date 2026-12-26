@@ -162,8 +162,11 @@ in MDA. There's no View or Print.
   - Save checks the code first (`Item Code "X" already exists.`), then the name (`Item Name is
     Already Exists..`). Update checks the name against the other items only.
   - `Stock Item "X" saved` (no code in this one), `… updated`, `… removed` (red).
-- **View:** Code · Item Name · Sub Group · Unit · GST Rate · HSN No. (phones show Code · Item
-  Name · Unit). **Print:** "Stock Item List", with Print Name, Reg Type, Purchase Rate and Sale
+  - **Barcode** (2026-12-26) comes after MRP and is optional. A scan fills it from any box, and one that
+    another item has gets `This barcode is already on "X".`
+- **View:** Code · Item Name · Sub Group · Unit · GST Rate · HSN No. · Barcode (phones show Code · Item
+  Name · Unit). A search box on top finds by code or name, and long names go on to a second line
+  (2026-12-26, the owner's request). **Print:** "Stock Item List", with Print Name, Reg Type, Purchase Rate and Sale
   Rate added.
 - **Quirk kept:** Q-42, Remove doesn't check purchases, sales or stock.
 
@@ -171,5 +174,5 @@ in MDA. There's no View or Print.
 
 Brings in every Inventory Master: units, godowns, stock groups, stock sub groups and sale types
 come from Misc_Master; stock items come from Part_Master, with every column (rates, opening
-stock, levels and barcode are kept for the screens that will use them).
+stock and barcode are used; levels are kept for the screens that will use them).
 

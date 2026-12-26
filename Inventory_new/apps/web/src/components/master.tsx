@@ -235,20 +235,24 @@ export type Column<T> = {
 /**
  * MDA's View list ("<Title> — N record(s)"). Nothing is highlighted at first; ↑ ↓ highlight,
  * Enter or a double-click opens the highlighted row, Esc closes. On touch screens, tapping the
- * highlighted row again stands in for the double-click.
+ * highlighted row again stands in for the double-click. With `search`, a box on top narrows the
+ * list; what is typed there highlights the first row found, for Enter.
  */
 export function RecordList<T>({
   title,
+  search,
   noneFound,
   hint,
   open,
-  rows,
+  rows: all,
   rowKey,
   columns,
   onPick,
   onClose,
 }: {
   title: [string, string];
+  /** A search box, in a wider popup whose long names go on to a second line. */
+  search?: { placeholder: string; find: (rows: T[], typed: string) => T[] };
   noneFound: string;
   hint: string;
   open: boolean;
@@ -259,6 +263,8 @@ export function RecordList<T>({
   onClose: () => void;
 }) {
   const [hi, setHi] = useState<number | null>(null);
+  const [typed, setTyped] = useState('');
+  const rows = search ? search.find(all, typed) : all;
   const n = rows.length;
   const tracks = columns.map((c) => c.width).join(' ');
   const phoneTracks = columns
@@ -268,37 +274,67 @@ export function RecordList<T>({
   const grid = { '--cols': tracks, '--cols-sm': phoneTracks } as React.CSSProperties;
   const gridClass =
     'grid gap-4 [grid-template-columns:var(--cols)] max-sm:[grid-template-columns:var(--cols-sm)] max-sm:gap-2.5';
-  const close = () => {
+  const reset = () => {
     setHi(null);
+    setTyped('');
+  };
+  const close = () => {
+    reset();
     onClose();
   };
   const choose = (row: T) => {
-    setHi(null);
+    reset();
     onPick(row);
   };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!n) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHi((h) => Math.min((h ?? -1) + 1, n - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHi((h) => Math.max((h ?? n) - 1, 0));
+    } else if (e.key === 'Enter' && hi !== null) {
+      e.preventDefault();
+      choose(rows[hi]!);
+    }
+  };
+  // On a phone the box waits to be tapped: its keyboard would cover the list.
+  const inBox = !!search && !matchMedia('(pointer: coarse)').matches;
   return (
-    <Dialog open={open} onClose={close} title={title} className="w-[640px]">
+    <Dialog
+      open={open}
+      onClose={close}
+      title={title}
+      className={search ? 'w-[940px]' : 'w-[640px]'}
+    >
       <span className="absolute right-[26px] top-[30px] font-mono text-xs text-muted-foreground">
-        {n} record{n === 1 ? '' : 's'}
+        {n < all.length && `${n} of `}
+        {all.length} record{all.length === 1 ? '' : 's'}
       </span>
+      {search && (
+        <div className="px-[26px] pt-3 max-sm:px-4">
+          <input
+            autoFocus={inBox}
+            value={typed}
+            autoComplete="off"
+            aria-label="Search"
+            placeholder={search.placeholder}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              setHi(e.target.value.trim() ? 0 : null);
+            }}
+            onKeyDown={onKeyDown}
+            className="field-box h-11 w-full px-3 text-base outline-none focus-visible:outline-none"
+          />
+        </div>
+      )}
       <div
         style={grid}
         className={`${gridClass} mt-3.5 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground outline-none max-sm:px-4`}
         tabIndex={0}
-        autoFocus
-        onKeyDown={(e) => {
-          if (!n) return;
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setHi((h) => Math.min((h ?? -1) + 1, n - 1));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setHi((h) => Math.max((h ?? n) - 1, 0));
-          } else if (e.key === 'Enter' && hi !== null) {
-            e.preventDefault();
-            choose(rows[hi]!);
-          }
-        }}
+        autoFocus={!inBox}
+        onKeyDown={onKeyDown}
       >
         {columns.map((c) => (
           <span key={c.head} className={c.wide ? 'max-sm:hidden' : ''}>
@@ -307,7 +343,11 @@ export function RecordList<T>({
         ))}
       </div>
       <div className="max-h-[50vh] overflow-y-auto">
-        {n === 0 && <p className="m-0 px-[26px] py-4 text-sm text-muted-foreground">{noneFound}</p>}
+        {n === 0 && (
+          <p className="m-0 px-[26px] py-4 text-sm text-muted-foreground">
+            {all.length ? `Nothing found for "${typed.trim()}".` : noneFound}
+          </p>
+        )}
         {rows.map((row, k) => (
           <div
             key={rowKey(row)}
@@ -325,7 +365,7 @@ export function RecordList<T>({
             {columns.map((c) => (
               <span
                 key={c.head}
-                className={`truncate ${c.mono ? 'font-mono text-xs text-muted-foreground' : ''} ${c.wide ? 'max-sm:hidden' : ''}`}
+                className={`${search && !c.mono ? 'py-1.5 leading-snug break-words' : 'truncate'} ${c.mono ? 'font-mono text-xs text-muted-foreground' : ''} ${c.wide ? 'max-sm:hidden' : ''}`}
               >
                 {c.cell(row)}
               </span>

@@ -23,12 +23,14 @@ import {
   cleanSerial,
   f2,
   isInterState,
+  itemOfScan,
   purcLine,
   purcAutoRound,
   purcTotals,
   purchaseMessages as pm,
   serialMessages,
   stateCodeOfName,
+  stockItemMessages,
   type PurcLine,
 } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,13 +38,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useCanEdit } from '../../access.tsx';
 import { api, unwrap, type OkBody } from '../../api.ts';
 import { ConfirmDelete, Dialog } from '../../components/Dialog.tsx';
-import { serialNav } from '../../components/Serials.tsx';
+import { MOST_PIECES, serialNav } from '../../components/Serials.tsx';
 import { toast, whenToastClosed } from '../../components/Toast.tsx';
 import { fa, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 import { DateBox, defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
 import { PurchaseList } from './PurchaseList.tsx';
+import { ScanPopups, useScans, type ScanResult } from './scan.tsx';
 import { Cell, GodownSelect, boxClass, dmy, focusNav, useOnce } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.purchases.setup.$get>>>;
@@ -213,6 +216,7 @@ export function usePurchaseBill({
   const [editing, setEditing] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<MustFill, boolean>>>({});
   const [saving, setSaving] = useState(false);
+  const scans = useScans<Item>(saving);
   const [list, setList] = useState<ListRow[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
@@ -276,8 +280,9 @@ export function usePurchaseBill({
   const descCount = entry.desc.filter((d) => d.trim()).length;
   // Serial No. (2026-12-02): a serial-numbered item's description lines are its serial numbers,
   // as many as the quantity.
-  const serialMode = !!(data.serialBilling && entry.item?.serialNo && !entry.item.isService);
-  const pieces = Math.max(0, Math.floor(num(entry.qty)));
+  const bySerial = (it: Item | null) => !!(data.serialBilling && it?.serialNo && !it.isService);
+  const serialMode = bySerial(entry.item);
+  const pieces = Math.min(MOST_PIECES, Math.max(0, Math.floor(num(entry.qty))));
 
   // The entry row's Tax and Amount, as typed.
   const entryLine = entry.item
@@ -334,18 +339,21 @@ export function usePurchaseBill({
     setSerialError(false);
   };
 
-  const addLine = () => {
+  /** Puts the entry row on the bill. True once it's there. */
+  const addLine = (): boolean => {
+    const stop = (message: string, at: number) => {
+      toast(message, 'error');
+      focusNav(at);
+      return false;
+    };
     if (!entry.item) {
-      toast(pm.selectItemFirst, 'error');
-      return focusNav(NAV.item);
+      return stop(pm.selectItemFirst, NAV.item);
     }
     if (num(entry.qty) <= 0) {
-      toast(pm.qtyZero, 'error');
-      return focusNav(NAV.qty);
+      return stop(pm.qtyZero, NAV.qty);
     }
     if (!h.supplier) {
-      toast(pm.supplierFirst, 'error');
-      return focusNav(NAV.supplier);
+      return stop(pm.supplierFirst, NAV.supplier);
     }
     // Serial No. (2026-12-03): every box below the entry row filled, none twice, or the line
     // isn't added and the first empty box gets the cursor.
@@ -353,14 +361,16 @@ export function usePurchaseBill({
     const serials = boxes.filter(Boolean);
     if (serialMode) {
       if (!Number.isInteger(num(entry.qty))) {
-        toast(serialMessages.wholeQty(entry.item.name), 'error');
-        return focusNav(NAV.qty);
+        return stop(serialMessages.wholeQty(entry.item.name), NAV.qty);
       }
       const blank = boxes.findIndex((x) => !x);
       if (blank >= 0) {
         setSerialError(true);
-        toast(serialMessages.missing(entry.item.name, pieces - serials.length, pieces), 'error');
-        return focusNav(serialNav(NAV.discAmt, 0));
+        const left = pieces - serials.length;
+        return stop(
+          serialMessages.missing(entry.item.name, left, pieces),
+          serialNav(NAV.discAmt, 0),
+        );
       }
       const onOther = new Set(
         lines.flatMap((l, i) => (i === entry.line ? [] : (l.desc ?? []).map(cleanSerial))),
@@ -368,8 +378,7 @@ export function usePurchaseBill({
       const twice = serials.find((x, k) => onOther.has(x) || serials.indexOf(x) !== k);
       if (twice) {
         setSerialError(true);
-        toast(serialMessages.repeated(twice), 'error');
-        return focusNav(serialNav(NAV.discAmt, 0));
+        return stop(serialMessages.repeated(twice), serialNav(NAV.discAmt, 0));
       }
     }
     const line = purcLine({
@@ -395,6 +404,96 @@ export function usePurchaseBill({
     );
     clearEntry();
     focusNav(NAV.item);
+    return true;
+  };
+
+  // ── Scanning (2026-12-26) ──
+  const scanItem = (it: Item): ScanResult => {
+    const { code, name } = it;
+    if (!it.isActive) {
+      toast(stockItemMessages.inactive(name), 'error');
+      return null;
+    }
+    // As for Add: the supplier's State decides the line's tax.
+    if (!h.supplier) {
+      toast(pm.supplierFirst, 'error');
+      focusNav(NAV.supplier);
+      return null;
+    }
+    // It is in the entry boxes: one more there.
+    if (entry.item?.code === code) {
+      const qty = num(entry.qty) + 1;
+      setE({ qty: fq(qty) });
+      if (!serialMode) return { code, name, qty, todo: 'press Add' };
+      focusNav(serialNav(NAV.discAmt, 0));
+      return { code, name, qty, todo: 'scan its Serial No.' };
+    }
+    const i = lines.findLastIndex((l, k) => l.itemCode === code && k !== entry.line);
+    if (bySerial(it) || (i < 0 && !(it.purRate > 0))) {
+      // It needs the entry boxes: for its serial numbers, or its missing Rate. What was being
+      // typed for another item goes on the bill first.
+      if (entry.item && num(entry.qty) > 0 && !addLine()) return null;
+      setEntry({ ...blankEntry(), item: it, qty: fq(1), rate: fa(Math.max(0, it.purRate)) });
+      setSerialError(false);
+      const rate = it.purRate > 0;
+      focusNav(rate ? serialNav(NAV.discAmt, 0) : NAV.rate);
+      const todo = rate ? 'scan its Serial No.' : 'enter the Rate';
+      return { code, name, qty: 1, todo, atBoxes: !rate };
+    }
+    const was = i < 0 ? null : lines[i]!;
+    const line = purcLine({
+      ...(was ?? {
+        itemCode: code,
+        itemName: name,
+        hsnNo: it.hsnNo,
+        unit: it.unit,
+        location: h.location.trim() || null,
+        rate: it.purRate,
+        disP: 0,
+      }),
+      qty: (was?.qty ?? 0) + 1,
+      disA: was && !(was.disP > 0) ? was.disA : 0,
+      gstRate: it.gstRate,
+      interState: h.interState,
+      desc: was?.desc,
+    });
+    setLines((ls) => (was ? ls.map((l, k) => (k === i ? line : l)) : [...ls, line]));
+    return { code, name, qty: line.qty };
+  };
+
+  /** A new piece's serial number, for the item in the entry boxes: into the first empty box, or
+   *  one piece more. */
+  const scanSerial = async (code: string): Promise<ScanResult> => {
+    const it = entry.item!;
+    const serial = cleanSerial(code);
+    const boxes = Array.from({ length: pieces }, (_, k) => cleanSerial(entry.desc[k] ?? ''));
+    const onOther = lines.flatMap((l, i) => (i === entry.line ? [] : (l.desc ?? [])));
+    if ([...onOther.map(cleanSerial), ...boxes].includes(serial)) {
+      toast(serialMessages.repeated(serial), 'error');
+      return null;
+    }
+    const known = await unwrap(api.api.serials['in-stock'].$get({ query: { serial } }));
+    if (known.length && editing === null) {
+      toast(serialMessages.exists(serial), 'error');
+      return null;
+    }
+    const free = boxes.indexOf('');
+    if (free < 0) boxes.push(serial);
+    else boxes[free] = serial;
+    setE({ desc: boxes, qty: fq(boxes.length) });
+    setSerialError(false);
+    const left = boxes.filter((x) => !x).length;
+    if (!left) focusNav(NAV.add);
+    const todo = left
+      ? `${left} Serial No. left`
+      : `press ${entry.line === null ? 'Add' : 'Update'}`;
+    return { code: it.code, name: it.name, qty: boxes.length, todo };
+  };
+  scans.work.current = async (job) => {
+    if ('item' in job) return scanItem(job.item);
+    const it = itemOfScan(data.items, job.scanned);
+    if (it) return scanItem(it);
+    return serialMode ? scanSerial(job.scanned) : 'unknown';
   };
 
   const editLine = (i: number) => {
@@ -408,6 +507,7 @@ export function usePurchaseBill({
       hsnNo: l.hsnNo,
       gstRate: l.sgstP + l.cgstP + l.igstP,
       purRate: 0,
+      barcode: '',
       isActive: false,
       serialNo: false,
       isService: false,
@@ -439,6 +539,7 @@ export function usePurchaseBill({
     void setup.refetch();
     setH(blankHeader(billNo));
     setLines([]);
+    scans.clear();
     setEditing(null);
     setErrors({});
     setByCode(codeFirst());
@@ -590,6 +691,7 @@ export function usePurchaseBill({
       roundOff: Math.abs(bill.roundOff - own) < 0.005 ? null : { value: bill.roundOff, of },
     });
     setLines(bill.lines);
+    scans.clear();
     // A cancelled bill opens for reference only: saving would re-post it.
     setEditing(cancelled ? null : bill.billNo);
     setShownCancelled(cancelled);
@@ -682,6 +784,9 @@ export function usePurchaseBill({
     shownAmt,
     onSupplier,
     onItem,
+    scans,
+    /** Enter in the item box: a barcode typed there goes on the bill like a scanned one. */
+    onBarcode: (text: string, found: number) => scans.typed(data.items, text, found),
     addLine,
     editLine,
     removeLine,
@@ -738,6 +843,16 @@ export function PurchasePopups({ s }: { s: PurchaseBill }) {
         open={printOpen}
         defaultNo={editing ?? lastSaved}
         onDone={() => setPrintOpen(false)}
+      />
+      <ScanPopups
+        scans={s.scans}
+        items={s.itemRefs}
+        refetch={async () => (await s.setup.refetch()).data?.items}
+        note={
+          s.data.serialBilling && s.data.items.some((i) => i.serialNo)
+            ? 'If this is a serial number, scan or choose its item first.'
+            : undefined
+        }
       />
       <PurchaseList
         open={!!list}

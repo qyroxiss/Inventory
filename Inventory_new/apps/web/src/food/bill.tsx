@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon.tsx';
 import { SaveBar, useSmallScreen } from './phone.tsx';
 import { fa, faIN, fq } from '../format.ts';
 import { preferences } from '../prefs.ts';
-import { Chip, NumBox } from '../screens/transactions/shared.tsx';
+import { Chip, NumBox, intoView } from '../screens/transactions/shared.tsx';
 
 export const BACK = 'M19 12H5M11 18l-6-6 6-6';
 const TICK = 'M5 12.5l4.5 4.5L19 7.5';
@@ -61,6 +61,9 @@ export function BillSheet({
   );
 }
 
+/** On a phone the last scan sits beside the part's label, with Scan and the switch below them. */
+export const BESIDE_LABEL = 'max-sm:-order-2 max-sm:flex-1 max-sm:justify-end';
+
 /** The items part of the bill: its label, what's being edited and the Name / Code switch, then the
  *  entry boxes and the table. */
 export function ItemsPart({
@@ -68,6 +71,7 @@ export function ItemsPart({
   editing,
   byCode,
   onByCode,
+  tools,
   children,
 }: {
   label: string;
@@ -75,14 +79,24 @@ export function ItemsPart({
   editing: number | null;
   byCode: boolean;
   onByCode: (byCode: boolean) => void;
+  /** The Scan button. */
+  tools?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section aria-label={label} className="flex flex-1 flex-col gap-2">
-      <div className="flex min-h-[34px] flex-wrap items-center gap-x-3.5 gap-y-1">
-        <h2 className="ledger-label m-0 font-medium text-primary-text">{label}</h2>
-        {editing !== null && <Chip tone="warn">Editing line {editing + 1}</Chip>}
-        <EntryBy byCode={byCode} onChange={onByCode} />
+      <div className="flex min-h-8.5 flex-none flex-wrap items-center gap-x-3.5 gap-y-1">
+        <h2 className="ledger-label m-0 font-medium text-primary-text max-sm:-order-3">{label}</h2>
+        {editing !== null && (
+          <span className="flex max-sm:-order-3">
+            <Chip tone="warn">Editing line {editing + 1}</Chip>
+          </span>
+        )}
+        <span className="hidden basis-full max-sm:-order-1 max-sm:block" />
+        <span className="ml-auto flex min-w-0 items-center gap-2.5 max-sm:contents">
+          {tools}
+          <EntryBy byCode={byCode} onChange={onByCode} />
+        </span>
       </div>
       {children}
     </section>
@@ -169,7 +183,7 @@ export function Pick({
 function EntryBy({ byCode, onChange }: { byCode: boolean; onChange: (byCode: boolean) => void }) {
   const kinds = preferences().itemEntry === 'code' ? ['Code', 'Name'] : ['Name', 'Code'];
   return (
-    <div role="radiogroup" aria-label="Enter item by" className="ml-auto flex">
+    <div role="radiogroup" aria-label="Enter item by" className="ml-auto flex flex-none">
       {kinds.map((k) => {
         const on = (k === 'Code') === byCode;
         return (
@@ -355,6 +369,7 @@ export function BillLines<T extends Line>({
   hsn,
   notes,
   selected,
+  fresh,
   empty,
   onEdit,
   onRemove,
@@ -368,6 +383,8 @@ export function BillLines<T extends Line>({
   /** Serial numbers or description lines, after the item. */
   notes: (line: T) => string[];
   selected: number | null;
+  /** The line a scan has just added to. */
+  fresh?: { line: number; id: number } | null;
   empty: string;
   onEdit: (i: number) => void;
   onRemove: (i: number) => void;
@@ -456,9 +473,10 @@ export function BillLines<T extends Line>({
           )}
           {lines.map((l, i) => (
             <tr
-              key={i}
+              key={fresh?.line === i ? `scan-${fresh.id}` : i}
+              ref={fresh?.line === i ? intoView : undefined}
               onClick={() => onEdit(i)}
-              className={`cursor-pointer ${selected === i ? 'on' : ''}`}
+              className={`cursor-pointer ${fresh?.line === i ? 'scan-fresh' : ''} ${selected === i ? 'on' : ''}`}
             >
               <td className="sno font-mono">{i + 1}</td>
               <th scope="row" className="name">
@@ -697,6 +715,7 @@ export function SavedPopup({
       open={!!bill}
       onClose={onClose}
       title={['Bill', bill?.isNew === false ? 'updated' : 'saved']}
+      scanCloses
       className="w-[440px] border-primary-text!"
     >
       {bill && (

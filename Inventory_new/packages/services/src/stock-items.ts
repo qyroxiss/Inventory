@@ -11,9 +11,12 @@
 // Added here: Purchase Rate and Sale Rate. MDA's table has them (the invoices fill them in and
 // stock is valued at them) but its form never sets them. Leaving them out of an update keeps
 // the stored rates, so an MDA import's rates survive.
+// Barcode (2026-12-26): one barcode is on one item; left out of an update, the stored one stays.
 
 import {
   STOCK_SUB_GROUP_TYPE,
+  barcodeKey,
+  cleanBarcode,
   cleanSerials,
   serialLineProblem,
   serialMessages,
@@ -39,6 +42,7 @@ export type StockItem = {
   regType: string;
   gstRate: string;
   hsn: string;
+  barcode: string;
   purRate: number;
   saleRate: number;
   /** Opening Stock and Opening Rate (stored as the opening value, Stock × Rate), and MRP. */
@@ -60,6 +64,7 @@ export type StockItemInput = {
   regType?: string;
   gstRate?: string;
   hsn?: string;
+  barcode?: string;
   purRate?: string;
   saleRate?: string;
   opQty?: string;
@@ -100,6 +105,7 @@ export async function listStockItems(db: Db, bookId: string): Promise<StockItem[
     regType: i.regType ?? '',
     gstRate: i.gstRate ?? '',
     hsn: i.hsnNo ?? '',
+    barcode: i.barcode ?? '',
     purRate: Number(i.purRate),
     saleRate: Number(i.saleRate),
     opQty: Number(i.opQty),
@@ -125,6 +131,21 @@ async function nameTaken(db: Db, bookId: string, name: string, exceptCode?: stri
   return !!clash;
 }
 
+/** Refuses a barcode that is on another item. */
+async function assertBarcodeFree(db: Db, bookId: string, barcode: string, exceptCode?: string) {
+  const key = barcodeKey(barcode);
+  if (!key) return;
+  const rows = await db
+    .select({ code: stockItems.partCode, name: stockItems.partName, barcode: stockItems.barcode })
+    .from(stockItems)
+    .where(and(eq(stockItems.bookId, bookId), ne(stockItems.barcode, '')));
+  const other = rows.find((r) => r.code !== exceptCode && barcodeKey(r.barcode ?? '') === key);
+  if (other) {
+    const text = msg.duplicateBarcode(other.name);
+    throw new UserError(text, { barcode: text });
+  }
+}
+
 const fields = (input: StockItemInput) => ({
   partName: t(input.name),
   printName: t(input.printName),
@@ -133,6 +154,7 @@ const fields = (input: StockItemInput) => ({
   regType: input.regType ?? '',
   gstRate: t(input.gstRate),
   hsnNo: t(input.hsn),
+  ...(input.barcode === undefined ? {} : { barcode: cleanBarcode(input.barcode) }),
   ...(input.purRate === undefined ? {} : { purRate: rateValue(input.purRate)!.toFixed(2) }),
   ...(input.saleRate === undefined ? {} : { saleRate: rateValue(input.saleRate)!.toFixed(2) }),
   ...(input.mrp === undefined ? {} : { mrp: rateValue(input.mrp)!.toFixed(2) }),
@@ -166,6 +188,7 @@ export async function createStockItem(
   if (await nameTaken(db, bookId, v.partName)) {
     throw new UserError(msg.duplicateName, { name: msg.duplicateName });
   }
+  await assertBarcodeFree(db, bookId, input.barcode ?? '');
 
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
@@ -218,6 +241,7 @@ export async function updateStockItem(
   if (await nameTaken(db, bookId, v.partName, code)) {
     throw new UserError(msg.duplicateName, { name: msg.duplicateName });
   }
+  await assertBarcodeFree(db, bookId, input.barcode ?? '', code);
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
     await tx
@@ -227,6 +251,25 @@ export async function updateStockItem(
     await syncOpeningSerials(tx, bookId, code, input);
   });
   return { code, name: v.partName };
+}
+
+/** A barcode scanned on a bill, put on the item it belongs to; the rest of the item stays. */
+export async function setStockItemBarcode(
+  db: Db,
+  bookId: string,
+  code: string,
+  scanned: string,
+): Promise<{ code: string; name: string }> {
+  const barcode = cleanBarcode(scanned);
+  if (!barcode) throw new UserError(msg.barcodeRequired, { barcode: msg.barcodeRequired });
+  await assertBarcodeFree(db, bookId, barcode, code);
+  const [item] = await db
+    .update(stockItems)
+    .set({ barcode })
+    .where(and(eq(stockItems.bookId, bookId), eq(stockItems.partCode, code)))
+    .returning({ code: stockItems.partCode, name: stockItems.partName });
+  if (!item) throw new UserError(msg.notFound);
+  return item;
 }
 
 /** Stock entries and bill or journal lines that use the item. */

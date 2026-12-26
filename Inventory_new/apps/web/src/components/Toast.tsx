@@ -34,6 +34,9 @@ export function whenToastClosed(fn: () => void) {
   else fn();
 }
 
+/** A message is up. */
+export const messageShown = () => current !== null;
+
 export function Toaster() {
   const t = useSyncExternalStore(
     (l) => {
@@ -62,6 +65,8 @@ export function Toaster() {
       ref={ref}
       role={error ? 'alertdialog' : 'dialog'}
       aria-label={error ? 'Error' : 'Message'}
+      // A scan closes "Saved" and goes on (Scan.tsx); an error waits for OK.
+      data-scan-closes={error ? undefined : ''}
       onCancel={(e) => {
         e.preventDefault();
         close();

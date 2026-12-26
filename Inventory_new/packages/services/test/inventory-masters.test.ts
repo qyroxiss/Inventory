@@ -12,10 +12,13 @@ import {
   listSaleTypes,
   listStockItems,
   listStockSubGroups,
+  purchaseLookups,
   removeSaleType,
   removeStockGroup,
   removeStockItem,
   removeStockSubGroup,
+  saleLookups,
+  setStockItemBarcode,
   updateSaleType,
   updateStockItem,
   updateStockSubGroup,
@@ -174,8 +177,8 @@ describe('Stock Item', () => {
       regType: 'Exempt',
     });
     expect(await listStockItems(db, bookId)).toEqual([
-      { code: 'A1', name: 'CHIPPS', printName: '', subGrpCode: '', subGrpName: '', unit: 'Pcs', regType: 'Exempt', gstRate: '', hsn: '', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true, serialNo: false, isService: false },
-      { code: 'U001', name: 'UNCLE CHIPPS', printName: 'UNCLE CHIPPS', subGrpCode: 'SSG0001', subGrpName: 'Chips', unit: 'Pcs', regType: 'Taxable', gstRate: '18%', hsn: '2005', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true, serialNo: false, isService: false },
+      { code: 'A1', name: 'CHIPPS', printName: '', subGrpCode: '', subGrpName: '', unit: 'Pcs', regType: 'Exempt', gstRate: '', hsn: '', barcode: '', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true, serialNo: false, isService: false },
+      { code: 'U001', name: 'UNCLE CHIPPS', printName: 'UNCLE CHIPPS', subGrpCode: 'SSG0001', subGrpName: 'Chips', unit: 'Pcs', regType: 'Taxable', gstRate: '18%', hsn: '2005', barcode: '', purRate: 0, saleRate: 0, opQty: 0, opRate: 0, mrp: 0, isActive: true, serialNo: false, isService: false },
     ]); // prettier-ignore
   });
 
@@ -226,5 +229,66 @@ describe('Stock Item', () => {
     expect((await listStockItems(db, bookId)).find((i) => i.code === 'A2')?.unit).toBe('Kg');
     await removeStockItem(db, bookId, 'A1');
     expect((await listStockItems(db, bookId)).map((i) => i.code)).toEqual(['A2']);
+  });
+});
+
+describe('Stock Item barcode', () => {
+  const EAN = '8901030865278';
+  const barcodes = async () =>
+    Object.fromEntries((await listStockItems(db, bookId)).map((i) => [i.code, i.barcode]));
+
+  test('is saved with the item, kept by an update that leaves it out, and can be cleared', async () => {
+    await createStockItem(db, bookId, { code: 'GHEE', name: 'Ghee 1 L', barcode: ` ${EAN}\r\n` });
+    await createStockItem(db, bookId, { code: 'MILK', name: 'Milk 500 ml' });
+    expect(await barcodes()).toEqual({ GHEE: EAN, MILK: '' });
+    await updateStockItem(db, bookId, 'GHEE', { code: 'GHEE', name: 'Ghee 1 Litre' });
+    expect((await barcodes()).GHEE).toBe(EAN);
+    await updateStockItem(db, bookId, 'GHEE', { code: 'GHEE', name: 'Ghee 1 Litre', barcode: '' });
+    expect((await barcodes()).GHEE).toBe('');
+  });
+
+  test('belongs to one item only; the message names it', async () => {
+    await createStockItem(db, bookId, { code: 'GHEE', name: 'Ghee 1 L', barcode: '012345678905' });
+    const used = stockItemMessages.duplicateBarcode('Ghee 1 L');
+    // The same barcode, read with a 0 in front.
+    const milk = { code: 'MILK', name: 'Milk 500 ml', barcode: '0012345678905' };
+    await rejects(createStockItem(db, bookId, milk), used);
+    await createStockItem(db, bookId, { ...milk, barcode: '' });
+    await rejects(updateStockItem(db, bookId, 'MILK', milk), used);
+    await rejects(setStockItemBarcode(db, bookId, 'MILK', '012345678905'), used);
+    // Its own is no clash, and any number of items can have none.
+    await updateStockItem(db, bookId, 'GHEE', {
+      code: 'GHEE',
+      name: 'Ghee',
+      barcode: '012345678905',
+    });
+    await createStockItem(db, bookId, { code: 'CURD', name: 'Curd', barcode: '' });
+  });
+
+  test('scanned on a bill, it is put on an item without touching the rest of it', async () => {
+    await createStockItem(db, bookId, {
+      code: 'GHEE',
+      name: 'Ghee 1 L',
+      saleRate: '660',
+      mrp: '700',
+    });
+    const [before] = await listStockItems(db, bookId);
+    expect(await setStockItemBarcode(db, bookId, 'GHEE', EAN)).toEqual({
+      code: 'GHEE',
+      name: 'Ghee 1 L',
+    });
+    expect(await listStockItems(db, bookId)).toEqual([{ ...before, barcode: EAN }]);
+    await rejects(setStockItemBarcode(db, bookId, 'GHEE', ' '), stockItemMessages.barcodeRequired);
+    await rejects(setStockItemBarcode(db, bookId, 'NONE', '555555'), stockItemMessages.notFound);
+  });
+
+  test('reaches both bills with the item', async () => {
+    await createStockItem(db, bookId, { code: 'GHEE', name: 'Ghee 1 L', barcode: EAN });
+    await createStockItem(db, bookId, { code: 'MILK', name: 'Milk 500 ml' });
+    for (const { items } of [await saleLookups(db, bookId), await purchaseLookups(db, bookId)])
+      expect(items.map((i) => [i.code, i.barcode])).toEqual([
+        ['GHEE', EAN],
+        ['MILK', ''],
+      ]);
   });
 });

@@ -315,6 +315,7 @@ export function StockJournalScreen() {
       hsnNo: null,
       gstRate: 0,
       purRate: 0,
+      barcode: '',
       isActive: false,
       serialNo: (l.serials?.length ?? 0) > 0,
       isService: false,

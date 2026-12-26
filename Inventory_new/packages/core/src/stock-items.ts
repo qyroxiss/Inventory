@@ -28,6 +28,11 @@ export const stockItemMessages = {
   /** Purchase Rate and Sale Rate are added here; MDA's table has them but its form doesn't. */
   invalidRate: 'Enter a valid rate',
   invalidQty: 'Enter a valid quantity',
+  /** Barcode (2026-12-26): one barcode is on one item. */
+  duplicateBarcode: (name: string) => `This barcode is already on "${name}".`,
+  barcodeRequired: 'Scan or type the barcode.',
+  notFound: 'This item is no longer in Stock Item.',
+  inactive: (name: string) => `"${name}" is inactive. Mark it active in Stock Item to use it.`,
 };
 
 /** A rate box: blank is 0; otherwise a number of 0 or more with up to 2 decimals. */

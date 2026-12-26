@@ -134,6 +134,7 @@ export async function saleLookups(db: Db, bookId: string) {
       code: r.partCode,
       isActive: r.isActive,
       name: r.partName,
+      barcode: r.barcode ?? '',
       unit: r.unit,
       hsnNo: r.hsnNo,
       gstRate: gstRateNumber(r.gstRate),

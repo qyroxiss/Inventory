@@ -164,6 +164,7 @@ import {
   removeStockSubGroup,
   removeSaleType,
   removeStockItem,
+  setStockItemBarcode,
   updateCompany,
   updateGroup,
   updateLedger,
@@ -1239,6 +1240,14 @@ export function createApp(opts: AppOptions) {
         await updateStockItem(c.get('db'), book.bookId, c.req.param('code'), c.req.valid('json')),
       );
     })
+    .put('/api/stock-items/:code/barcode', json(contract.stockItemBarcode), async (c) => {
+      const book = await readBook(c);
+      if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
+      const { barcode } = c.req.valid('json');
+      return c.json(
+        await setStockItemBarcode(c.get('db'), book.bookId, c.req.param('code'), barcode),
+      );
+    })
     .get('/api/stock-items/:code/serials', async (c) => {
       const book = await readBook(c);
       if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
@@ -1259,14 +1268,19 @@ export function createApp(opts: AppOptions) {
     // ── Serial numbers (2026-12-02) ──
     .get(
       '/api/serials/in-stock',
-      zValidator('query', z.object({ item: z.string().optional(), godown: z.string().optional() })),
+      zValidator(
+        'query',
+        z.object({
+          item: z.string().optional(),
+          serial: z.string().optional(),
+          godown: z.string().optional(),
+        }),
+      ),
       async (c) => {
         const book = await readBook(c);
         if (!book) return c.json({ message: 'Not logged in to a book.' }, 401);
-        const q = c.req.valid('query');
-        return c.json(
-          await serialsInStock(c.get('db'), book.bookId, { partCode: q.item, godown: q.godown }),
-        );
+        const { item: partCode, serial, godown } = c.req.valid('query');
+        return c.json(await serialsInStock(c.get('db'), book.bookId, { partCode, serial, godown }));
       },
     )
     .get('/api/serials/status', async (c) => {

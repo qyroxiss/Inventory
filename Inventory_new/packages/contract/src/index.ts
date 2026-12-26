@@ -156,6 +156,7 @@ export const stockItemSave = z.object({
   regType: opt,
   gstRate: opt,
   hsn: opt,
+  barcode: opt,
   purRate: opt,
   saleRate: opt,
   /** Opening Stock, Opening Rate and MRP (2026-11-10). */
@@ -168,6 +169,9 @@ export const stockItemSave = z.object({
   isService: z.boolean().optional(),
   opSerials: z.array(z.string()).max(10_000).optional(),
 });
+
+/** A barcode scanned on a bill, for the item it belongs to (2026-12-26). */
+export const stockItemBarcode = z.object({ barcode: z.string().max(200) });
 
 /** A voucher as the tabs build it (receiptDraft, journalDraft, …). Rules are checked in @qi/core. */
 const voucherLine = z.object({

@@ -507,6 +507,8 @@ The redesign changes how things **look**, not how fast data entry feels. These b
 - ↓/↑ move the selection. The first ↓ selects row 0 and the first ↑ selects the last row.
 - Enter loads the selected row; double-click also loads.
 - Esc closes.
+- Stock Item's list has a search box (2026-12-26, the owner's request): by code or name, words in any order, or a
+  whole barcode. Typing selects the first row found, so Enter opens it.
 
 **`LookupBox` commit rules** (from `_SearchDD`). When the field loses focus:
 1. **Empty text:** the value becomes null.
@@ -520,6 +522,27 @@ Invoice item and party lookups show nothing until you type, and match by "contai
 **New keyboard features:** a working Ctrl+K command palette (open any screen or record), Alt+S Save, Alt+N New, Alt+V View, and Esc to close any dialog.
 
 ---
+
+### 10.1 Barcodes (2026-12-26, the owner's request; not in MDA)
+
+- **One barcode per item** (`stock_items.barcode`), on Stock Item after MRP. No two items can be
+  given the same one, ignoring case.
+- **A scanner is a fast keyboard.** `scanReader` (`packages/core/src/barcode.ts`) tells it from a person by
+  speed: at least 6 characters, at most 50 ms each on average, then Enter. It works from any box on the page and
+  leaves nothing behind in the box the cursor was in. Typing the number in the item box and pressing Enter does
+  the same.
+- **On a sale or purchase** a scan adds one of the item at the rate the item box would give. The same item again
+  makes its last line one more, at the rate and discount that line has. If something is missing (no rate, a
+  Serial No.), the item waits in the entry boxes and the button beside Scan says what to do.
+- **Which item:** the one with that barcode, an active one first (an MDA import can bring twins), else the one with
+  that Item Code, for a shop that prints its own labels.
+- **A tyre's Serial No. can be scanned too.** On a sale it adds that piece, with its item. On a purchase, serials
+  scanned while an item with Serial No. is in the entry boxes are its new pieces.
+- **An unknown barcode** asks "Which item is this?" once and keeps it on the item. That needs the right to use
+  Stock Item; without it the item is added to the bill, but the barcode isn't kept.
+- **The camera** (Scan button) reads the barcode on the device itself: no picture is sent anywhere. Browsers allow
+  it only on https or localhost.
+- Returns, vouchers and Stock Journal have no scanning.
 
 ## 11. Company and financial year
 
@@ -624,7 +647,7 @@ The register stays as a map of non-obvious behaviours, so no one "fixes" them by
 - **Bills:** Q-07 (Update keeps the voucher number), Q-08 (a series can start from a chosen number), Q-22 (missing Sale Type or Name is said, not only shown red), Q-27 (stock is checked as on the bill date and in the bill's godown), Q-28 (the bill discount comes off **before** tax and is shared over the lines, so GST is on the discounted value; owner's decision. Since 2026-12-25 a new Food & Dairy bill takes it off **after** tax instead, §5.1), Q-30 (a cash sale picks its Cash or Bank account), Q-49 (a blank purchase narration posts as "Purchase <bill no>"), Q-51 (a cash sale can be to a walk-in customer), Q-52 (the sale's Location is a godown and applies to every line), Q-53 (a reopened bill keeps its customer). Sales Invoice has a Narration. The invoice prints the Mailing Name, Website and items' Print Names.
 - **Dashboard and tools:** Q-02 (a new user starts as Viewer), Q-03 (a new year gets the company's users and roles; owner's decision), Q-04 (five wrong passwords lock the user name for 15 minutes), Q-05 (a new company gets the current year), Q-06 (year dates in order, matching the name, not overlapping), Q-31 (cash balance includes sub groups), Q-32 (journals show neither in nor out), Q-36 ("View all" opens the Day Book), Q-54 (the last active Admin can't be demoted or switched off; you can't change your own role).
 - **Already fixed earlier:** Q-01, Q-09, Q-12, Q-21/Q-44, Q-25, Q-29, Q-35, Q-45, Q-48, Q-50.
-- **Still open:** Q-20 in part (barcode, cess and reorder levels are not on the Stock Item form).
+- **Still open:** Q-20 in part (cess and reorder levels are not on the Stock Item form; barcode has been since 2026-12-26, §10.1).
 
 
 **How the few platform differences are handled.** Where a behaviour physically cannot exist on the web, we use the closest equivalent:

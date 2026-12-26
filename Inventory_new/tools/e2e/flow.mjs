@@ -14,6 +14,7 @@ import { foodCustomer, foodSteps } from './food-steps.mjs';
 import { tyreSteps } from './tyre-steps.mjs';
 import { frameSteps } from './frame-steps.mjs';
 import { ownerSteps } from './owner-steps.mjs';
+import { scanSteps } from './scan-steps.mjs';
 
 const URL = process.env.E2E_URL ?? 'http://localhost:5174';
 const EMAIL = process.env.E2E_EMAIL ?? 'e2e@example.com';
@@ -84,7 +85,8 @@ await steps({ p, check, go, message, billSaved, BOOK_PASS, shot, FOOD });
 await tyreSteps({ p, check, go, message, billSaved, shot, FOOD });
 await frameSteps({ p, check, go, shot, FOOD });
 if (FOOD) await foodSteps({ p, check, go, message, billSaved, shot });
-else await ownerSteps({ p, check, go, shot, EMAIL, PASS });
+await scanSteps({ p, check, go, message, shot, FOOD });
+if (!FOOD) await ownerSteps({ p, check, go, shot, EMAIL, PASS });
 
 await browser.close();
 console.log(errors.length ? `page errors:\n${errors.join('\n')}` : 'no page errors');

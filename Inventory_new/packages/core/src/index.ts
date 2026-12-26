@@ -47,6 +47,16 @@ export {
   stockItemMessages,
 } from './stock-items.ts';
 export {
+  barcodeKey,
+  cameraReader,
+  cleanBarcode,
+  findItems,
+  itemOfScan,
+  looksLikeBarcode,
+  scanReader,
+  type ScanStep,
+} from './barcode.ts';
+export {
   ACTIVE,
   BANK_GROUP,
   CANCELLED,

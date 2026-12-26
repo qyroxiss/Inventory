@@ -83,8 +83,8 @@ the branding, not a second copy of the code.
     Institution, each with its own rate. The rate fills in from the party.
 13. **Credit limit and daily collection.** The app warns when a retailer crosses the limit. A
     **Collection sheet** per route lists who owes what for the salesman to collect.
-14. **Barcode scanning on Sales.** The `barcode` column exists (open item Q-20) and needs to be
-    wired into the Sales screen.
+14. ~~**Barcode scanning on Sales.**~~ Built on 26 Dec 2026, for sales and purchases in every industry
+    (docs/LOGIC-SPEC.md §10.1).
 15. **Reorder / low-stock alert.** `reorderLevel` exists and needs a dashboard tile and a report.
 
 ### 2.3 Later (after launch)

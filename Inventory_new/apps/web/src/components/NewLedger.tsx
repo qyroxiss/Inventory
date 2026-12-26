@@ -14,6 +14,8 @@ type Request = {
   kind: 'ledger' | 'item';
   /** A new ledger's starting group (Sundry Creditors for a supplier, and so on). */
   under?: string;
+  /** A new item's barcode, scanned on the bill it was opened from. */
+  barcode?: string;
   /** Called with the new record's code once it is saved. */
   onCreated?: (code: string) => void;
 };
@@ -53,7 +55,7 @@ export function NewLedgerHost({ children }: { children: ReactNode }) {
       {req?.kind === 'item' && (
         // Its Save follows Stock Item's own permission, not the bill's underneath.
         <PageAccessProvider page="Stock Item">
-          <StockItemScreen embedded={embedded!} />
+          <StockItemScreen embedded={{ ...embedded!, barcode: req.barcode }} />
         </PageAccessProvider>
       )}
     </Ctx.Provider>

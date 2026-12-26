@@ -63,4 +63,4 @@ The review found no route that lets one customer reach another's data. Its findi
 
 - **Real MDA data.** Import at least one real customer's MDA files, and check that the Trial Balance matches the old software. This needs a customer's data.
 - **Account login rate limit across servers.** The book-login lockout is kept in each server's memory, so on Vercel each instance counts on its own. The account login relies on better-auth's own limits.
-- **Not built yet.** Stock Item barcode, cess and reorder levels. The desktop (offline) and mobile apps are later phases.
+- **Not built yet.** Cess and reorder levels. The desktop (offline) and mobile apps are later phases.

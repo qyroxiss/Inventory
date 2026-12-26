@@ -278,10 +278,11 @@ export type SerialInStock = {
 export async function serialsInStock(
   db: Db,
   bookId: string,
-  opts: { partCode?: string; godown?: string; asOn?: string } = {},
+  opts: { partCode?: string; serial?: string; godown?: string; asOn?: string } = {},
 ): Promise<SerialInStock[]> {
   const where = [eq(serialTrn.bookId, bookId)];
   if (opts.partCode) where.push(eq(serialTrn.partCode, opts.partCode));
+  if (opts.serial) where.push(eq(serialTrn.serialNo, opts.serial));
   if (opts.asOn) where.push(lte(serialTrn.trnDate, opts.asOn));
   const rows = await db
     .select()

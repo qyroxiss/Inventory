@@ -242,6 +242,7 @@ export function Lookup<T extends Ref>({
   error,
   onChange,
   onFreeText,
+  onBarcode,
 }: {
   id: string;
   nav?: number;
@@ -250,6 +251,9 @@ export function Lookup<T extends Ref>({
   hint: string;
   /** Takes typed text that matches nothing (a walk-in customer's name, 2026-11-14). */
   onFreeText?: (text: string) => void;
+  /** Offered the typed text on Enter, with how many records match it; true when it was a barcode
+   *  and has been dealt with (2026-12-26). */
+  onBarcode?: (text: string, matches: number) => boolean;
   /** Item Code entry: the box reads the code alone; the name has its own box beside it. MDA's
    *  "CODE  -  Name" was changed at the user's request (2026-10-25). */
   showCode?: boolean;
@@ -300,6 +304,10 @@ export function Lookup<T extends Ref>({
     } else if (e.key === 'ArrowUp' && matches.length) {
       e.preventDefault();
       setHi((h) => Math.max(h - 1, 0));
+    } else if (e.key === 'Enter' && text?.trim() && onBarcode?.(text.trim(), matches.length)) {
+      e.preventDefault();
+      setText(null);
+      setBrowse(false);
     } else if (e.key === 'Enter' && matches.length) {
       // Enter takes the highlighted match; the screen then moves on.
       e.preventDefault();
@@ -475,6 +483,14 @@ export type GridCol<T> = {
 export const gstCols = <T,>(cols: GridCol<T>[], inter: boolean) =>
   cols.filter((c) => (inter ? !/^[SC]GST/.test(c.label) : !/^IGST/.test(c.label)));
 
+/** Brings a line into view inside its own table, without moving the page. */
+export const intoView = (row: HTMLElement | null) => {
+  const box = row?.closest<HTMLElement>('.fd-lines, .item-grid');
+  if (!row || !box) return;
+  const [r, b] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+  if (r.top < b.top + 34 || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 2;
+};
+
 /** The item grid under the entry row: tap a row to edit it, ✎ and ✕ on each. It fills the
  *  space left and scrolls on its own, sideways too on narrow screens; the page doesn't. */
 export function ItemGrid<T>({
@@ -483,6 +499,7 @@ export function ItemGrid<T>({
   empty,
   selected,
   minWidth = 1110,
+  fresh,
   onEdit,
   onRemove,
 }: {
@@ -491,12 +508,14 @@ export function ItemGrid<T>({
   empty: string;
   selected: number | null;
   minWidth?: number;
+  /** The line a scan has just added to. */
+  fresh?: { line: number; id: number } | null;
   onEdit: (i: number) => void;
   onRemove: (i: number) => void;
 }) {
   const tracks = { gridTemplateColumns: [...cols.map((c) => c.w), '64px'].join(' ') };
   return (
-    <div className="flex min-h-[56px] flex-1 flex-col overflow-auto border border-border/70 bg-card max-lg:min-h-[180px] max-lg:flex-none">
+    <div className="item-grid flex min-h-[56px] flex-1 flex-col overflow-auto border border-border/70 bg-card max-lg:min-h-[180px] max-lg:flex-none">
       <div style={{ minWidth }}>
         <div
           style={tracks}
@@ -511,10 +530,11 @@ export function ItemGrid<T>({
         </div>
         {lines.map((l, i) => (
           <div
-            key={i}
+            key={fresh?.line === i ? `scan-${fresh.id}` : i}
+            ref={fresh?.line === i ? intoView : undefined}
             style={tracks}
             onClick={() => onEdit(i)}
-            className={`grid cursor-pointer items-center border-b border-border/50 text-[14px] even:bg-muted/30 hover:bg-accent ${selected === i ? 'bg-accent!' : ''}`}
+            className={`${fresh?.line === i ? 'scan-fresh' : ''} grid cursor-pointer items-center border-b border-border/50 text-[14px] even:bg-muted/30 hover:bg-accent ${selected === i ? 'bg-accent!' : ''}`}
           >
             {cols.map((c, k) => (
               <span

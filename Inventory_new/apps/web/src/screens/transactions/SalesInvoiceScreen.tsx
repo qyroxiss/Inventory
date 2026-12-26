@@ -21,6 +21,7 @@ import {
   type SaleLine,
   type SaleType,
 } from './salesBill.tsx';
+import { ScanTools, freshLine } from './scan.tsx';
 import {
   BAR_BTN,
   Cell,
@@ -126,6 +127,7 @@ export function SalesInvoiceScreen() {
           hint={kind === 'code' ? 'Type to search by code' : 'Type to search by name'}
           showCode={kind === 'code'}
           onChange={onItem}
+          onBarcode={s.onBarcode}
         />
       ) : (
         <ReadOnly text={(kind === 'code' ? entry.item?.code : entry.item?.name) ?? ''} />
@@ -331,6 +333,12 @@ export function SalesInvoiceScreen() {
                 }}
               />
               <span className="flex-1" />
+              <ScanTools
+                scans={s.scans}
+                lines={lines}
+                onEdit={editLine}
+                className="h-[30px] max-lg:h-11"
+              />
               {entry.line !== null && (
                 <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                   Editing line {entry.line + 1}
@@ -442,6 +450,7 @@ export function SalesInvoiceScreen() {
               lines={lines}
               empty={sm.noLines}
               selected={entry.line}
+              fresh={freshLine(s.scans, lines)}
               minWidth={1120}
               onEdit={editLine}
               onRemove={removeLine}

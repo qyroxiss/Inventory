@@ -191,6 +191,10 @@ describe('Serial numbers', () => {
         { side: 'in', itemCode: 'T1', itemName: tyre.name, unit: 'Nos', godown: 'Shop 2', qty: 1, rate: 900, serials: ['OP1'] },
       ],
     });
+    // One scanned on a bill is looked up by itself, wherever it is.
+    const one = await serialsInStock(db, ctx.bookId, { serial: 'OP1' });
+    expect(one.map((x) => [x.serial, x.partCode, x.godown])).toEqual([['OP1', 'T1', 'Shop 2']]);
+    expect(await serialsInStock(db, ctx.bookId, { serial: 'NONE' })).toEqual([]);
     const s = await serialsInStock(db, ctx.bookId, { partCode: 'T1', godown: 'Shop 2' });
     // OP2 has no godown, so it can leave from any.
     expect(s.map((x) => [x.serial, x.godown])).toEqual([['OP2', ''], ['OP1', 'Shop 2']]);

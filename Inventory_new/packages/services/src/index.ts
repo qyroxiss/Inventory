@@ -89,6 +89,7 @@ export {
   createStockItem,
   listStockItems,
   removeStockItem,
+  setStockItemBarcode,
   updateStockItem,
   type StockItem,
 } from './stock-items.ts';

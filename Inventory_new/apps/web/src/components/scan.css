@@ -1,0 +1,179 @@
+/* Barcode scanning (Scan.tsx, screens/transactions/scan.tsx): the camera's frame, the green line
+   that runs over it, and the row a scan has just added. */
+
+:root {
+  /* The app's green, light enough for a camera's picture. */
+  --scan-beam: oklch(0.78 0.1 160);
+}
+
+.scan-view {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: 44vh;
+  overflow: hidden;
+  border: 1.5px solid var(--foreground);
+  background: black;
+}
+.scan-view video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+.scan-view[data-on] video {
+  opacity: 1;
+}
+/* The four corners to hold the barcode in. */
+.scan-view::after {
+  content: '';
+  position: absolute;
+  inset: 16% 9%;
+  --c: white;
+  --l: 26px;
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / var(--l) 3px,
+    linear-gradient(var(--c) 0 0) 0 0 / 3px var(--l),
+    linear-gradient(var(--c) 0 0) 100% 0 / var(--l) 3px,
+    linear-gradient(var(--c) 0 0) 100% 0 / 3px var(--l),
+    linear-gradient(var(--c) 0 0) 0 100% / var(--l) 3px,
+    linear-gradient(var(--c) 0 0) 0 100% / 3px var(--l),
+    linear-gradient(var(--c) 0 0) 100% 100% / var(--l) 3px,
+    linear-gradient(var(--c) 0 0) 100% 100% / 3px var(--l);
+  background-repeat: no-repeat;
+}
+.scan-beam {
+  position: absolute;
+  inset-inline: 11%;
+  top: 20%;
+  height: 2px;
+  background: var(--scan-beam);
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--scan-beam) 55%, transparent);
+  animation: scan-beam 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.scan-view:not([data-on]) .scan-beam {
+  display: none;
+}
+@keyframes scan-beam {
+  to {
+    top: 80%;
+  }
+}
+.scan-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 6px solid var(--scan-beam);
+  background: color-mix(in srgb, var(--scan-beam) 30%, transparent);
+  animation: scan-flash 0.55s ease-out forwards;
+}
+@keyframes scan-flash {
+  to {
+    opacity: 0;
+  }
+}
+.scan-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 15px;
+}
+
+/* On a computer, until the camera is asked for. */
+.scan-rest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 16px 18px;
+  border: 1.5px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 62%, transparent);
+}
+.scan-bars {
+  position: relative;
+  display: block;
+  width: 210px;
+  height: 66px;
+  --scan-beam: var(--primary-text);
+}
+.scan-bars svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--foreground);
+}
+.scan-bars .scan-beam {
+  inset-inline: -12px;
+  top: 8%;
+}
+.scan-bars.small {
+  width: 84px;
+  height: 34px;
+}
+.scan-bars.small .scan-beam {
+  inset-inline: -6px;
+}
+
+/* What the last scan added, beside the Scan button. */
+.scan-last {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 0;
+  background: var(--accent);
+  color: var(--primary-text);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  animation: scan-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scan-last b {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.scan-last.todo {
+  background: color-mix(in srgb, var(--color-amber-500) 14%, transparent);
+  color: var(--color-amber-700);
+}
+.dark .scan-last.todo {
+  color: var(--color-amber-400);
+}
+@keyframes scan-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+/* The bill's line it went to. */
+.scan-fresh,
+.scan-fresh > td,
+.scan-fresh > th {
+  animation: scan-fresh 1.5s ease-out;
+}
+@keyframes scan-fresh {
+  0%,
+  25% {
+    background-color: color-mix(in srgb, var(--primary) 26%, var(--card));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-beam {
+    top: 50%;
+    animation: none;
+  }
+  .scan-last,
+  .scan-flash {
+    animation-duration: 0.01s;
+  }
+  .scan-view video {
+    transition: none;
+  }
+}

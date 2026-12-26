@@ -136,6 +136,10 @@ export function SerialEntryDialog({
 const smallBox =
   'h-[34px] w-full min-w-0 field-box px-2.5 text-[15px] text-foreground outline-none focus-visible:outline-none';
 
+/** A bill makes a box for every piece, up to this many: a barcode that lands in Quantity must not
+ *  ask for millions. */
+export const MOST_PIECES = 10_000;
+
 export type SerialChoice = { serial: string; note?: string };
 
 /** The `data-nav` of serial box `i` after the field `base` (Quantity): Enter walks Quantity →

@@ -17,6 +17,7 @@ import {
   type Item,
   type Supplier,
 } from './purchaseBill.tsx';
+import { ScanTools, freshLine } from './scan.tsx';
 import {
   BAR_BTN,
   Cell,
@@ -118,6 +119,7 @@ export function PurchaseInvoiceScreen() {
           hint="Type to search by code"
           showCode
           onChange={onItem}
+          onBarcode={s.onBarcode}
         />
       ) : (
         <ReadOnly text={entry.item?.code ?? ''} />
@@ -134,6 +136,7 @@ export function PurchaseInvoiceScreen() {
           items={itemRefs}
           hint="Type to search by name"
           onChange={onItem}
+          onBarcode={s.onBarcode}
         />
       ) : (
         <ReadOnly text={entry.item?.name ?? ''} />
@@ -309,6 +312,12 @@ export function PurchaseInvoiceScreen() {
                 )}
               </div>
               <span className="flex-1" />
+              <ScanTools
+                scans={s.scans}
+                lines={lines}
+                onEdit={editLine}
+                className="h-[30px] max-lg:h-11"
+              />
               {entry.line !== null && (
                 <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                   Editing line {entry.line + 1}
@@ -438,6 +447,7 @@ export function PurchaseInvoiceScreen() {
               lines={lines}
               empty={pm.noLines}
               selected={entry.line}
+              fresh={freshLine(s.scans, lines)}
               onEdit={editLine}
               onRemove={removeLine}
             />
