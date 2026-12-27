@@ -14,11 +14,15 @@ A real browser goes through the whole app on a **fresh** database:
    - A tyre claim that gives a tyre from stock and receives the company's tyre.
    - Claim Register, Serial No. Status, and the Company Settings tab.
 8. Super Admin (`owner-steps.mjs`):
-   - A customer account on a plan, then its renewal with a payment.
-   - A higher login limit and an extra login.
-   - Login as customer and Exit.
-   - The Plans, Payments and Dashboard tabs, and Activity.
-   - Two-step login turned on, then signing in with the code.
+   - Settings: the support contact, a notice and the receipt's heading.
+   - A customer account, with its sign-in ready to send, and Activity.
+   - A renewal paid in part, the balance that stays due, and the reminder for it.
+   - A higher login limit, an extra login and a changed email.
+   - Login as customer, where a company is made, and Exit.
+   - The customer's side on a phone: help, the notice, My Account and a new password.
+   - Payments: a printed receipt, an edit, a delete, and both Excel files.
+   - A full backup, a company deleted by name, and the account deleted by name.
+   - Two-step login turned on, and signing in with its code.
 
 Before the Super Admin part, `scan-steps.mjs` works like a barcode scanner: a barcode on a stock item, the
 search in the item list, a sale and a purchase made by scanning, a new barcode that is asked about once, and the next bill started

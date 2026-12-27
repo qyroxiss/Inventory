@@ -811,3 +811,37 @@ Added at the user's request; MDA has none. The software's owner manages every ac
 - **Valid Till:** the last day the account works, checked against today's date in India. After it the account is shut out on its next click and at sign-in ("This account expired on dd-mm-yyyy. Please contact your software provider to renew it."). A later date, or No Limit, renews it.
 - The owner's own account can't be blocked or given an end date.
 - The list shows Name, Email, Companies, Created, Last Sign-in, Valid Till and Status (Active / Blocked / Expired / Owner), with a search by name or email.
+
+### The whole panel again (2026-12-27, owner: "complete this whole")
+
+The panel has six tabs: Dashboard, Customers, Plans, Payments, Activity and Settings.
+
+- **Price, received and balance.** A renewal keeps its price (`owner_payment.charged`) beside the money received. A
+  customer's balance is every price less every amount received: more than 0 is due, less than 0 is paid in
+  advance. "Payment only" records money with no renewal. Payments made before this date have a price equal to the
+  amount, so nobody starts with a balance.
+- **Messages.** Send Reminder, Login Details and a receipt open a window with the text in English or Hinglish
+  (`packages/core/src/owner-share.ts`). It can be changed, copied or opened in WhatsApp; the owner presses Send there.
+  Nothing is sent by the app itself. A password is in the text only right after it is set: it is never stored.
+- **Payments** can be edited (the money, the mode, the date, the reference and the note, never the months), printed
+  as a receipt `R-0001` (the payment's own number; it says it is not a tax invoice), exported to Excel, and
+  deleted. Deleting a renewal offers to take Valid Till back, only while Valid Till is still what that renewal gave.
+- **Customers:** search, filters (expired, ending soon, balance due, on trial, blocked, archived…), plan, industry and
+  sort, an Excel export, and for each customer the number of bills and the last bill's date.
+- **Trial** is a label on the customer: it limits nothing by itself. New Account with Free trial gives 15 days; the
+  first renewal takes the label off.
+- **A login's email** can be changed; the password stays the same and nobody is signed out.
+- **Backup Everything** gives one zip with a backup file of each company, and its date is kept. **Delete** on a
+  company needs its name typed. Both are in the customer's Companies tab, and their **History** tab lists what was
+  done from the panel.
+- **Settings** (one row, `owner_settings`): the support name and mobile (shown on the sign-in page to anyone, in My
+  Account and under every message), a notice to all customers with an optional last day, the business name, address,
+  GSTIN and UPI ID for receipts and reminders, and which version of the website and server is running.
+- **Forgotten password.** The sign-in page has no "Forgot password?" and the server has no public way to reset one
+  (owner, 2026-12-27: "they have to contact us", for security). The page shows only the support contact; the owner
+  sets the new password in the customer's Logins tab. The owner's own is reset on the server (docs/VPS.md).
+- **My Account** (`/account`, every login): the plan, Valid Till, companies and logins used, the support contact, and a
+  new password with the present one. Other devices are signed out.
+- **Last Sign-in** is kept on the login itself (`auth_user.last_sign_in`), so signing out no longer clears it.
+- Not built: switching features on or off for a customer or a plan (INDUSTRY-PLATFORM.md §6 needs the owner's three
+  decisions first).

@@ -40,7 +40,16 @@ describe('cloud: account layer in front of MDA login', () => {
 
   beforeAll(() => {
     const secret = 'test-secret-test-secret-test-secret';
-    const app = createApp({ db, secret, accountAuth: createAccountAuth(db, { secret, baseURL: BASE, ownerEmails: ['owner@example.com'], rateLimit: false }) });
+    const app = createApp({
+      db,
+      secret,
+      accountAuth: createAccountAuth(db, {
+        secret,
+        baseURL: BASE,
+        ownerEmails: ['owner@example.com'],
+        rateLimit: false,
+      }),
+    });
     call = client(app);
   });
 
@@ -56,7 +65,10 @@ describe('cloud: account layer in front of MDA login', () => {
     });
     expect(signUp.status).toBe(200);
 
-    const company = await call('POST', '/api/companies', { compName: 'Sharma Traders', gstin: '27AAPFU0939F1ZV' });
+    const company = await call('POST', '/api/companies', {
+      compName: 'Sharma Traders',
+      gstin: '27AAPFU0939F1ZV',
+    });
     expect(company.status).toBe(201);
 
     const year = await call('POST', `/api/companies/${company.body.id}/years`, {
@@ -69,18 +81,39 @@ describe('cloud: account layer in front of MDA login', () => {
     const years = await call('GET', `/api/companies/${company.body.id}/years`);
     expect(years.body.map((y: any) => y.yearName)).toEqual(['2026-2027']);
 
-    const bad = await call('POST', '/api/book/login', { yearId: year.body.id, username: 'admin', password: 'x' });
-    expect(bad).toEqual({ status: 422, body: { message: 'Invalid username or password', fieldErrors: {} } });
+    const bad = await call('POST', '/api/book/login', {
+      yearId: year.body.id,
+      username: 'admin',
+      password: 'x',
+    });
+    expect(bad).toEqual({
+      status: 422,
+      body: { message: 'Invalid username or password', fieldErrors: {} },
+    });
 
-    const login = await call('POST', '/api/book/login', { yearId: year.body.id, username: 'admin', password: 'admin' });
+    const login = await call('POST', '/api/book/login', {
+      yearId: year.body.id,
+      username: 'admin',
+      password: 'admin',
+    });
     expect(login.status).toBe(200);
-    expect(login.body).toMatchObject({ userName: 'admin', mustChangePassword: true, companyName: 'Sharma Traders' });
+    expect(login.body).toMatchObject({
+      userName: 'admin',
+      mustChangePassword: true,
+      companyName: 'Sharma Traders',
+    });
 
-    const weak = await call('POST', '/api/book/change-password', { newPassword: 'admin', confirmPassword: 'admin' });
+    const weak = await call('POST', '/api/book/change-password', {
+      newPassword: 'admin',
+      confirmPassword: 'admin',
+    });
     expect(weak.status).toBe(422);
     expect(weak.body.fieldErrors).toEqual({ newPassword: 'Use at least 6 characters' });
 
-    const changed = await call('POST', '/api/book/change-password', { newPassword: 'secret1', confirmPassword: 'secret1' });
+    const changed = await call('POST', '/api/book/change-password', {
+      newPassword: 'secret1',
+      confirmPassword: 'secret1',
+    });
     expect(changed.body.mustChangePassword).toBe(false);
 
     expect((await call('GET', '/api/book/me')).body.mustChangePassword).toBe(false);
@@ -93,10 +126,19 @@ describe('cloud: account layer in front of MDA login', () => {
       createApp({
         db,
         secret: 'test-secret-test-secret-test-secret',
-        accountAuth: createAccountAuth(db, { secret: 'test-secret-test-secret-test-secret', baseURL: BASE, ownerEmails: ['b@example.com'], rateLimit: false }),
+        accountAuth: createAccountAuth(db, {
+          secret: 'test-secret-test-secret-test-secret',
+          baseURL: BASE,
+          ownerEmails: ['b@example.com'],
+          rateLimit: false,
+        }),
       }),
     );
-    await other('POST', '/api/auth/sign-up/email', { name: 'B', email: 'b@example.com', password: 'account-pass-2' });
+    await other('POST', '/api/auth/sign-up/email', {
+      name: 'B',
+      email: 'b@example.com',
+      password: 'account-pass-2',
+    });
     expect((await other('GET', '/api/companies')).body).toEqual([]);
   });
 });
@@ -107,7 +149,9 @@ describe('desktop: no account layer, account is always "local"', () => {
     expect((await call('GET', '/api/account')).body).toEqual({
       accountId: 'local',
       industry: 'tyre',
+      notice: null,
       owner: false,
+      support: null,
       viewing: null,
       warning: null,
     });

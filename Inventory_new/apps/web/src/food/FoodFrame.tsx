@@ -25,6 +25,7 @@ const YEAR = 'M4 5h16v15H4zM4 9.5h16M8 3v4M16 3v4M9 14.7l2 2 4-4';
 const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
 const SUN =
   'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
+const PERSON = 'M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5c0-4 3.2-6.5 7.5-6.5s7.5 2.5 7.5 6.5';
 const OUT = 'M14 4H5v16h9M10 12h11M17.5 8.5 21 12l-3.5 3.5';
 /** How long a section takes to roll back (.fd-panel.out in food.css). */
 const ROLL_UP_MS = 200;
@@ -77,6 +78,8 @@ export type FrameActions = {
   onFind: () => void;
   onYear: () => void;
   onLogout: () => void;
+  /** My Account; none on the desktop app, which has no account. */
+  onAccount?: () => void;
 };
 
 /** A section's screens as cards, each with its plain-word line. */
@@ -143,6 +146,7 @@ export function FoodSidebar({
   onFind,
   onYear,
   onLogout,
+  onAccount,
 }: FrameActions & {
   company?: string;
   user: string;
@@ -338,6 +342,20 @@ export function FoodSidebar({
               <small>{fy}</small>
             </span>
           </button>
+          {onAccount && (
+            <button
+              type="button"
+              onClick={from(onAccount)}
+              className="fd-nav lg:hidden"
+              style={nth(8)}
+            >
+              <Icon d={PERSON} size={19} />
+              <span className="min-w-0">
+                <b>My Account</b>
+                <small>Plan, help, password</small>
+              </span>
+            </button>
+          )}
           <div className="fd-last lg:hidden">
             <button
               type="button"

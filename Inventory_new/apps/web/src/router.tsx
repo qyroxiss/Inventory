@@ -30,6 +30,7 @@ import { INDUSTRY_KEY, byIndustry } from './industry.tsx';
 import { Toaster } from './components/Toast.tsx';
 import { AccountNotice } from './components/AccountNotice.tsx';
 import { AccountScreen } from './screens/AccountScreen.tsx';
+import { MyAccountScreen } from './screens/MyAccountScreen.tsx';
 import { OwnerScreen } from './screens/OwnerScreen.tsx';
 import { CompanyScreen } from './screens/company/CompanyScreen.tsx';
 import { YearsScreen } from './screens/company/YearsScreen.tsx';
@@ -158,6 +159,14 @@ const ownerRoute = createRoute({
     if (!res.ok || !(await res.json()).owner) throw redirect({ to: '/' });
   },
   component: OwnerScreen,
+});
+
+/** My Account (added 2026-12-27): the plan, whom to call, and one's own password. */
+const myAccountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/account',
+  beforeLoad: requireAccount,
+  component: MyAccountScreen,
 });
 
 const appRoute = createRoute({
@@ -363,6 +372,7 @@ export const router = createRouter({
     newCompanyRoute,
     yearsRoute,
     ownerRoute,
+    myAccountRoute,
     appRoute.addChildren([
       dashboardRoute,
       sectionRoute,

@@ -73,6 +73,29 @@ export const user = pgTable('auth_user', {
   /** The customer's own folder (a Postgres schema; 2026-12-24, customers.ts): their companies and
    *  books are in it. Null = in `public` (accounts made before then, and the Super Admin). */
   folder: text('folder').unique(),
+  /** The last time this login was used (2026-12-27). Kept here, because a session, and its date
+   *  with it, is gone after a logout. */
+  lastSignIn: timestamp('last_sign_in', { withTimezone: true }),
+  /** Trying the software out: a word beside the status; the first renewal takes it away. */
+  trial: boolean('trial').notNull().default(false),
+});
+
+/** The Owner Panel's Settings (2026-12-27): one row. */
+export const ownerSettings = pgTable('owner_settings', {
+  id: integer('id').primaryKey().default(1),
+  /** Whom customers call for help or a renewal; shown on their screens. */
+  supportName: text('support_name').notNull().default(''),
+  supportPhone: text('support_phone').notNull().default(''),
+  /** The Super Admin's own business, on the payment receipts. */
+  businessName: text('business_name').notNull().default(''),
+  businessAddress: text('business_address').notNull().default(''),
+  businessGstin: text('business_gstin').notNull().default(''),
+  /** Added to the renewal reminder when set. */
+  upiId: text('upi_id').notNull().default(''),
+  /** A line every customer sees at the foot of their screens, till this day (inclusive). */
+  notice: text('notice').notNull().default(''),
+  noticeTill: date('notice_till', { mode: 'string' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Super Admin plans (2026-12-02): default limits and price for a period; changeable. */
@@ -99,6 +122,8 @@ export const ownerPayment = pgTable(
     accountName: text('account_name'),
     accountEmail: text('account_email'),
     paidOn: date('paid_on', { mode: 'string' }).notNull(),
+    /** What was agreed for it (2026-12-27): all charges less all payments is what they still owe. */
+    charged: numeric('charged', { precision: 12, scale: 2 }).notNull().default('0'),
     amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
     /** Cash, UPI, Bank, Cheque. */
     mode: text('mode').notNull(),

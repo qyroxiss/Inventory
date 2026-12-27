@@ -2,35 +2,67 @@
 // logins; companies (with a backup); and the account's support tools: Valid Till, password,
 // login as customer, force logout, block and archive. Every change is recorded in Activity.
 
-import { PAYMENT_MODES, indiaToday, industryLabel, ownerMessages, renewedTill } from '@qi/core';
+import {
+  PAYMENT_MODES,
+  balanceText,
+  indiaToday,
+  industryLabel,
+  loginMessage,
+  ownerMessages,
+  renewedTill,
+  suggestPassword,
+} from '@qi/core';
 import { Waiting } from '../components/Logo.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { api, unwrap, type OkBody } from '../api.ts';
 import { ConfirmDelete, ConfirmUpdate, Dialog } from '../components/Dialog.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { IndustrySelect } from '../components/IndustrySelect.tsx';
 import { InkButton, LabeledField, OutlineButton } from '../components/ledger.tsx';
 import { toast } from '../components/Toast.tsx';
-import { SECTION, dateBox, dmy, errorText, limitText, rupees, usePlans } from './OwnerViews.tsx';
+import { download } from './gst/gst-export.tsx';
+import { useReminder } from './OwnerDashboard.tsx';
+import {
+  ICON,
+  ShareDialog,
+  SmallButton,
+  TypedDelete,
+  errorText,
+  supportFrom,
+  useOwnerRun,
+  useOwnerSettings,
+  type Account,
+  type Share,
+} from './OwnerParts.tsx';
+import { PaymentLines } from './OwnerPayments.tsx';
+import { ActivityRows } from './OwnerTools.tsx';
+import {
+  SECTION,
+  dateBox,
+  dmy,
+  limitText,
+  rupees,
+  selectBox,
+  typedMoney,
+  usePlans,
+} from './OwnerViews.tsx';
 import { DateBox } from './vouchers/shared.tsx';
 
-type Account = OkBody<
-  Awaited<ReturnType<(typeof api.api.owner.accounts)['$get']>>
->['accounts'][number];
 type Details = OkBody<Awaited<ReturnType<(typeof api.api.owner.accounts)[':id']['$get']>>>;
 
-type Tab = 'profile' | 'renew' | 'logins' | 'companies' | 'account';
+type Tab = 'profile' | 'renew' | 'logins' | 'companies' | 'history' | 'account';
 const TABS: [Tab, string][] = [
   ['profile', 'Profile'],
   ['renew', 'Plan & Renewal'],
   ['logins', 'Logins'],
   ['companies', 'Companies'],
+  ['history', 'History'],
   ['account', 'Account'],
 ];
 
-const selectBox =
-  'h-[46px] w-full min-w-0 field-box bg-card px-3 text-lg text-foreground outline-none';
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const dangerBtn =
   'flex h-12 cursor-pointer items-center justify-center border-[1.5px] border-destructive bg-card px-5 text-[15px] font-semibold text-destructive disabled:opacity-60';
 
@@ -41,17 +73,42 @@ export const STATUS: Record<Account['status'], { text: string; cls: string }> = 
   archived: { text: 'Archived', cls: 'border-border text-muted-foreground' },
 };
 
-export function StatusTag({ a }: { a: Pick<Account, 'owner' | 'status'> }) {
+export function StatusTag({ a }: { a: Pick<Account, 'owner' | 'status' | 'trial'> }) {
   const s = a.owner
     ? { text: 'Owner', cls: 'border-foreground text-foreground' }
     : STATUS[a.status];
-  return (
+  const tag = (text: string, cls: string) => (
     <span
-      className={`inline-flex h-6 items-center border px-2 font-mono text-[11px] uppercase tracking-[0.08em] ${s.cls}`}
+      className={`inline-flex h-6 items-center border px-2 font-mono text-[11px] uppercase tracking-[0.08em] ${cls}`}
     >
-      {s.text}
+      {text}
     </span>
   );
+  return (
+    <>
+      {tag(s.text, s.cls)}
+      {a.trial && !a.owner && tag('Trial', 'border-foreground bg-accent text-foreground')}
+    </>
+  );
+}
+
+/** The message with a customer's sign-in, made while its password is still known. */
+export function useLoginShare() {
+  const support = supportFrom(useOwnerSettings().data?.settings);
+  return (v: {
+    customer: string;
+    phone: string;
+    email: string;
+    password: string;
+    done: string;
+  }): Share => ({
+    done: v.done,
+    title: ['Login', 'Details'],
+    to: v.customer,
+    phone: v.phone,
+    hint: 'The password is shown only now, so send it before closing.',
+    make: (lang) => loginMessage({ ...v, url: location.origin, support }, lang),
+  });
 }
 
 function Field({
@@ -103,36 +160,14 @@ export function CustomerDialog({
   min: number;
   onClose: () => void;
 }) {
-  const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('profile');
   const d = useQuery({
     queryKey: ['owner-customer', a.id],
     queryFn: () => unwrap(api.api.owner.accounts[':id'].$get({ param: { id: a.id } })),
   });
-  const [busy, setBusy] = useState(false);
-  const refresh = async () => {
-    await Promise.all(
-      ['owner-accounts', 'owner-customer', 'owner-dashboard', 'owner-plans', 'owner-payments'].map(
-        (k) => qc.invalidateQueries({ queryKey: [k] }),
-      ),
-    );
-  };
-  /** Runs a change, refreshes, and says so; false when it failed (the toast says why). */
-  const run = async (action: () => Promise<unknown>, done: string) => {
-    setBusy(true);
-    try {
-      await action();
-      await refresh();
-      toast(done);
-      return true;
-    } catch (x) {
-      toast(errorText(x), 'error');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const props = { a, d: d.data, busy, run, min };
+  const { busy, run } = useOwnerRun();
+  const [share, setShare] = useState<Share | null>(null);
+  const props = { a, d: d.data, busy, run, min, onShare: setShare };
 
   return (
     <Dialog open onClose={onClose} title={['Customer', 'Account']} className="w-[900px]">
@@ -143,13 +178,21 @@ export function CustomerDialog({
         </div>
         <span className="font-mono text-[13px] text-muted-foreground">
           {industryLabel(a.industry)} · {a.planName || 'No plan'} · Valid till{' '}
-          {a.validTill ? dmy(a.validTill) : 'no limit'}
+          <span className="whitespace-nowrap">{a.validTill ? dmy(a.validTill) : 'no limit'}</span>
+          {a.balance !== 0 && (
+            <b className={`font-semibold ${a.balance > 0 ? 'text-destructive' : ''}`}>
+              {' '}
+              · {balanceText(a.balance)}
+            </b>
+          )}
         </span>
-        <StatusTag a={a} />
+        <span className="flex gap-1.5">
+          <StatusTag a={a} />
+        </span>
       </div>
       <div
         role="tablist"
-        className="flex gap-1.5 overflow-x-auto border-b border-border px-[26px] py-2.5 max-sm:px-4"
+        className="flex gap-1.5 overflow-x-auto border-b border-border px-[26px] py-2.5 max-sm:grid max-sm:grid-cols-3 max-sm:px-4"
       >
         {TABS.map(([k, label]) => (
           <button
@@ -158,7 +201,7 @@ export function CustomerDialog({
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`flex h-10 flex-none cursor-pointer items-center border-[1.5px] px-4 text-sm font-semibold ${
+            className={`flex h-10 flex-none cursor-pointer items-center justify-center whitespace-nowrap border-[1.5px] px-4 text-sm font-semibold max-sm:px-1 max-sm:text-[13px] ${
               tab === k
                 ? 'border-foreground bg-foreground text-card'
                 : 'border-border bg-card hover:border-foreground'
@@ -175,6 +218,7 @@ export function CustomerDialog({
         {d.data && tab === 'renew' && <RenewTab {...props} d={d.data} />}
         {d.data && tab === 'logins' && <LoginsTab {...props} d={d.data} />}
         {d.data && tab === 'companies' && <CompaniesTab {...props} d={d.data} />}
+        {d.data && tab === 'history' && <HistoryTab d={d.data} />}
         {d.data && tab === 'account' && (
           <AccountTab
             {...props}
@@ -189,7 +233,24 @@ export function CustomerDialog({
           Close
         </OutlineButton>
       </div>
+      {share && <ShareDialog share={share} onClose={() => setShare(null)} />}
     </Dialog>
+  );
+}
+
+/** What was done to this customer from the Owner Panel (2026-12-27). */
+function HistoryTab({ d }: { d: Details }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <span className={SECTION}>HISTORY · WHAT WAS DONE FROM THE OWNER PANEL</span>
+      {d.history.length === 0 ? (
+        <p className="m-0 text-sm text-muted-foreground">Nothing recorded yet.</p>
+      ) : (
+        <div role="list">
+          <ActivityRows rows={d.history} whose={false} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -199,6 +260,8 @@ type TabProps = {
   busy: boolean;
   min: number;
   run: (action: () => Promise<unknown>, done: string) => Promise<boolean>;
+  /** Opens a message for the customer, ready to send. */
+  onShare: (s: Share) => void;
 };
 
 function ProfileTab({ a, d, busy, run }: TabProps) {
@@ -257,26 +320,37 @@ function ProfileTab({ a, d, busy, run }: TabProps) {
   );
 }
 
-function RenewTab({ a, d, busy, run }: TabProps) {
+function RenewTab({ a, d, busy, run, onShare }: TabProps) {
   const plans = usePlans().data?.plans ?? [];
+  const reminder = useReminder();
   const current = plans.find((p) => p.id === d.planId);
   const today = indiaToday();
+  /** A renewal moves Valid Till on; "payment only" is money against what was due. */
+  const [only, setOnly] = useState(false);
   const [planId, setPlanId] = useState<number | null>(d.planId);
   const plan = plans.find((p) => p.id === planId);
   const [months, setMonths] = useState<string | null>(null);
+  const [price, setPrice] = useState<string | null>(null);
   const [amount, setAmount] = useState<string | null>(null);
   const [mode, setMode] = useState<(typeof PAYMENT_MODES)[number]>('UPI');
   const [paidOn, setPaidOn] = useState(today);
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
-  // Months and amount follow the plan until typed over.
-  const m = months ?? String(plan?.months ?? 12);
-  const amt = amount ?? String(plan?.price ?? '');
+  // Months and Price follow the plan, and Received follows the Price, until typed over.
+  const m = only ? '0' : (months ?? String(plan?.months ?? 12));
+  const cost = only ? '0' : (price ?? String(plan?.price ?? ''));
+  const got = amount ?? (only ? (a.balance > 0 ? String(a.balance) : '') : cost);
   const newTill = renewedTill(a.validTill, today, Number(m) || 0);
+  const left = Math.round((a.balance + (Number(cost) || 0) - (Number(got) || 0)) * 100) / 100;
   const [maxC, setMaxC] = useState(d.limits.maxCompanies?.toString() ?? '');
   const [maxL, setMaxL] = useState(d.limits.maxLogins?.toString() ?? '');
   const num = (s: string) => (s.trim() === '' ? null : Math.max(1, Math.floor(Number(s))));
   const limitsChanged = num(maxC) !== d.limits.maxCompanies || num(maxL) !== d.limits.maxLogins;
+  const clear = () => {
+    setMonths(null);
+    setPrice(null);
+    setAmount(null);
+  };
 
   const renew = async () => {
     const ok = await run(
@@ -285,9 +359,10 @@ function RenewTab({ a, d, busy, run }: TabProps) {
           api.api.owner.accounts[':id'].renew.$post({
             param: { id: a.id },
             json: {
-              planId,
+              planId: only ? d.planId : planId,
               months: Math.max(0, Math.floor(Number(m) || 0)),
-              amount: Number(amt) || 0,
+              charged: Number(cost) || 0,
+              amount: Number(got) || 0,
               mode,
               paidOn,
               reference,
@@ -295,53 +370,91 @@ function RenewTab({ a, d, busy, run }: TabProps) {
             },
           }),
         ),
-      Number(m) > 0 ? `Renewed till ${dmy(newTill)}` : 'Payment recorded',
+      only ? 'Payment recorded' : `Renewed till ${dmy(newTill)}`,
     );
     if (ok) {
       setReference('');
       setNote('');
-      setMonths(null);
-      setAmount(null);
+      clear();
+      setOnly(false);
     }
   };
+  const kind = (value: boolean, label: string) => (
+    <button
+      type="button"
+      aria-pressed={only === value}
+      onClick={() => {
+        setOnly(value);
+        clear();
+      }}
+      className={`h-10 flex-1 cursor-pointer whitespace-nowrap px-4 text-sm font-semibold ${only === value ? 'bg-foreground text-card' : ''}`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
-        <span className={SECTION}>RENEW / RECORD PAYMENT</span>
-        <div className="grid grid-cols-3 gap-3 max-md:grid-cols-2 max-sm:grid-cols-1">
-          <Field label="Plan" htmlFor="rn-plan">
-            <select
-              id="rn-plan"
-              value={planId ?? ''}
-              onChange={(e) => {
-                setPlanId(e.target.value ? Number(e.target.value) : null);
-                setMonths(null);
-                setAmount(null);
-              }}
-              className={selectBox}
-            >
-              <option value="">No plan</option>
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {rupees(p.price)} / {p.months} mo
-                </option>
-              ))}
-            </select>
-          </Field>
-          <LabeledField
-            id="rn-months"
-            label="Months"
-            inputMode="numeric"
-            value={m}
-            onChange={(e) => setMonths(e.target.value.replace(/\D/g, ''))}
-          />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+          <span className={`${SECTION} flex-1`}>RENEW / RECORD PAYMENT</span>
+          {(a.validTill || a.balance > 0) && (
+            <SmallButton icon={ICON.chat} onClick={() => onShare(reminder(a))} className="h-10">
+              Send Reminder
+            </SmallButton>
+          )}
+          <div
+            role="group"
+            aria-label="What to record"
+            className="flex border border-foreground max-sm:w-full"
+          >
+            {kind(false, 'Renewal')}
+            {kind(true, 'Payment only')}
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+          {!only && (
+            <>
+              <Field label="Plan" htmlFor="rn-plan">
+                <select
+                  id="rn-plan"
+                  value={planId ?? ''}
+                  onChange={(e) => {
+                    setPlanId(e.target.value ? Number(e.target.value) : null);
+                    clear();
+                  }}
+                  className={selectBox}
+                >
+                  <option value="">No plan</option>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {rupees(p.price)} / {p.months} mo
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <LabeledField
+                id="rn-months"
+                label="Months"
+                inputMode="numeric"
+                value={m}
+                onChange={(e) => setMonths(e.target.value.replace(/\D/g, ''))}
+              />
+              <LabeledField
+                id="rn-price"
+                label="Price (₹)"
+                inputMode="decimal"
+                value={cost}
+                onChange={(e) => setPrice(typedMoney(e.target.value))}
+              />
+            </>
+          )}
           <LabeledField
             id="rn-amount"
-            label="Amount (₹)"
+            label="Received (₹)"
             inputMode="decimal"
-            value={amt}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+            value={got}
+            onChange={(e) => setAmount(typedMoney(e.target.value))}
           />
           <Field label="Mode" htmlFor="rn-mode">
             <select
@@ -370,16 +483,20 @@ function RenewTab({ a, d, busy, run }: TabProps) {
             value={reference}
             onChange={(e) => setReference(e.target.value)}
           />
+          <div className={only ? 'col-span-full' : ''}>
+            <LabeledField
+              id="rn-note"
+              label="Note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
         </div>
-        <LabeledField
-          id="rn-note"
-          label="Note"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
         <div className="flex flex-wrap items-center gap-3">
-          <span className="flex-1 text-sm text-muted-foreground">
-            {Number(m) > 0 ? (
+          <span className="flex-1 text-sm leading-[1.55] text-muted-foreground max-sm:basis-full">
+            {only || Number(m) === 0 ? (
+              'Only the payment is recorded; Valid Till stays as it is.'
+            ) : (
               <>
                 Valid Till moves from <b>{a.validTill ? dmy(a.validTill) : 'no limit'}</b> to{' '}
                 <b>{dmy(newTill)}</b>.
@@ -387,17 +504,21 @@ function RenewTab({ a, d, busy, run }: TabProps) {
                   ? ` The ${plan.name} plan's limits replace the current ones.`
                   : ''}
               </>
-            ) : (
-              'Months 0: only the payment is recorded; Valid Till stays as it is.'
+            )}{' '}
+            {left !== 0 && (
+              <b className={left > 0 ? 'text-destructive' : ''}>
+                {left > 0 ? `${rupees(left)} stays due.` : `${rupees(-left)} is in advance.`}
+              </b>
             )}
+            {left === 0 && a.balance !== 0 && 'Nothing stays due.'}
           </span>
           <InkButton
             type="button"
-            disabled={busy || !paidOn}
+            disabled={busy || !paidOn || (only && !(Number(got) > 0))}
             onClick={() => void renew()}
             className="justify-center max-sm:w-full"
           >
-            {Number(m) > 0 ? 'Renew' : 'Record Payment'}
+            {only ? 'Record Payment' : 'Renew'}
           </InkButton>
         </div>
       </section>
@@ -456,37 +577,27 @@ function RenewTab({ a, d, busy, run }: TabProps) {
         {d.payments.length === 0 && (
           <p className="m-0 text-sm text-muted-foreground">No payments recorded yet.</p>
         )}
-        {d.payments.map((p) => (
-          <div
-            key={p.id}
-            className="grid grid-cols-[100px_minmax(0,1fr)_110px] items-center gap-3 border-b border-border py-2 text-sm"
-          >
-            <span className="font-mono">{dmy(p.paidOn)}</span>
-            <span className="min-w-0 truncate">
-              {p.mode}
-              {p.reference ? ` · ${p.reference}` : ''}
-              <span className="text-muted-foreground">
-                {p.months
-                  ? ` · ${p.planName ? `${p.planName}, ` : ''}${p.months} mo → ${dmy(p.validTillAfter)}`
-                  : ' · payment only'}
-                {p.note ? ` · ${p.note}` : ''}
-              </span>
-            </span>
-            <span className="text-right font-mono">{rupees(p.amount)}</span>
-          </div>
-        ))}
+        <PaymentLines payments={d.payments} accounts={[a]} />
       </section>
     </div>
   );
 }
 
-function LoginsTab({ a, d, busy, run, min }: TabProps) {
+function LoginsTab({ a, d, busy, run, min, onShare }: TabProps) {
+  const loginShare = useLoginShare();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [passFor, setPassFor] = useState<string | null>(null);
+  /** The login being changed, and what of it. */
+  const [edit, setEdit] = useState<{ id: string; what: 'password' | 'email' } | null>(null);
   const [newPass, setNewPass] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const open = (id: string, what: 'password' | 'email', was: string) => {
+    setEdit(edit?.id === id && edit.what === what ? null : { id, what });
+    setNewPass(suggestPassword());
+    setNewEmail(was);
+  };
   const [remove, setRemove] = useState<{ id: string; email: string } | null>(null);
   const max = d.limits.maxLogins;
   const full = max != null && d.logins.length >= max;
@@ -494,7 +605,7 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
   const add = async () => {
     const err: Record<string, string> = {};
     if (!name.trim()) err.name = 'Required';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) err.email = 'Invalid email';
+    if (!EMAIL.test(email.trim())) err.email = 'Invalid email';
     if (pass.length < min) err.password = `At least ${min} characters.`;
     setErrors(err);
     if (Object.keys(err).length) return;
@@ -506,9 +617,19 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
             json: { name, email, password: pass },
           }),
         ),
-      `Login added for ${email.trim().toLowerCase()}`,
+      // Said in the window that opens next.
+      '',
     );
     if (ok) {
+      onShare(
+        loginShare({
+          customer: name.trim(),
+          phone: a.phone,
+          email: email.trim().toLowerCase(),
+          password: pass,
+          done: `Login added for ${email.trim().toLowerCase()}`,
+        }),
+      );
       setName('');
       setEmail('');
       setPass('');
@@ -528,7 +649,7 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
         {d.logins.map((l) => (
           <div key={l.id} className="flex flex-col gap-2 border-b border-border py-2.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                 <span className="truncate font-semibold">
                   {l.name}
                   {l.main && (
@@ -548,13 +669,17 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
               </div>
               <OutlineButton
                 type="button"
-                onClick={() => {
-                  setPassFor(passFor === l.id ? null : l.id);
-                  setNewPass('');
-                }}
+                onClick={() => open(l.id, 'password', l.email)}
                 className="h-10 text-sm"
               >
                 Set Password
+              </OutlineButton>
+              <OutlineButton
+                type="button"
+                onClick={() => open(l.id, 'email', l.email)}
+                className="h-10 text-sm"
+              >
+                Change Email
               </OutlineButton>
               {!l.main && (
                 <>
@@ -587,12 +712,50 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
                 </>
               )}
             </div>
-            {passFor === l.id && (
+            {edit?.id === l.id && edit.what === 'email' && (
+              <div className="flex items-end gap-2.5 max-sm:flex-col max-sm:items-stretch">
+                <div className="flex-1">
+                  <LabeledField
+                    id={`le-${l.id}`}
+                    label="New email for signing in"
+                    type="email"
+                    autoComplete="off"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                  />
+                </div>
+                <InkButton
+                  type="button"
+                  disabled={
+                    busy ||
+                    !EMAIL.test(newEmail.trim()) ||
+                    newEmail.trim().toLowerCase() === l.email
+                  }
+                  onClick={async () => {
+                    const ok = await run(
+                      () =>
+                        unwrap(
+                          api.api.owner.accounts[':id'].logins[':loginId'].email.$put({
+                            param: { id: a.id, loginId: l.id },
+                            json: { email: newEmail.trim() },
+                          }),
+                        ),
+                      `They sign in with ${newEmail.trim().toLowerCase()} now. The password is the same.`,
+                    );
+                    if (ok) setEdit(null);
+                  }}
+                  className="justify-center disabled:cursor-default disabled:opacity-50"
+                >
+                  Save Email
+                </InkButton>
+              </div>
+            )}
+            {edit?.id === l.id && edit.what === 'password' && (
               <div className="flex items-end gap-2.5 max-sm:flex-col max-sm:items-stretch">
                 <div className="flex-1">
                   <LabeledField
                     id={`lp-${l.id}`}
-                    label={`New password (at least ${min})`}
+                    label={`New password (at least ${min} characters)`}
                     type="text"
                     autoComplete="off"
                     value={newPass}
@@ -611,9 +774,19 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
                             json: { password: newPass },
                           }),
                         ),
-                      'Password changed. Give it to the customer.',
+                      '',
                     );
-                    if (ok) setPassFor(null);
+                    if (!ok) return;
+                    setEdit(null);
+                    onShare(
+                      loginShare({
+                        customer: l.name,
+                        phone: a.phone,
+                        email: l.email,
+                        password: newPass,
+                        done: `Password changed for ${l.email}`,
+                      }),
+                    );
                   }}
                   className="justify-center"
                 >
@@ -662,7 +835,14 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
                 onChange={(e) => setPass(e.target.value)}
               />
             </div>
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-2.5 max-sm:flex-col-reverse max-sm:items-stretch">
+              <SmallButton
+                icon={ICON.key}
+                onClick={() => setPass(suggestPassword())}
+                className="h-12 justify-center"
+              >
+                Suggest Password
+              </SmallButton>
               <InkButton
                 type="button"
                 disabled={busy}
@@ -699,7 +879,11 @@ function LoginsTab({ a, d, busy, run, min }: TabProps) {
   );
 }
 
+const fileName = (company: string) =>
+  `${company.replace(/[^\w-]+/g, '_') || 'Company'}_backup_${indiaToday()}.json`;
+
 function CompaniesTab({ a, d, busy, run }: TabProps) {
+  const [remove, setRemove] = useState<{ id: string; name: string } | null>(null);
   const backup = (companyId: string) =>
     run(async () => {
       const r = await unwrap(
@@ -707,22 +891,54 @@ function CompaniesTab({ a, d, busy, run }: TabProps) {
           param: { id: a.id, companyId },
         }),
       );
-      const name = `${r.summary.companyName.replace(/[^\w-]+/g, '_')}_backup_${indiaToday()}.json`;
-      const url = URL.createObjectURL(
+      download(
         new Blob([JSON.stringify(r.backup)], { type: 'application/json' }),
+        fileName(r.summary.companyName),
       );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      link.click();
-      URL.revokeObjectURL(url);
     }, 'Backup downloaded');
+  /** One zip; each file in it restores on its own, as a single backup does. */
+  const backupAll = () =>
+    run(async () => {
+      const { companies } = await unwrap(
+        api.api.owner.accounts[':id'].backup.$get({ param: { id: a.id } }),
+      );
+      const { strToU8, zipSync } = await import('fflate');
+      const files: Record<string, Uint8Array> = {};
+      companies.forEach((c, i) => {
+        const name = fileName(c.name);
+        files[files[name] ? `${i + 1}_${name}` : name] = strToU8(JSON.stringify(c.backup));
+      });
+      download(
+        new Blob([zipSync(files) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }),
+        fileName(a.name).replace(/\.json$/, '.zip'),
+      );
+    }, 'Full backup downloaded');
   return (
     <div className="flex flex-col gap-2">
-      <span className={SECTION}>
-        COMPANIES{d.folderOpen ? ` · ${d.companies.length}` : ''} OF{' '}
-        {limitText(d.limits.maxCompanies).toUpperCase()}
-      </span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-1">
+        <span className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-full">
+          <span className={SECTION}>
+            COMPANIES{d.folderOpen ? ` · ${d.companies.length}` : ''} OF{' '}
+            {limitText(d.limits.maxCompanies).toUpperCase()}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {a.lastBackup
+              ? `Last full backup from here: ${dmy(indiaToday(new Date(a.lastBackup)))}`
+              : 'No full backup taken from here yet.'}
+          </span>
+        </span>
+        {d.companies.length > 0 && (
+          <InkButton
+            type="button"
+            disabled={busy}
+            onClick={() => void backupAll()}
+            className="justify-center max-sm:w-full"
+          >
+            <Icon d={ICON.down} />
+            Backup Everything
+          </InkButton>
+        )}
+      </div>
       {!d.folderOpen && (
         <p className="m-0 text-sm text-destructive">{ownerMessages.dataUnavailable}</p>
       )}
@@ -732,9 +948,9 @@ function CompaniesTab({ a, d, busy, run }: TabProps) {
       {d.companies.map((c) => (
         <div
           key={c.id}
-          className="flex items-center gap-3 border-b border-border py-2.5 max-sm:flex-col max-sm:items-stretch"
+          className="flex items-center gap-2.5 border-b border-border py-2.5 max-sm:flex-wrap"
         >
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
             <span className="truncate font-semibold">{c.name}</span>
             <span className="truncate font-mono text-xs text-muted-foreground">
               {[c.city, c.years.length ? `Years: ${c.years.join(', ')}` : 'No year']
@@ -742,19 +958,28 @@ function CompaniesTab({ a, d, busy, run }: TabProps) {
                 .join(' · ')}
             </span>
           </div>
-          <OutlineButton
-            type="button"
+          <SmallButton
+            icon={ICON.down}
             disabled={busy}
             onClick={() => void backup(c.id)}
-            className="h-10 justify-center text-sm"
+            className="max-sm:flex-1 max-sm:justify-center"
           >
             Backup
-          </OutlineButton>
+          </SmallButton>
+          <SmallButton
+            icon={ICON.bin}
+            tone="bad"
+            disabled={busy}
+            onClick={() => setRemove(c)}
+            className="max-sm:flex-1 max-sm:justify-center"
+          >
+            Delete
+          </SmallButton>
         </div>
       ))}
       <p className="m-0 pt-2 text-[13px] text-muted-foreground">
-        The backup is the same file as Tools › Backup Data; the customer can restore it from New
-        Company › Restore.
+        Each backup is the same file as Tools › Backup Data; the customer can restore it from New
+        Company › Restore. Backup Everything puts one file for each company in a zip.
       </p>
       <p className="m-0 text-[13px] text-muted-foreground">
         {d.folder ? (
@@ -766,6 +991,43 @@ function CompaniesTab({ a, d, busy, run }: TabProps) {
           'This customer’s data is in the main folder (an account made before customers had their own).'
         )}
       </p>
+      {remove && (
+        <TypedDelete
+          id="own-delete-company"
+          title={['Delete', 'Company']}
+          name={remove.name}
+          label="Type the company’s name to delete"
+          keep="Keep Company"
+          onCancel={() => setRemove(null)}
+          onDelete={async (typed) => {
+            await unwrap(
+              api.api.owner.accounts[':id'].companies[':companyId'].delete.$post({
+                param: { id: a.id, companyId: remove.id },
+                json: { name: typed },
+              }),
+            );
+            setRemove(null);
+            await run(() => Promise.resolve(), `${remove.name} is deleted`);
+          }}
+        >
+          <p className="m-0 text-[15px] leading-[1.55]">
+            <b className="font-semibold">{remove.name}</b> is deleted for good, with every year,
+            bill, item, party and account in it. This can’t be undone. {a.name}&apos;s login and
+            other companies stay.
+          </p>
+          <p className="m-0 text-sm text-muted-foreground">
+            They may ask for it later.{' '}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void backup(remove.id)}
+              className="cursor-pointer font-semibold text-primary-text underline"
+            >
+              Download its Backup first
+            </button>
+          </p>
+        </TypedDelete>
+      )}
     </div>
   );
 }
@@ -773,112 +1035,65 @@ function CompaniesTab({ a, d, busy, run }: TabProps) {
 /** Deleting a customer for good (owner, 2026-12-26): what goes and what stays, and the name typed
  *  to be sure it is the right one. */
 function DeleteAccountDialog({
-  open,
   a,
   d,
   onCancel,
   onCompanies,
   onDeleted,
 }: {
-  open: boolean;
   a: Account;
   d: Details;
   onCancel: () => void;
   onCompanies: () => void;
   onDeleted: () => void;
 }) {
-  const [name, setName] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
-  const right = plain(name) === plain(a.name);
-  const close = () => {
-    if (busy) return;
-    setName('');
-    setError('');
-    onCancel();
-  };
-  const go = async () => {
-    if (!right || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await unwrap(
-        api.api.owner.accounts[':id'].delete.$post({ param: { id: a.id }, json: { name } }),
-      );
-      onDeleted();
-    } catch (x) {
-      setError(errorText(x));
-      setBusy(false);
-    }
-  };
   const n = d.companies.length;
   const made = n ? ` (${d.companies.map((c) => c.name).join(', ')})` : '';
   return (
-    <Dialog open={open} onClose={close} title={['Delete', 'Account']} className="w-[560px]">
-      <form
-        className="flex flex-col gap-4 px-[26px] pb-[26px] pt-[14px] max-sm:px-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void go();
-        }}
-      >
-        <p className="m-0 text-[15px] leading-[1.55]">
-          <b className="font-semibold">{a.name}</b> is deleted for good. This can’t be undone.
-        </p>
-        <ul className="m-0 flex list-none flex-col gap-1.5 border-l-[3px] border-destructive p-0 pl-3.5 text-[15px] leading-[1.5]">
-          <li>
-            <b className="font-semibold">Goes:</b> their login and any extra logins,{' '}
-            {n ? `${n} compan${n === 1 ? 'y' : 'ies'}${made}` : 'their companies'}, and every bill,
-            item, party and account in {n === 1 ? 'it' : 'them'}.
-          </li>
-          <li>
-            <b className="font-semibold">Stays:</b> the payments you received from them, in Payments
-            and in your totals.
-          </li>
-        </ul>
-        {n > 0 && (
-          <p className="m-0 text-sm text-muted-foreground">
-            They may ask for their data later.{' '}
-            <button
-              type="button"
-              onClick={() => {
-                close();
-                onCompanies();
-              }}
-              className="cursor-pointer font-semibold text-primary-text underline"
-            >
-              Download a Backup first
-            </button>
-          </p>
-        )}
-        <LabeledField
-          id="own-delete-name"
-          label="Type the customer’s name to delete"
-          autoComplete="off"
-          autoFocus
-          placeholder={a.name}
-          value={name}
-          error={error}
-          onChange={(e) => {
-            setName(e.target.value);
-            setError('');
-          }}
-        />
-        <div className="flex justify-end gap-2.5 max-sm:flex-col-reverse">
-          <OutlineButton type="button" onClick={close} className="justify-center">
-            Keep Account
-          </OutlineButton>
+    <TypedDelete
+      id="own-delete-name"
+      title={['Delete', 'Account']}
+      name={a.name}
+      label="Type the customer’s name to delete"
+      keep="Keep Account"
+      onCancel={onCancel}
+      onDelete={async (name) => {
+        await unwrap(
+          api.api.owner.accounts[':id'].delete.$post({ param: { id: a.id }, json: { name } }),
+        );
+        onDeleted();
+      }}
+    >
+      <p className="m-0 text-[15px] leading-[1.55]">
+        <b className="font-semibold">{a.name}</b> is deleted for good. This can’t be undone.
+      </p>
+      <ul className="m-0 flex list-none flex-col gap-1.5 border-l-[3px] border-destructive p-0 pl-3.5 text-[15px] leading-[1.5]">
+        <li>
+          <b className="font-semibold">Goes:</b> their login and any extra logins,{' '}
+          {n ? `${n} compan${n === 1 ? 'y' : 'ies'}${made}` : 'their companies'}, and every bill,
+          item, party and account in {n === 1 ? 'it' : 'them'}.
+        </li>
+        <li>
+          <b className="font-semibold">Stays:</b> the payments you received from them, in Payments
+          and in your totals.
+        </li>
+      </ul>
+      {n > 0 && (
+        <p className="m-0 text-sm text-muted-foreground">
+          They may ask for their data later.{' '}
           <button
-            type="submit"
-            disabled={!right || busy}
-            className="flex h-12 cursor-pointer items-center justify-center bg-destructive px-5 text-[15px] font-semibold text-card disabled:cursor-default disabled:opacity-40"
+            type="button"
+            onClick={() => {
+              onCancel();
+              onCompanies();
+            }}
+            className="cursor-pointer font-semibold text-primary-text underline"
           >
-            {busy ? 'Deleting…' : 'Delete for Good'}
+            Download a Backup first
           </button>
-        </div>
-      </form>
-    </Dialog>
+        </p>
+      )}
+    </TypedDelete>
   );
 }
 
@@ -1029,6 +1244,34 @@ function AccountTab({
           Renewal.
         </span>
       </div>
+      <ActionRow
+        title={a.trial ? 'On Trial' : 'Trial'}
+        text={
+          a.trial
+            ? 'Marked as trying the software out. Their first renewal ends the trial by itself.'
+            : 'Mark this customer as trying the software out. Nothing is limited; it shows in your lists.'
+        }
+      >
+        <OutlineButton
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void run(
+              () =>
+                unwrap(
+                  api.api.owner.accounts[':id'].trial.$post({
+                    ...param,
+                    json: { trial: !a.trial },
+                  }),
+                ),
+              a.trial ? 'No longer on trial' : 'Marked as on trial',
+            )
+          }
+          className="justify-center"
+        >
+          {a.trial ? 'End Trial' : 'Mark as Trial'}
+        </OutlineButton>
+      </ActionRow>
       <ActionRow title="Force Logout" text="Signs every login out now; they can sign in again.">
         <OutlineButton
           type="button"
@@ -1130,21 +1373,22 @@ function AccountTab({
           Delete Account
         </button>
       </ActionRow>
-      <DeleteAccountDialog
-        open={deleting}
-        a={a}
-        d={d}
-        onCancel={() => setDeleting(false)}
-        onCompanies={onCompanies}
-        onDeleted={() => {
-          // This customer's own details are gone too, so only the lists are read again.
-          onClose();
-          qc.removeQueries({ queryKey: ['owner-customer', a.id] });
-          for (const k of ['owner-accounts', 'owner-dashboard', 'owner-plans', 'owner-payments'])
-            void qc.invalidateQueries({ queryKey: [k] });
-          toast(`${a.name} is deleted`);
-        }}
-      />
+      {deleting && (
+        <DeleteAccountDialog
+          a={a}
+          d={d}
+          onCancel={() => setDeleting(false)}
+          onCompanies={onCompanies}
+          onDeleted={() => {
+            // This customer's own details are gone too, so only the lists are read again.
+            onClose();
+            qc.removeQueries({ queryKey: ['owner-customer', a.id] });
+            for (const k of ['accounts', 'dashboard', 'plans', 'payments', 'log'])
+              void qc.invalidateQueries({ queryKey: [`owner-${k}`] });
+            toast(`${a.name} is deleted`);
+          }}
+        />
+      )}
       <ConfirmUpdate
         open={!!c}
         title={c?.title ?? ['', '']}

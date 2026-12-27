@@ -53,7 +53,7 @@ export function sheetOf<T>(
 
 const plain = (s: string) => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
 
-function download(blob: Blob, name: string) {
+export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -62,7 +62,7 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-async function excelFile(company: string, title: string, period: string, sheets: Sheet[]) {
+export async function excelFile(company: string, title: string, period: string, sheets: Sheet[]) {
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const font = { name: 'Arial', size: 10 };

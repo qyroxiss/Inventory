@@ -233,6 +233,7 @@ export {
   assertCompanyRoom,
   assertLoginRoom,
   createPlan,
+  FULL_BACKUP,
   customerDetails,
   deletePayment,
   deletePlan,
@@ -255,7 +256,10 @@ export {
   setArchived,
   setIndustry,
   setLimits,
+  setLoginEmail,
   setProfile,
+  setTrial,
+  updatePayment,
   updatePlan,
   type CustomerProfile,
   type OwnerAccount,
@@ -299,7 +303,14 @@ export {
   type ClaimRow,
 } from './claims.ts';
 export { deleteDocuments } from './delete-documents.ts';
-export { deleteAccount } from './delete-account.ts';
+export { deleteAccount, deleteCustomerCompany } from './delete-account.ts';
+export {
+  getOwnerSettings,
+  noticeOf,
+  saveOwnerSettings,
+  supportOf,
+  type OwnerSettings,
+} from './owner-settings.ts';
 export {
   rememberBillNames,
   removeSupplierFormat,

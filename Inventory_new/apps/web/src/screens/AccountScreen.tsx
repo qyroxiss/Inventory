@@ -21,6 +21,7 @@ import {
   verifyTwoFactor,
   type Errors,
 } from '../lib/account.ts';
+import { SupportLinks } from './MyAccountScreen.tsx';
 
 type Mode = 'signin' | 'create';
 
@@ -51,9 +52,10 @@ export function AccountScreen() {
   // software owner has made their own account; everyone else gets theirs from the owner.
   const setup = useQuery({
     queryKey: ['account-setup'],
-    queryFn: async () => (await (await api.api.setup.$get()).json()).ownerSignUp,
+    queryFn: async () => (await api.api.setup.$get()).json(),
   });
-  const canCreate = setup.data === true;
+  const canCreate = setup.data?.ownerSignUp === true;
+  const support = setup.data?.support ?? null;
   // Shut out while signed in (blocked, or past the valid-till date): say why.
   useEffect(() => {
     void api.api.account
@@ -318,6 +320,12 @@ export function AccountScreen() {
                 <PrimaryButton type="submit" disabled={busy} className="max-sm:h-12">
                   {busy ? 'Signing in…' : 'Sign In'}
                 </PrimaryButton>
+                {support && (
+                  <div className="border-t border-border pt-4">
+                    <span className="ledger-label mb-1.5 block">Need help?</span>
+                    <SupportLinks support={support} />
+                  </div>
+                )}
               </form>
             ) : (
               <form

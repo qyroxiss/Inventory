@@ -1,151 +1,28 @@
-// Super Admin (2026-12-02): the Owner Panel's Dashboard, Plans and Payments tabs.
+// Super Admin (2026-12-02): what the Owner Panel's tabs share, and its Plans.
 
-import { daysLeft, formatDmy, indiaToday } from '@qi/core';
-import { Waiting } from '../components/Logo.tsx';
+import { formatDmy } from '@qi/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { ApiError, api, unwrap, type OkBody } from '../api.ts';
+import { api, unwrap, type OkBody } from '../api.ts';
 import { ConfirmDelete, Dialog } from '../components/Dialog.tsx';
 import { InkButton, LabeledField, OutlineButton } from '../components/ledger.tsx';
 import { toast } from '../components/Toast.tsx';
-import { DateBox } from './vouchers/shared.tsx';
+import { errorText, fieldsOf } from './OwnerParts.tsx';
 
 export const SECTION = 'font-mono text-xs tracking-[0.12em] text-primary-text';
 export const rupees = (v: number) =>
   `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 0 })}`;
 export const dmy = (iso: string | null) => (iso ? formatDmy(iso.slice(0, 10)) : '—');
+/** Digits and one point, as an amount is typed. */
+export const typedMoney = (s: string) => s.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
 export const limitText = (v: number | null) => (v == null ? 'No limit' : String(v));
-export const errorText = (e: unknown) =>
-  e instanceof ApiError ? e.body.message : 'Something went wrong. Please try again.';
-const fieldsOf = (e: unknown) =>
-  (e instanceof ApiError ? (e.body.fieldErrors ?? {}) : {}) as Record<string, string>;
 
 export const dateBox =
   'h-[46px] w-full min-w-0 field-box px-3 text-lg text-foreground outline-none focus-visible:outline-none';
-const HEAD =
+export const selectBox =
+  'h-[46px] w-full min-w-0 field-box bg-card px-3 text-lg text-foreground outline-none';
+export const HEAD =
   'border-b-2 border-foreground px-2.5 pb-2.5 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground';
-
-type Dash = OkBody<Awaited<ReturnType<(typeof api.api.owner.dashboard)['$get']>>>;
-
-function Tile({ label, value, tone }: { label: string; value: string; tone?: 'bad' | 'warn' }) {
-  return (
-    <div
-      className={`flex min-w-0 flex-col gap-1 border-[1.5px] px-4 py-3 ${
-        tone === 'bad' ? 'border-destructive' : tone === 'warn' ? 'border-primary' : 'border-border'
-      }`}
-    >
-      <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
-        {label}
-      </span>
-      <span
-        className={`truncate text-[26px] font-semibold leading-tight ${tone === 'bad' ? 'text-destructive' : ''}`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-/** Step 3: the counts, the money, who needs a renewal soon, and the latest payments. */
-export function DashboardView({ onOpen }: { onOpen: (id: string) => void }) {
-  const q = useQuery({
-    queryKey: ['owner-dashboard'],
-    queryFn: () => unwrap(api.api.owner.dashboard.$get()),
-  });
-  if (q.isPending) return <Waiting className="py-6" />;
-  if (q.isError) return <p className="m-0 py-6 text-destructive">{q.error.message}</p>;
-  const d: Dash = q.data;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
-      <div className="grid grid-cols-4 gap-3 max-lg:grid-cols-2">
-        <Tile label="Customers" value={String(d.customers)} />
-        <Tile label="Active" value={String(d.active)} />
-        <Tile
-          label="Expiring in 7 days"
-          value={String(d.expiringIn7)}
-          tone={d.expiringIn7 ? 'warn' : undefined}
-        />
-        <Tile label="Expired" value={String(d.expired)} tone={d.expired ? 'bad' : undefined} />
-        <Tile label="Blocked" value={String(d.blocked)} />
-        <Tile label="Archived" value={String(d.archived)} />
-        <Tile
-          label={`Received this month (${d.paidThisMonth.count})`}
-          value={rupees(d.paidThisMonth.total)}
-        />
-        <Tile
-          label={`Received since ${dmy(d.paidThisYear.from)} (${d.paidThisYear.count})`}
-          value={rupees(d.paidThisYear.total)}
-        />
-      </div>
-      <div className="grid min-h-0 grid-cols-2 gap-6 max-lg:grid-cols-1">
-        <section className="flex min-w-0 flex-col gap-2">
-          <span className={SECTION}>RENEWALS DUE IN 30 DAYS</span>
-          <div className="grid grid-cols-[minmax(0,1fr)_110px_90px] gap-3 border-b border-foreground px-2.5 pb-2 font-mono text-xs uppercase text-muted-foreground">
-            <span>Customer</span>
-            <span>Valid Till</span>
-            <span className="text-right">Days Left</span>
-          </div>
-          {d.expiring.length === 0 && (
-            <p className="m-0 px-2.5 py-3 text-sm text-muted-foreground">Nobody for now.</p>
-          )}
-          {d.expiring.map((a) => {
-            const n = daysLeft(a.validTill, d.today);
-            return (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => onOpen(a.id)}
-                className="grid min-h-[48px] cursor-pointer grid-cols-[minmax(0,1fr)_110px_90px] items-center gap-3 border-b border-border px-2.5 py-1.5 text-left hover:bg-accent"
-              >
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-semibold">{a.name}</span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {a.phone || a.email}
-                  </span>
-                </span>
-                <span className="font-mono text-sm">{dmy(a.validTill)}</span>
-                <span
-                  className={`text-right font-mono text-sm ${n <= 7 ? 'font-semibold text-destructive' : ''}`}
-                >
-                  {n === 0 ? 'Today' : n}
-                </span>
-              </button>
-            );
-          })}
-        </section>
-        <section className="flex min-w-0 flex-col gap-2">
-          <span className={SECTION}>LATEST PAYMENTS</span>
-          <div className="grid grid-cols-[100px_minmax(0,1fr)_110px] gap-3 border-b border-foreground px-2.5 pb-2 font-mono text-xs uppercase text-muted-foreground">
-            <span>Date</span>
-            <span>Customer</span>
-            <span className="text-right">Amount</span>
-          </div>
-          {d.recent.length === 0 && (
-            <p className="m-0 px-2.5 py-3 text-sm text-muted-foreground">No payments yet.</p>
-          )}
-          {d.recent.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              disabled={!p.accountId}
-              onClick={() => p.accountId && onOpen(p.accountId)}
-              className="grid min-h-[44px] cursor-pointer grid-cols-[100px_minmax(0,1fr)_110px] items-center gap-3 border-b border-border px-2.5 text-left hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
-            >
-              <span className="font-mono text-sm">{dmy(p.paidOn)}</span>
-              <span className="truncate">
-                {p.accountName}
-                <span className="text-muted-foreground">
-                  {p.accountId ? '' : ' (deleted)'} · {p.mode}
-                </span>
-              </span>
-              <span className="text-right font-mono text-sm">{rupees(p.amount)}</span>
-            </button>
-          ))}
-        </section>
-      </div>
-    </div>
-  );
-}
 
 // ── Plans ────────────────────────────────────────────────────────────────────────
 
@@ -298,7 +175,7 @@ export function PlansView() {
           New Plan
         </InkButton>
       </div>
-      <div className={`${cols} ${HEAD}`}>
+      <div className={`${cols} ${HEAD} mr-[66px]`}>
         <span>Plan</span>
         <span className={`${wide} text-right`}>Months</span>
         <span className="text-right">Price</span>
@@ -333,7 +210,7 @@ export function PlansView() {
               type="button"
               aria-label={`Delete ${p.name}`}
               onClick={() => setDel(p)}
-              className="flex h-10 cursor-pointer items-center px-2 text-sm text-destructive"
+              className="flex h-10 w-[58px] flex-none cursor-pointer items-center justify-center text-sm text-destructive"
             >
               Delete
             </button>
@@ -349,128 +226,6 @@ export function PlansView() {
         open={!!del}
         title={['Delete', 'Plan']}
         text={`Delete the plan ${del?.name ?? ''}? A plan given to customers can't be deleted.`}
-        onCancel={() => setDel(null)}
-        onConfirm={() => void remove()}
-      />
-    </div>
-  );
-}
-
-// ── Payments ─────────────────────────────────────────────────────────────────────
-
-const fyStart = (today: string) => {
-  const y = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) >= 4 ? 0 : 1);
-  return `${y}-04-01`;
-};
-
-export function PaymentsView({ onOpen }: { onOpen: (id: string) => void }) {
-  const qc = useQueryClient();
-  const today = indiaToday();
-  const [from, setFrom] = useState(fyStart(today));
-  const [to, setTo] = useState(today);
-  const [del, setDel] = useState<number | null>(null);
-  const q = useQuery({
-    queryKey: ['owner-payments', from, to],
-    queryFn: () => unwrap(api.api.owner.payments.$get({ query: { from, to } })),
-  });
-  const rows = q.data?.payments ?? [];
-  const total = rows.reduce((s, p) => s + p.amount, 0);
-  const cols =
-    'grid grid-cols-[100px_minmax(0,1.3fr)_80px_minmax(0,1fr)_110px_110px_64px] gap-3 max-lg:grid-cols-[100px_minmax(0,1fr)_110px_64px]';
-  const wide = 'max-lg:hidden';
-  const remove = async () => {
-    if (del == null) return;
-    try {
-      await unwrap(
-        api.api.owner.payments[':paymentId'].$delete({ param: { paymentId: String(del) } }),
-      );
-      await qc.invalidateQueries({ queryKey: ['owner-payments'] });
-      await qc.invalidateQueries({ queryKey: ['owner-dashboard'] });
-      toast('Payment deleted');
-    } catch (x) {
-      toast(errorText(x), 'error');
-    }
-    setDel(null);
-  };
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex w-44 flex-col gap-1.5 max-sm:flex-1">
-          <label htmlFor="pay-from" className="ledger-label">
-            From
-          </label>
-          <DateBox id="pay-from" value={from} className={dateBox} onChange={(v) => setFrom(v)} />
-        </div>
-        <div className="flex w-44 flex-col gap-1.5 max-sm:flex-1">
-          <label htmlFor="pay-to" className="ledger-label">
-            To
-          </label>
-          <DateBox id="pay-to" value={to} className={dateBox} onChange={(v) => setTo(v)} />
-        </div>
-        <span className="ml-auto font-mono text-[15px] max-sm:ml-0">
-          {rows.length} payment{rows.length === 1 ? '' : 's'} · Total{' '}
-          <b className="font-semibold">{rupees(total)}</b>
-        </span>
-      </div>
-      <div className={`${cols} ${HEAD}`}>
-        <span>Date</span>
-        <span>Customer</span>
-        <span className={wide}>Mode</span>
-        <span className={wide}>Renewal</span>
-        <span className={wide}>Reference</span>
-        <span className="text-right">Amount</span>
-        <span />
-      </div>
-      <div role="list" className="min-h-0 flex-1 overflow-y-auto">
-        {q.isSuccess && rows.length === 0 && (
-          <p className="m-0 px-2.5 py-6 text-muted-foreground">No payments in these dates.</p>
-        )}
-        {rows.map((p) => (
-          <div
-            key={p.id}
-            role="listitem"
-            className={`${cols} min-h-[48px] items-center border-b border-border px-2.5`}
-          >
-            <span className="font-mono text-sm">{dmy(p.paidOn)}</span>
-            <button
-              type="button"
-              disabled={!p.accountId}
-              onClick={() => p.accountId && onOpen(p.accountId)}
-              className="flex min-w-0 cursor-pointer flex-col text-left hover:underline disabled:cursor-default disabled:no-underline"
-            >
-              <span className="truncate font-semibold">
-                {p.accountName}
-                {!p.accountId && (
-                  <span className="font-normal text-muted-foreground"> · deleted</span>
-                )}
-              </span>
-              <span className="truncate font-mono text-xs text-muted-foreground lg:hidden">
-                {p.mode}
-                {p.months ? ` · till ${dmy(p.validTillAfter)}` : ''}
-              </span>
-            </button>
-            <span className={`${wide} text-sm`}>{p.mode}</span>
-            <span className={`${wide} truncate text-sm text-muted-foreground`}>
-              {p.months
-                ? `${p.planName ? `${p.planName}, ` : ''}${p.months} mo → ${dmy(p.validTillAfter)}`
-                : 'Payment only'}
-            </span>
-            <span className={`${wide} truncate font-mono text-xs`}>{p.reference || '—'}</span>
-            <span className="text-right font-mono text-sm">{rupees(p.amount)}</span>
-            <button
-              type="button"
-              onClick={() => setDel(p.id)}
-              className="h-10 cursor-pointer text-sm text-destructive"
-            >
-              Delete
-            </button>
-          </div>
-        ))}
-      </div>
-      <ConfirmDelete
-        open={del != null}
-        title={['Delete', 'Payment']}
-        text="Delete this payment? Valid Till is not changed back; set it by hand if needed."
         onCancel={() => setDel(null)}
         onConfirm={() => void remove()}
       />

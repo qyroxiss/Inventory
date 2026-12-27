@@ -36,6 +36,9 @@ import { UserError } from './errors.ts';
 
 const { user, session, companies, ownerLog, ownerPlan, ownerPayment } = schema;
 
+/** The Activity entry that says a whole customer was backed up; its date is the last backup. */
+export const FULL_BACKUP = 'Full backup taken';
+
 export type OwnerAccount = {
   id: string;
   name: string;
@@ -59,24 +62,79 @@ export type OwnerAccount = {
   archived: boolean;
   /** Which industry's screens the customer sees (2026-12-24). */
   industry: Industry;
+  /** Trying the software out (2026-12-27); the first renewal ends it. */
+  trial: boolean;
+  /** What they still owe (+) or have paid ahead (−): every charge less every payment. */
+  balance: number;
+  /** Sales and purchases entered, and when the last one was; null when the folder can't be read. */
+  bills: number | null;
+  lastBill: string | null;
+  /** The last backup of all their companies taken from the Owner Panel. */
+  lastBackup: string | null;
 };
+
+/** Companies and bills, counted per account in one folder. */
+async function usageIn(db: Db, folder: string, accountIds: string[]) {
+  const at = (table: string) => sql`${sql.identifier(folder)}.${sql.identifier(table)}`;
+  const mine = sql`c.account_id in (${sql.join(
+    accountIds.map((i) => sql`${i}`),
+    sql`, `,
+  )})`;
+  const bills = (table: string) => sql`
+    select c.account_id, b.created_at from ${at(table)} b
+      join ${at('financial_years')} y on y.book_id = b.book_id
+      join ${at('companies')} c on c.id = y.company_id
+     where ${mine}`;
+  const rows = async <T>(q: ReturnType<typeof sql>) =>
+    ((await db.execute(q)) as unknown as { rows: T[] }).rows;
+  const [nComp, nBills] = await Promise.all([
+    rows<{ id: string; n: string }>(
+      sql`select c.account_id as id, count(*) as n from ${at('companies')} c where ${mine} group by 1`,
+    ),
+    rows<{ id: string; n: string; last: string | Date }>(
+      sql`select account_id as id, count(*) as n, max(created_at) as last
+            from (${bills('sales')} union all ${bills('purchases')}) b group by 1`,
+    ),
+  ]);
+  const companiesOf = new Map(nComp.map((r) => [r.id, Number(r.n)]));
+  const billsOf = new Map(nBills.map((r) => [r.id, r]));
+  return (id: string) => {
+    const b = billsOf.get(id);
+    return {
+      companies: companiesOf.get(id) ?? 0,
+      bills: Number(b?.n ?? 0),
+      lastBill: b ? new Date(b.last).toISOString() : null,
+    };
+  };
+}
+type Usage = Pick<OwnerAccount, 'companies' | 'bills' | 'lastBill'>;
+const UNREAD: Usage = { companies: null, bills: null, lastBill: null };
 
 /** Every main account (extra logins are listed inside their customer), newest first. */
 export async function listAccounts(db: Db, owners: string[]): Promise<OwnerAccount[]> {
   const rows = await accountRows(db, owners);
-  // The companies of a customer with a folder of its own are counted there, a few at a time.
+  // Companies and bills are counted where they are: the older accounts' together in `public`,
+  // each other customer's in its own folder, a few at a time.
+  const older = rows.filter((r) => !r.folder).map((r) => r.account);
+  if (older.length) {
+    const of = await usageIn(
+      db,
+      'public',
+      older.map((a) => a.id),
+    );
+    for (const a of older) Object.assign(a, of(a.id));
+  }
   const own = rows.filter((r) => r.folder);
   for (let i = 0; i < own.length; i += 5)
     await Promise.all(
       own.slice(i, i + 5).map(async ({ account: a, folder }) => {
-        const at = sql`${sql.identifier(folder!)}.companies`;
-        a.companies = await db
-          .execute(sql`select count(*) as n from ${at} where account_id = ${a.id}`)
-          .then((r) => Number((r as unknown as { rows: { n: string }[] }).rows[0]!.n))
+        const usage = await usageIn(db, folder!, [a.id])
+          .then((of): Usage => of(a.id))
           .catch((e: unknown) => {
             console.error(e);
-            return null;
+            return UNREAD;
           });
+        Object.assign(a, usage);
       }),
     );
   return rows.map((r) => r.account);
@@ -86,16 +144,14 @@ async function accountRows(
   db: Db,
   owners: string[],
 ): Promise<{ account: OwnerAccount; folder: string | null }[]> {
-  const [users, comps, seen, subs, plans] = await Promise.all([
+  const [users, seen, subs, plans, owed, backups] = await Promise.all([
     db.select().from(user).where(isNull(user.customerId)).orderBy(desc(user.createdAt)),
-    db.select({ id: companies.accountId, n: count() }).from(companies).groupBy(companies.accountId),
     db
       .select({
         id: sql<string>`coalesce(${user.customerId}, ${user.id})`,
-        at: max(session.updatedAt),
+        at: max(user.lastSignIn),
       })
-      .from(session)
-      .innerJoin(user, eq(user.id, session.userId))
+      .from(user)
       .groupBy(sql`coalesce(${user.customerId}, ${user.id})`),
     db
       .select({ id: user.customerId, n: count() })
@@ -103,8 +159,21 @@ async function accountRows(
       .where(sql`${user.customerId} is not null`)
       .groupBy(user.customerId),
     db.select({ id: ownerPlan.id, name: ownerPlan.name }).from(ownerPlan),
+    db
+      .select({
+        id: ownerPayment.accountId,
+        sum: sql<string>`sum(${ownerPayment.charged} - ${ownerPayment.amount})`,
+      })
+      .from(ownerPayment)
+      .groupBy(ownerPayment.accountId),
+    db
+      .select({ id: ownerLog.accountId, at: max(ownerLog.at) })
+      .from(ownerLog)
+      .where(eq(ownerLog.action, FULL_BACKUP))
+      .groupBy(ownerLog.accountId),
   ]);
-  const nComp = new Map(comps.map((c) => [c.id, Number(c.n)]));
+  const balance = new Map(owed.map((o) => [o.id, Number(o.sum)]));
+  const backup = new Map(backups.map((b) => [b.id, b.at]));
   const last = new Map(seen.map((s) => [s.id, s.at]));
   const nSub = new Map(subs.map((s) => [s.id, Number(s.n)]));
   const planName = new Map(plans.map((p) => [p.id, p.name]));
@@ -112,13 +181,14 @@ async function accountRows(
   return users.map((u) => {
     const owner = owners.includes(u.email.toLowerCase());
     const at = last.get(u.id);
+    const saved = backup.get(u.id);
     const account: OwnerAccount = {
       id: u.id,
       name: u.name,
       email: u.email,
       createdAt: u.createdAt.toISOString(),
       lastSignIn: at ? new Date(at).toISOString() : null,
-      companies: nComp.get(u.id) ?? 0,
+      ...UNREAD,
       blocked: u.blocked,
       validTill: u.validTill,
       status: owner ? 'active' : accountStatus(u, today),
@@ -131,6 +201,9 @@ async function accountRows(
       logins: 1 + (nSub.get(u.id) ?? 0),
       archived: u.archived,
       industry: industryOf(u.industry),
+      trial: u.trial,
+      balance: balance.get(u.id) ?? 0,
+      lastBackup: saved ? new Date(saved).toISOString() : null,
     };
     return { account, folder: u.folder };
   });
@@ -162,6 +235,31 @@ export async function emailTaken(db: Db, email: string) {
 export async function requireAccount(db: Db, id: string) {
   const [u] = await db.select({ id: user.id }).from(user).where(eq(user.id, id));
   if (!u) throw new UserError(ownerMessages.notFound);
+}
+
+/** A new email for one of a customer's logins; the password stays. Returns the one before. */
+export async function setLoginEmail(
+  db: Db,
+  owners: string[],
+  id: string,
+  loginId: string,
+  email: string,
+): Promise<string> {
+  await mainCustomer(db, owners, id);
+  const [login] = (await accountLoginIds(db, id)).includes(loginId)
+    ? await db.select().from(user).where(eq(user.id, loginId))
+    : [];
+  if (!login) throw new UserError(ownerMessages.notFound);
+  const to = email.trim().toLowerCase();
+  // An owner's email would open the Owner Panel, even before that owner has signed up.
+  if (to !== login.email && (owners.includes(to) || (await emailTaken(db, to))))
+    throw new UserError(ownerMessages.emailTaken, { email: ownerMessages.emailTaken });
+  await db.update(user).set({ email: to, updatedAt: new Date() }).where(eq(user.id, loginId));
+  return login.email;
+}
+
+export async function setTrial(db: Db, id: string, trial: boolean) {
+  await db.update(user).set({ trial }).where(eq(user.id, id));
 }
 
 export async function setAccountBlocked(db: Db, owners: string[], id: string, blocked: boolean) {
@@ -399,15 +497,26 @@ export async function deletePlan(db: Db, id: number) {
 
 // ── Renewals and payments ───────────────────────────────────────────────────────
 
-export type RenewInput = {
-  planId: number | null;
-  months: number;
+/** The money side of a payment: all of it can be put right later. */
+export type PaymentInput = {
+  /** What was agreed; left out, a renewal is for exactly what was paid, and a payment alone is
+   *  against what was due before. */
+  charged?: number;
   amount: number;
   mode: string;
   paidOn: string;
   reference: string;
   note: string;
 };
+export type RenewInput = PaymentInput & { planId: number | null; months: number };
+
+const moneyOf = (v: PaymentInput) => ({
+  paidOn: v.paidOn,
+  amount: String(v.amount),
+  mode: v.mode,
+  reference: v.reference.trim() || null,
+  note: v.note.trim() || null,
+});
 
 /**
  * A payment received, and the renewal it pays for: Valid Till moves on by `months` (from the
@@ -428,11 +537,8 @@ export async function renewAccount(
     const tx = raw as unknown as Db;
     await tx.insert(ownerPayment).values({
       accountId: id,
-      paidOn: v.paidOn,
-      amount: String(v.amount),
-      mode: v.mode,
-      reference: v.reference.trim() || null,
-      note: v.note.trim() || null,
+      ...moneyOf(v),
+      charged: String(v.charged ?? (v.months > 0 ? v.amount : 0)),
       planId: plan?.id ?? null,
       months: v.months,
       validTillBefore: u.validTill,
@@ -446,6 +552,7 @@ export async function renewAccount(
         ...(plan && plan.id !== u.planId
           ? { planId: plan.id, maxCompanies: plan.maxCompanies, maxLogins: plan.maxLogins }
           : {}),
+        ...(v.months > 0 ? { trial: false } : {}),
         updatedAt: new Date(),
       })
       .where(eq(user.id, id));
@@ -460,7 +567,10 @@ export type PaymentRow = {
   accountName: string;
   accountEmail: string;
   paidOn: string;
+  charged: number;
   amount: number;
+  /** What the customer owed once this payment was in; 0 for a deleted account. */
+  balanceAfter: number;
   mode: string;
   reference: string;
   note: string;
@@ -468,6 +578,8 @@ export type PaymentRow = {
   months: number;
   validTillBefore: string | null;
   validTillAfter: string | null;
+  /** The customer's Valid Till is still the one this renewal gave, so it can go back. */
+  canUndo: boolean;
 };
 
 /** Payments, newest first: one customer's, or everyone's within From–To. */
@@ -475,14 +587,28 @@ export async function listPayments(
   db: Db,
   by: { accountId?: string; from?: string; to?: string },
 ): Promise<PaymentRow[]> {
+  // Over all of a customer's payments, also those outside From–To.
+  const running = db
+    .select({
+      id: ownerPayment.id,
+      after:
+        sql<string>`sum(${ownerPayment.charged} - ${ownerPayment.amount}) over (partition by ${ownerPayment.accountId} order by ${ownerPayment.paidOn}, ${ownerPayment.id})`.as(
+          'after',
+        ),
+    })
+    .from(ownerPayment)
+    .as('running');
   const rows = await db
     .select({
       p: ownerPayment,
+      after: running.after,
       name: user.name,
       email: user.email,
+      validTill: user.validTill,
       plan: ownerPlan.name,
     })
     .from(ownerPayment)
+    .innerJoin(running, eq(running.id, ownerPayment.id))
     .leftJoin(user, eq(user.id, ownerPayment.accountId))
     .leftJoin(ownerPlan, eq(ownerPlan.id, ownerPayment.planId))
     .where(
@@ -493,13 +619,15 @@ export async function listPayments(
       ),
     )
     .orderBy(desc(ownerPayment.paidOn), desc(ownerPayment.id));
-  return rows.map(({ p, name, email, plan }) => ({
+  return rows.map(({ p, after, name, email, validTill, plan }) => ({
     id: p.id,
     accountId: p.accountId,
     accountName: name ?? p.accountName ?? '',
     accountEmail: email ?? p.accountEmail ?? '',
     paidOn: p.paidOn,
+    charged: Number(p.charged),
     amount: Number(p.amount),
+    balanceAfter: p.accountId ? Number(after) : 0,
     mode: p.mode,
     reference: p.reference ?? '',
     note: p.note ?? '',
@@ -507,15 +635,51 @@ export async function listPayments(
     months: p.months,
     validTillBefore: p.validTillBefore,
     validTillAfter: p.validTillAfter,
+    canUndo: canUndo(p, validTill),
   }));
 }
 
-/** A payment entered by mistake; Valid Till is left as it is (change it by hand if needed). */
-export async function deletePayment(db: Db, id: number) {
+const canUndo = (
+  p: { accountId: string | null; months: number; validTillAfter: string | null },
+  validTill: string | null,
+) => !!p.accountId && p.months > 0 && p.validTillAfter === validTill;
+
+async function getPayment(db: Db, id: number) {
   const [p] = await db.select().from(ownerPayment).where(eq(ownerPayment.id, id));
   if (!p) throw new UserError('Payment not found.');
-  await db.delete(ownerPayment).where(eq(ownerPayment.id, id));
   return p;
+}
+
+/** A payment typed wrong: its money, date and notes. The renewal it gave stays. Returns the one
+ *  before. */
+export async function updatePayment(db: Db, id: number, v: PaymentInput & { charged: number }) {
+  const before = await getPayment(db, id);
+  await db
+    .update(ownerPayment)
+    .set({ ...moneyOf(v), charged: String(v.charged) })
+    .where(eq(ownerPayment.id, id));
+  return before;
+}
+
+/** A payment entered by mistake. `undo`: Valid Till goes back to what it was before the renewal,
+ *  as long as nothing has changed it since; otherwise it stays (change it by hand if needed). */
+export async function deletePayment(db: Db, id: number, undo = false) {
+  const p = await getPayment(db, id);
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    let undone = false;
+    if (undo && p.accountId) {
+      const [u] = await tx.select().from(user).where(eq(user.id, p.accountId));
+      undone = !!u && canUndo(p, u.validTill);
+      if (undone)
+        await tx
+          .update(user)
+          .set({ validTill: p.validTillBefore, updatedAt: new Date() })
+          .where(eq(user.id, p.accountId));
+    }
+    await tx.delete(ownerPayment).where(eq(ownerPayment.id, id));
+    return { ...p, undone };
+  });
 }
 
 // ── One customer in full ─────────────────────────────────────────────────────────
@@ -529,7 +693,7 @@ export async function customerDetails(db: Db, owners: string[], id: string, book
     .where(sql`${user.id} = ${id} or ${user.customerId} = ${id}`)
     .orderBy(asc(user.createdAt));
   const seen = await db
-    .select({ id: session.userId, at: max(session.updatedAt), n: count() })
+    .select({ id: session.userId, n: count() })
     .from(session)
     .where(
       inArray(
@@ -538,10 +702,11 @@ export async function customerDetails(db: Db, owners: string[], id: string, book
       ),
     )
     .groupBy(session.userId);
-  const last = new Map(seen.map((s) => [s.id, s]));
-  const [payments, index] = await Promise.all([
+  const signedIn = new Map(seen.map((s) => [s.id, Number(s.n)]));
+  const [payments, index, history] = await Promise.all([
     listPayments(db, { accountId: id }),
     books ? listBookIndex(books, id) : [],
+    listOwnerLog(db, 100, id),
   ]);
   return {
     profile: {
@@ -554,20 +719,19 @@ export async function customerDetails(db: Db, owners: string[], id: string, book
     industry: industryOf(u.industry),
     planId: u.planId,
     limits: { maxCompanies: u.maxCompanies, maxLogins: u.maxLogins },
-    logins: loginRows.map((l) => {
-      const s = last.get(l.id);
-      return {
-        id: l.id,
-        name: l.name,
-        email: l.email,
-        main: l.id === id,
-        blocked: l.blocked,
-        createdAt: l.createdAt.toISOString(),
-        lastSignIn: s?.at ? new Date(s.at).toISOString() : null,
-        signedIn: Number(s?.n ?? 0),
-      };
-    }),
+    logins: loginRows.map((l) => ({
+      id: l.id,
+      name: l.name,
+      email: l.email,
+      main: l.id === id,
+      blocked: l.blocked,
+      createdAt: l.createdAt.toISOString(),
+      lastSignIn: l.lastSignIn?.toISOString() ?? null,
+      signedIn: signedIn.get(l.id) ?? 0,
+    })),
     payments,
+    /** What was done to this customer from the Owner Panel, newest first. */
+    history,
     /** Their own folder's name; null = `public`. */
     folder: u.folder,
     folderOpen: !!books,
@@ -590,6 +754,12 @@ export async function ownerDashboard(db: Db, owners: string[], today = indiaToda
   const expiring = live
     .filter((a) => a.status === 'active' && a.validTill && a.validTill <= soonTill)
     .sort((a, b) => a.validTill!.localeCompare(b.validTill!));
+  // Past their date but not blocked: these can still be brought back (2026-12-27).
+  const expired = live
+    .filter((a) => a.status === 'expired')
+    .sort((a, b) => b.validTill!.localeCompare(a.validTill!));
+  const due = live.filter((a) => a.balance > 0).sort((a, b) => b.balance - a.balance);
+  const who = (a: OwnerAccount) => ({ id: a.id, name: a.name, email: a.email, phone: a.phone });
   const monthFrom = `${today.slice(0, 8)}01`;
   const fyStartYear =
     Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
@@ -615,13 +785,13 @@ export async function ownerDashboard(db: Db, owners: string[], today = indiaToda
     blocked: by('blocked'),
     archived: all.length - live.length,
     expiringIn7: expiring.filter((a) => a.validTill! <= addDaysIso(today, 7)).length,
-    expiring: expiring.map((a) => ({
-      id: a.id,
-      name: a.name,
-      email: a.email,
-      phone: a.phone,
-      validTill: a.validTill!,
-    })),
+    expiring: expiring.map((a) => ({ ...who(a), validTill: a.validTill! })),
+    expiredList: expired.map((a) => ({ ...who(a), validTill: a.validTill! })),
+    trials: live.filter((a) => a.trial).length,
+    due: {
+      total: due.reduce((n, a) => n + a.balance, 0),
+      customers: due.map((a) => ({ ...who(a), balance: a.balance })),
+    },
     paidThisMonth: month,
     paidThisYear: { ...year, from: fyFrom },
     recent,
@@ -655,9 +825,18 @@ export async function logOwner(
   await db.insert(ownerLog).values({ byEmail, action, accountId, accountEmail, details });
 }
 
-/** The latest Owner Panel changes, newest first. */
-export async function listOwnerLog(db: Db, limit = 500): Promise<OwnerLogRow[]> {
-  const rows = await db.select().from(ownerLog).orderBy(desc(ownerLog.id)).limit(limit);
+/** The latest Owner Panel changes, newest first: all of them, or one customer's. */
+export async function listOwnerLog(
+  db: Db,
+  limit = 500,
+  accountId?: string,
+): Promise<OwnerLogRow[]> {
+  const rows = await db
+    .select()
+    .from(ownerLog)
+    .where(accountId ? eq(ownerLog.accountId, accountId) : undefined)
+    .orderBy(desc(ownerLog.id))
+    .limit(limit);
   return rows.map((r) => ({
     id: r.id,
     at: r.at.toISOString(),

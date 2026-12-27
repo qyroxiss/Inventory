@@ -60,6 +60,13 @@ export async function accountBlockedMessage(db: Db, by: { email?: string; id?: s
 
 export function createAccountAuth(db: Db, opts: AccountAuthOptions) {
   const owners = new Set((opts.ownerEmails ?? []).map((e) => e.toLowerCase()));
+  // Kept on the login itself (2026-12-27): the session's own date is gone after a logout.
+  const signedIn = async (s: { userId: string; updatedAt: Date }) => {
+    await db
+      .update(schema.user)
+      .set({ lastSignIn: s.updatedAt })
+      .where(eq(schema.user.id, s.userId));
+  };
   return betterAuth({
     secret: opts.secret,
     baseURL: opts.baseURL,
@@ -80,6 +87,9 @@ export function createAccountAuth(db: Db, opts: AccountAuthOptions) {
     // backup code), for accounts that turned it on: the Super Admin's, from the Owner Panel.
     plugins: [twoFactor({ issuer: 'Q Inventory' })],
     emailAndPassword: { enabled: true },
+    databaseHooks: {
+      session: { create: { after: signedIn }, update: { after: signedIn } },
+    },
     // Always on (better-auth only turns it on when NODE_ENV is production), and counted in the
     // database so every instance shares it: 100 requests a minute per address, sign-in and
     // sign-up 3 per 10 seconds (security review, 2026-11-15).
@@ -116,6 +126,7 @@ export type AccountAuth = ReturnType<typeof createAccountAuth>;
 /** Owner Panel: a new email-and-password account. Returns its id. */
 export async function createCustomerAccount(
   auth: AccountAuth,
+  db: Db,
   v: { name: string; email: string; password: string },
 ) {
   const res = await auth.api.signUpEmail({
@@ -124,6 +135,7 @@ export async function createCustomerAccount(
   // Sign-up signs the new account in; the owner isn't that account, so drop the session.
   const ctx = await auth.$context;
   await ctx.internalAdapter.deleteUserSessions(res.user.id);
+  await db.update(schema.user).set({ lastSignIn: null }).where(eq(schema.user.id, res.user.id));
   return res.user.id;
 }
 

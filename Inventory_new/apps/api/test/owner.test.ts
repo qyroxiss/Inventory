@@ -57,7 +57,10 @@ describe('Owner Panel', () => {
   });
 
   test('before the owner exists, only the owner may sign up', async () => {
-    expect((await owner('GET', '/api/setup')).body).toEqual({ ownerSignUp: true });
+    expect((await owner('GET', '/api/setup')).body).toEqual({
+      ownerSignUp: true,
+      support: null,
+    });
     const r = await client()('POST', '/api/auth/sign-up/email', {
       name: 'X',
       email: 'x@example.com',
@@ -71,7 +74,10 @@ describe('Owner Panel', () => {
       password: 'boss-pass-1',
     });
     expect(ok.status).toBe(200);
-    expect((await owner('GET', '/api/setup')).body).toEqual({ ownerSignUp: false });
+    expect((await owner('GET', '/api/setup')).body).toEqual({
+      ownerSignUp: false,
+      support: null,
+    });
     expect((await owner('GET', '/api/account')).body.owner).toBe(true);
   });
 

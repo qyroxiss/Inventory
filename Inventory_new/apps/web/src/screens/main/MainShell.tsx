@@ -130,6 +130,7 @@ export function MainShell() {
     onFind: () => setFindOpen(true),
     onYear: () => setYearOpen(true),
     onLogout: () => setLogoutAsk(true),
+    onAccount: account.data ? () => void navigate({ to: '/account' }) : undefined,
   };
 
   return (
@@ -188,7 +189,16 @@ export function MainShell() {
         </span>
         <BrandLine />
         <span className="flex-1" />
-        {account.data && <span className="truncate max-md:hidden">{account.data.email}</span>}
+        {account.data && (
+          <button
+            type="button"
+            title="Your plan, help and password"
+            onClick={() => void navigate({ to: '/account' })}
+            className="min-w-0 cursor-pointer truncate underline underline-offset-2 hover:text-foreground"
+          >
+            My Account: {account.data.email}
+          </button>
+        )}
         <span>
           {fy}&nbsp;&nbsp;·&nbsp;&nbsp;v{brand.version}
         </span>

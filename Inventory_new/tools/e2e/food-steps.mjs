@@ -17,6 +17,12 @@ export async function foodCustomer({ p, check, go, shot }) {
     await d.locator('#own-companies').fill('3');
     await shot('00-owner-industry');
     await d.getByRole('button', { name: /Create/ }).click();
+    // The sign-in to send them, then Close.
+    await p.locator('#share-text').waitFor({ timeout: 10_000 });
+    await p
+      .getByRole('dialog', { name: 'Login Details', exact: true })
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
     await p.getByRole('tab', { name: 'Customers' }).click();
     const row = p.getByRole('listitem').filter({ hasText: CUSTOMER.name });
     await row.waitFor({ timeout: 10_000 });

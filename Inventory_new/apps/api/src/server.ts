@@ -2,6 +2,7 @@
 //   DATABASE_URL set   -> Postgres (production on the VPS)
 //   otherwise          -> PGlite in ./.data/pglite (local development, no install needed)
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,6 +66,20 @@ const ownerEmails = parseOwnerEmails(process.env.OWNER_EMAILS);
 if (!localAccount && !ownerEmails.length)
   console.warn('OWNER_EMAILS not set - nobody can open the Owner Panel or create accounts.');
 
+// The commit this server was started from, for the Owner Panel's Settings: after an update the
+// site's files are new at once, but the server only once it is restarted.
+function commit() {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
 const trustedOrigins = (process.env.TRUSTED_ORIGINS ?? 'http://localhost:5173').split(',');
 const app = createApp({
   db,
@@ -81,6 +96,7 @@ const app = createApp({
         ownerEmails,
       }),
   secureCookies: baseURL.startsWith('https://'),
+  version: { version: commit(), startedAt: new Date().toISOString() },
 });
 
 // On the VPS (CloudPanel Node.js site, 2026-12-06) this one server also sends the website:

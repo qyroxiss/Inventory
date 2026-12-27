@@ -276,6 +276,18 @@ export {
   type AccountStatus,
 } from './owner.ts';
 export {
+  balanceText,
+  loginMessage,
+  receiptMessage,
+  receiptNo,
+  renewalMessage,
+  rupeesText,
+  whatsappLink,
+  whatsappNumber,
+  type ShareLanguage,
+  type Support,
+} from './owner-share.ts';
+export {
   VCHR_KINDS,
   emptyDashboard,
   weekLabels,
@@ -450,3 +462,13 @@ export {
   purchaseLineOf,
   sheetCell,
 } from './supplier-import.ts';
+export {
+  CUSTOMER_SHOWS,
+  QUIET_DAYS,
+  customerIs,
+  sortCustomers,
+  suggestPassword,
+  type CustomerShow,
+  type CustomerSort,
+  type ListedCustomer,
+} from './owner-list.ts';

@@ -6,6 +6,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api } from '../api.ts';
 import { ConfirmUpdate } from './Dialog.tsx';
+import { Icon } from './Icon.tsx';
 import { Logo } from './Logo.tsx';
 import { getAccount, logoutAccount } from '../lib/account.ts';
 import { setTheme, useTheme } from '../lib/theme.ts';
@@ -15,7 +16,9 @@ const today = () =>
     .toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
     .replace(/\//g, '-');
 
-/** Signed-in account and its Logout. Shows nothing when signed out, or on desktop. */
+const PERSON = 'M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5c0-4 3.2-6.5 7.5-6.5s7.5 2.5 7.5 6.5';
+
+/** Signed-in account (it opens My Account) and its Logout. Shows nothing when signed out, or on desktop. */
 function AccountChip() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -33,9 +36,16 @@ function AccountChip() {
 
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span className="truncate font-mono text-[13px] text-muted-foreground max-md:hidden">
-        {account.data.email}
-      </span>
+      <button
+        type="button"
+        title="My Account"
+        aria-label="My Account"
+        onClick={() => void navigate({ to: '/account' })}
+        className="flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-full border border-border px-3.5 text-muted-foreground hover:border-foreground max-md:flex-none"
+      >
+        <Icon d={PERSON} size={16} />
+        <span className="truncate font-mono text-[13px] max-md:hidden">{account.data.email}</span>
+      </button>
       <button
         type="button"
         onClick={() => setAsk(true)}

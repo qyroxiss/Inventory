@@ -27,6 +27,9 @@ export const ownerMessages = {
   // Delete an account for good (2026-12-26)
   nameMismatch: "The name typed is not this customer's name. Nothing was deleted.",
   deleteFailed: 'The account was not deleted, and nothing was changed. Please try again.',
+  // Settings and payments (2026-12-27)
+  supportPhone: 'Enter a mobile number customers can call or WhatsApp.',
+  companyNameMismatch: "The name typed is not this company's name. Nothing was deleted.",
   dataUnavailable:
     "This customer's data can not be opened right now. Please try again in a minute.",
 };

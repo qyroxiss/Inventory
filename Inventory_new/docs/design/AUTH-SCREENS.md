@@ -19,7 +19,7 @@ The other directions on the canvas (A–A5, B, C) are kept for reference only.
   - After Create Account or Sign In, it goes straight to Company & Year Setup (the canvas shows a "Signed In" stand-in whose **Continue** opens the A6 artboard).
   - **Create Account:** Name, Email, Password + Confirm (8+ characters), **Create Account →**.
   - **Messages:** the sign-in system's own wording: `Required`, `Invalid email`, `Invalid email or password`, `Password too short`, `User already exists. Use another email.`; plus MDA's `Passwords do not match`.
-- **No "Forgot password?"** until an email service is chosen.
+- **No "Forgot password?"**: customers contact support, who set a new one (owner, 2026-12-27, for security).
 - S1 (Journal page) and S2 (Financial year) are on the canvas for reference.
 
 ## Where it lives in code

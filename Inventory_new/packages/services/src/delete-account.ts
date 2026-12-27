@@ -3,7 +3,8 @@
 // Archive is the gentler choice (nothing is lost); a backup can be taken first.
 
 import { ownerMessages } from '@qi/core';
-import { eq, inArray, schema, type CustomerFolders, type Db } from '@qi/db';
+import { and, eq, inArray, schema, type CustomerFolders, type Db } from '@qi/db';
+import { deleteCompany } from './companies.ts';
 import { UserError } from './errors.ts';
 import { accountLoginIds, logOwner, mainCustomer } from './owner.ts';
 
@@ -51,6 +52,27 @@ const same = (a: string, b: string) => {
   const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   return plain(a) === plain(b);
 };
+
+/** One company of a customer, deleted by the Super Admin (2026-12-27) as the customer's own Delete
+ *  does it. `books` is the customer's folder; the company's name is typed to be sure. */
+export async function deleteCustomerCompany(
+  books: Db,
+  accountId: string,
+  companyId: string,
+  typedName: string,
+): Promise<string> {
+  const [c] = await books
+    .select({ name: companies.compName })
+    .from(companies)
+    .where(and(eq(companies.accountId, accountId), eq(companies.id, companyId)));
+  if (!c) throw new UserError('Company not found.');
+  if (!same(c.name, typedName))
+    throw new UserError(ownerMessages.companyNameMismatch, {
+      name: ownerMessages.companyNameMismatch,
+    });
+  await deleteCompany(books, accountId, companyId);
+  return c.name;
+}
 
 /** `typedName` is the customer's name as the Super Admin typed it: proof that this one is meant. */
 export async function deleteAccount(

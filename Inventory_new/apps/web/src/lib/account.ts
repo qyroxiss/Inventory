@@ -106,6 +106,11 @@ export const disableTwoFactor = async (password: string) => {
   await post('two-factor/disable', { password });
 };
 
+/** One's own password (My Account); every other device is signed out. */
+export const changePassword = async (currentPassword: string, newPassword: string) => {
+  await post('change-password', { currentPassword, newPassword, revokeOtherSessions: true });
+};
+
 export const createAccount = async (name: string, email: string, password: string) => {
   await post('sign-up/email', { name: name.trim(), email: email.trim(), password });
 };

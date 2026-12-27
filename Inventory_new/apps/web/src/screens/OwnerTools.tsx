@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Waiting } from '../components/Logo.tsx';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
-import { api, unwrap } from '../api.ts';
+import { api, unwrap, type OkBody } from '../api.ts';
 import { Dialog } from '../components/Dialog.tsx';
 import { LabeledField } from '../components/ledger.tsx';
 import { toast } from '../components/Toast.tsx';
@@ -23,74 +23,99 @@ const btnMain =
   'flex h-11 cursor-pointer items-center bg-primary px-5 text-[15px] font-semibold text-primary-foreground disabled:opacity-60';
 
 const stamp = (iso: string) =>
-  new Date(iso).toLocaleString('en-IN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  new Date(iso)
+    .toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    .replace(/\//g, '-');
 
-export function ActivityDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Dates are kept as 2027-03-31 in the record and read as 31-03-2027. */
+const readable = (details: string) => details.replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, '$3-$2-$1');
+
+type LogRow = OkBody<Awaited<ReturnType<(typeof api.api.owner.log)['$get']>>>['log'][number];
+
+/** Changes, newest first; one customer's own list leaves the account out. */
+export function ActivityRows({ rows, whose = true }: { rows: LogRow[]; whose?: boolean }) {
+  const cols = whose
+    ? 'sm:grid-cols-[160px_190px_minmax(0,1fr)_minmax(0,1.6fr)]'
+    : 'sm:grid-cols-[160px_190px_minmax(0,1fr)]';
+  const row = `grid ${cols} grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5`;
+  return (
+    <>
+      <div
+        className={`${row} border-b-2 border-foreground px-2.5 pb-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:hidden`}
+      >
+        <span>When</span>
+        <span>What</span>
+        {whose && <span>Account</span>}
+        <span>Details</span>
+      </div>
+      {rows.map((r) => (
+        <div
+          key={r.id}
+          role="listitem"
+          className={`${row} min-h-[44px] items-center border-b border-border px-2.5 py-2 text-sm max-sm:border-t-0`}
+        >
+          <span className="font-mono text-xs text-muted-foreground max-sm:order-2 max-sm:text-right">
+            {stamp(r.at)}
+          </span>
+          <span className="font-semibold max-sm:order-1">{r.action}</span>
+          {whose && (
+            <span className="truncate font-mono text-xs max-sm:order-3 max-sm:col-span-2">
+              {r.accountEmail || '—'}
+            </span>
+          )}
+          <span
+            title={readable(r.details)}
+            className="min-w-0 truncate text-muted-foreground max-sm:order-4 max-sm:col-span-2 max-sm:whitespace-normal max-sm:break-words"
+          >
+            {readable(r.details)}
+          </span>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Every change made from the Owner Panel. */
+export function ActivityView() {
   const q = useQuery({
     queryKey: ['owner-log'],
     queryFn: () => unwrap(api.api.owner.log.$get()),
-    enabled: open,
     staleTime: 0,
   });
   const [find, setFind] = useState('');
   const f = find.trim().toLowerCase();
   const rows = (q.data?.log ?? []).filter(
-    (r) => !f || [r.action, r.accountEmail, r.details].some((v) => v.toLowerCase().includes(f)),
+    (r) =>
+      !f ||
+      [r.action, r.accountEmail, readable(r.details)].some((v) => v.toLowerCase().includes(f)),
   );
-  const cols =
-    'grid grid-cols-[150px_150px_minmax(0,1fr)_minmax(0,1fr)] gap-3 max-sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
   return (
-    <Dialog open={open} onClose={onClose} title={['Owner', 'Activity']} className="w-[860px]">
-      <div className="px-[26px] pt-3 max-sm:px-4">
-        <input
-          aria-label="Search activity"
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          placeholder="Search action, email or details…"
-          className="h-[42px] w-full field-box px-3 text-[15px] outline-none"
-        />
-      </div>
-      <div
-        className={`${cols} mt-3 border-y border-border px-[26px] py-2.5 font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground max-sm:px-4`}
-      >
-        <span>When</span>
-        <span>Action</span>
-        <span className="max-sm:hidden">Account</span>
-        <span className="max-sm:hidden">Details</span>
-      </div>
-      <div className="h-[50vh] overflow-y-auto">
-        {q.isPending && <Waiting className="px-[26px] py-6" />}
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <input
+        aria-label="Search activity"
+        value={find}
+        onChange={(e) => setFind(e.target.value)}
+        placeholder="Search what was done, an email or details…"
+        className="h-[42px] w-96 max-w-full field-box px-3 text-[15px] outline-none max-sm:w-full"
+      />
+      <div role="list" className="min-h-0 flex-1 overflow-y-auto">
+        {q.isPending && <Waiting className="px-2.5 py-6" />}
+        {q.isError && <p className="m-0 px-2.5 py-6 text-destructive">{q.error.message}</p>}
         {q.isSuccess && rows.length === 0 && (
-          <p className="m-0 px-[26px] py-8 text-center text-sm text-muted-foreground">
-            Nothing recorded yet.
+          <p className="m-0 px-2.5 py-6 text-[15px] text-muted-foreground">
+            {f ? 'Nothing matches the search.' : 'Nothing recorded yet.'}
           </p>
         )}
-        {rows.map((r) => (
-          <div
-            key={r.id}
-            className={`${cols} items-center border-b border-border px-[26px] py-2 text-sm max-sm:px-4`}
-          >
-            <span className="font-mono text-xs text-muted-foreground">{stamp(r.at)}</span>
-            <span className="font-semibold">{r.action}</span>
-            <span className="truncate font-mono text-xs max-sm:col-span-2">
-              {r.accountEmail || '—'}
-            </span>
-            <span className="truncate text-muted-foreground max-sm:col-span-2">{r.details}</span>
-          </div>
-        ))}
+        {rows.length > 0 && <ActivityRows rows={rows} />}
       </div>
-      <div className="flex justify-end border-t border-border px-[26px] py-3 max-sm:px-4">
-        <button type="button" onClick={onClose} className={btn}>
-          Close
-        </button>
-      </div>
-    </Dialog>
+    </div>
   );
 }
 

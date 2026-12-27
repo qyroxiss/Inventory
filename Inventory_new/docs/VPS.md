@@ -81,6 +81,15 @@ server. The app now lives in the `Inventory_new/` folder of the repository, so o
 
 The server's exact commands (site user, PM2 process) are still to be confirmed on the server.
 
+## The owner's password is forgotten
+
+It can only be reset on the server. The sign-in page has no "Forgot password?" on purpose (owner, 2026-12-27).
+
+## Is the update live?
+
+Owner Panel › Settings › Version shows the version of the website and of the server. They must be the same: if
+the server's is older, the app was not restarted; if the website's is older, it was not built.
+
 ## Limits
 
 Each customer in use holds up to 5 connections, closed again after 10 seconds without work. Postgres
