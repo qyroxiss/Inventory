@@ -117,7 +117,7 @@ export function PurchaseInvoiceScreen() {
           nav={NAV.item}
           value={entry.item}
           items={itemRefs}
-          hint="Type to search by code"
+          hint="Type a code, or scan"
           showCode
           onChange={onItem}
           onBarcode={s.onBarcode}
@@ -135,7 +135,7 @@ export function PurchaseInvoiceScreen() {
           nav={NAV.item}
           value={entry.item}
           items={itemRefs}
-          hint="Type to search by name"
+          hint="Type a name, or scan"
           onChange={onItem}
           onBarcode={s.onBarcode}
         />

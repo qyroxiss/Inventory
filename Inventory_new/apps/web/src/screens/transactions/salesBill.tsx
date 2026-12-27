@@ -53,7 +53,7 @@ import { preferences } from '../../prefs.ts';
 import { defaultVoucherDate, errorText, numberTaken } from '../vouchers/shared.tsx';
 import { PrintInvoice } from './print.tsx';
 import { SaleList } from './SaleList.tsx';
-import { ScanPopups, useScans, type ScanResult } from './scan.tsx';
+import { NewBarcode, useScans, type ScanResult } from './scan.tsx';
 import { Cell, GodownSelect, boxClass, focusNav, useOnce, type LineQty } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.sales.setup.$get>>>;
@@ -482,7 +482,7 @@ export function useSalesBill({
     setSerialError(false);
     if (bySerial(it)) void loadSerials(it, null);
     focusNav(it.saleRate > 0 ? serialNav(NAV.discAmt, 0) : NAV.rate);
-    return { code: it.code, name: it.name, qty: 1, todo, atBoxes: !(it.saleRate > 0) };
+    return { code: it.code, name: it.name, qty: 1, todo };
   };
   /** One more on a line that is on the bill already, at the line's own rate and discount. */
   const oneMore = (i: number, serial?: string): ScanResult => {
@@ -973,7 +973,7 @@ export function SalesPopups({ s }: { s: SalesBill }) {
         defaultNo={editing ?? lastSaved}
         onDone={() => setPrintOpen(false)}
       />
-      <ScanPopups
+      <NewBarcode
         scans={s.scans}
         items={s.itemRefs}
         refetch={async () => (await s.setup.refetch()).data?.items}

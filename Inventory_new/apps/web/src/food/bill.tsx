@@ -61,9 +61,6 @@ export function BillSheet({
   );
 }
 
-/** On a phone the last scan sits beside the part's label, with Scan and the switch below them. */
-export const BESIDE_LABEL = 'max-sm:-order-2 max-sm:flex-1 max-sm:justify-end';
-
 /** The items part of the bill: its label, what's being edited and the Name / Code switch, then the
  *  entry boxes and the table. */
 export function ItemsPart({
@@ -79,7 +76,8 @@ export function ItemsPart({
   editing: number | null;
   byCode: boolean;
   onByCode: (byCode: boolean) => void;
-  /** The Scan button. */
+  /** What the last scan added, and Select Invoice. On a phone they have a line of their own below the
+   *  label and the switch. */
   tools?: ReactNode;
   children: ReactNode;
 }) {
@@ -88,14 +86,16 @@ export function ItemsPart({
       <div className="flex min-h-8.5 flex-none flex-wrap items-center gap-x-3.5 gap-y-1">
         <h2 className="ledger-label m-0 font-medium text-primary-text max-sm:-order-3">{label}</h2>
         {editing !== null && (
-          <span className="flex max-sm:-order-3">
+          <span className="flex">
             <Chip tone="warn">Editing line {editing + 1}</Chip>
           </span>
         )}
         <span className="hidden basis-full max-sm:-order-1 max-sm:block" />
         <span className="ml-auto flex min-w-0 items-center gap-2.5 max-sm:contents">
           {tools}
-          <EntryBy byCode={byCode} onChange={onByCode} />
+          <span className="flex max-sm:-order-2 max-sm:ml-auto">
+            <EntryBy byCode={byCode} onChange={onByCode} />
+          </span>
         </span>
       </div>
       {children}

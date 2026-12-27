@@ -124,7 +124,7 @@ export function SalesInvoiceScreen() {
           nav={NAV.item}
           value={entry.item}
           items={itemRefs}
-          hint={kind === 'code' ? 'Type to search by code' : 'Type to search by name'}
+          hint={kind === 'code' ? 'Type a code, or scan' : 'Type a name, or scan'}
           showCode={kind === 'code'}
           onChange={onItem}
           onBarcode={s.onBarcode}

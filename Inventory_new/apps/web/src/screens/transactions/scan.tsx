@@ -1,7 +1,7 @@
 // Scanning on a bill (owner, 2026-12-26), shared by Sales and Purchase in both looks. A scan puts
 // the item on the bill with quantity 1 at its own rate; the same item again makes it one more.
-//   - From a USB or Bluetooth scanner anywhere on the page, the camera (the Scan button), or a
-//     barcode typed in the item box.
+//   - From a USB or Bluetooth scanner anywhere on the page, or a barcode typed in the item box.
+//     There is no Scan button (owner, 2026-12-27: "manual scan button nhi dena hai").
 //   - A barcode no item has is asked about once: the item picked for it keeps it from then on.
 //   - Scans wait their turn, each working on the bill as the last one left it.
 // What a scanned item does to the bill is in salesBill.tsx and purchaseBill.tsx (`scans.work`).
@@ -13,7 +13,7 @@ import { useAccess } from '../../access.tsx';
 import { api, unwrap } from '../../api.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useNewMaster } from '../../components/NewLedger.tsx';
-import { Bars, ScanButton, ScanDialog, scanSound, useScanner } from '../../components/Scan.tsx';
+import { Bars, scanSound, useScanner } from '../../components/Scan.tsx';
 import { toast, whenToastClosed } from '../../components/Toast.tsx';
 import { fq } from '../../format.ts';
 import { errorText } from '../vouchers/shared.tsx';
@@ -29,8 +29,6 @@ export type Scanned = {
   qty: number;
   /** It waits in the entry boxes for this. */
   todo?: string;
-  /** The boxes have to be reached: the camera's window closes. */
-  atBoxes?: boolean;
 };
 type Job<I> = { scanned: string } | { item: I };
 /** 'unknown': no item has this barcode. Null: a message on the screen says why nothing was added. */
@@ -39,7 +37,6 @@ export type ScanResult = Scanned | 'unknown' | null;
 export function useScans<I extends ScanItem>(saving: boolean) {
   const [queue, setQueue] = useState<Job<I>[]>([]);
   const [unknown, setUnknown] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
   /** The newest first, each item once. */
   const [done, setDone] = useState<(Scanned & { id: number })[]>([]);
   /** The bill's own part, set on every render so it always sees the bill as it is. */
@@ -57,10 +54,9 @@ export function useScans<I extends ScanItem>(saving: boolean) {
         if (r === 'unknown') {
           scanSound(false);
           setUnknown('scanned' in job ? job.scanned : '');
-        } else if (r) {
+        } else if (r)
           setDone((d) => [{ ...r, id: ++id.current }, ...d.filter((x) => x.code !== r.code)]);
-          if (r.atBoxes) setOpen(false);
-        } else scanSound(false);
+        else scanSound(false);
       })
       .catch((err: unknown) => {
         scanSound(false);
@@ -81,8 +77,6 @@ export function useScans<I extends ScanItem>(saving: boolean) {
     work,
     unknown,
     setUnknown,
-    open,
-    setOpen,
     done,
     /** A fresh bill, or another one opened. */
     clear: () => setDone([]),
@@ -109,7 +103,8 @@ export function freshLine(scans: Pick<Scans<ScanItem>, 'done'>, lines: { itemCod
   return last && !last.todo ? { line: lastLineOf(lines, last.code), id: last.id } : null;
 }
 
-/** The Scan button of a bill, with what the last scan added (tap it to change that line). */
+/** Listens for a scanner on a bill and says what the last scan added (tap it to change that line),
+ *  with Select Invoice beside it where the supplier has a bill format. */
 export function ScanTools<I extends ScanItem>({
   scans,
   lines,
@@ -122,8 +117,7 @@ export function ScanTools<I extends ScanItem>({
   lines: { itemCode: string; itemName: string; qty: number }[];
   onEdit: (i: number) => void;
   className?: string;
-  /** Select Invoice in place of the Scan button (a Purchase whose supplier has a bill format). A
-   *  USB scanner still works. */
+  /** Select Invoice: a Purchase whose supplier has a bill format. */
   invoice?: {
     busy: boolean;
     onFile: (file: File) => void;
@@ -132,17 +126,17 @@ export function ScanTools<I extends ScanItem>({
   /** Where the last scan is said on a phone: a line of its own, unless the page has a better place. */
   said?: string;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
+  const here = useRef<HTMLSpanElement>(null);
   // Not while the page is hidden under Stock Item or Ledger Creation ("+ New").
   useScanner(
     (code) => scans.push({ scanned: code }),
-    () => !!button.current?.offsetParent,
+    () => !!here.current?.offsetParent,
   );
   const last = scans.done[0];
   const at = last && !last.todo ? lastLineOf(lines, last.code) : -1;
   return (
     <>
-      <span role="status" className={`flex min-w-0 ${said}`}>
+      <span ref={here} role="status" className={`flex min-w-0 ${said}`}>
         {invoice?.added && !last ? (
           <span key={`file-${invoice.added.id}`} className="scan-last">
             <span className="truncate">
@@ -171,22 +165,15 @@ export function ScanTools<I extends ScanItem>({
           )
         )}
       </span>
-      {invoice ? (
-        <SelectInvoiceButton
-          ref={button}
-          busy={invoice.busy}
-          onFile={invoice.onFile}
-          className={className}
-        />
-      ) : (
-        <ScanButton ref={button} onClick={() => scans.setOpen(true)} className={className} />
+      {invoice && (
+        <SelectInvoiceButton busy={invoice.busy} onFile={invoice.onFile} className={className} />
       )}
     </>
   );
 }
 
-/** The camera's window, and the question about a barcode no item has. */
-export function ScanPopups<I extends ScanItem>({
+/** "Which item is this?": asked once for each new barcode. */
+export function NewBarcode<I extends ScanItem>({
   scans,
   items,
   refetch,
@@ -199,46 +186,6 @@ export function ScanPopups<I extends ScanItem>({
   /** What else the number could be, where billing is by Serial No. */
   note?: string;
 }) {
-  return (
-    <>
-      <ScanDialog
-        open={scans.open}
-        onClose={() => scans.setOpen(false)}
-        onCode={(scanned) => {
-          scanSound(true);
-          scans.push({ scanned });
-        }}
-      >
-        {scans.done.length > 0 && (
-          <ul className="m-0 flex list-none flex-col border-t border-border p-0">
-            {scans.done.slice(0, 3).map((d, i) => (
-              <li
-                key={d.id}
-                className={`flex items-baseline gap-3 border-b border-border px-1 py-2 text-[15px] ${i ? 'text-muted-foreground' : 'scan-fresh font-semibold'}`}
-              >
-                <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                {d.todo ? (
-                  <span className="text-[13.5px] text-amber-700 dark:text-amber-400">{d.todo}</span>
-                ) : (
-                  <span className="font-mono">× {Number(fq(d.qty))}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </ScanDialog>
-      <NewBarcode scans={scans} items={items} refetch={refetch} note={note} />
-    </>
-  );
-}
-
-/** "Which item is this?": asked once for each new barcode. */
-function NewBarcode<I extends ScanItem>({
-  scans,
-  items,
-  refetch,
-  note,
-}: Parameters<typeof ScanPopups<I>>[0]) {
   const barcode = scans.unknown;
   const queryClient = useQueryClient();
   const access = useAccess();
@@ -316,6 +263,8 @@ function NewBarcode<I extends ScanItem>({
               if (e.key !== 'Enter') return;
               e.preventDefault();
               if (find.trim() && shown[0]) pick(shown[0]);
+              // Something scanned while this waits lands in the box: the list stays as it was.
+              else if (looksLikeBarcode(find)) setFind('');
             }}
             className="field-box h-11 w-full min-w-0 px-3 text-[16px] text-foreground outline-none focus-visible:outline-none"
           />
@@ -325,7 +274,6 @@ function NewBarcode<I extends ScanItem>({
               onClick={() => {
                 const made = barcode ?? '';
                 close();
-                scans.setOpen(false);
                 openNew({
                   kind: 'item',
                   barcode: made,

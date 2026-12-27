@@ -32,7 +32,6 @@ import {
 import { DateBox } from '../screens/vouchers/shared.tsx';
 import { SaleArt } from './art.tsx';
 import {
-  BESIDE_LABEL,
   BillLines,
   BillSheet,
   CountButton,
@@ -232,7 +231,7 @@ export function FoodSalesInvoice() {
                 focusNav(NAV.item);
               }}
               tools={
-                <ScanTools scans={s.scans} lines={lines} onEdit={s.editLine} said={BESIDE_LABEL} />
+                <ScanTools scans={s.scans} lines={lines} onEdit={s.editLine} said="max-sm:flex-1" />
               }
             >
               <div className="fd-entry">
@@ -342,7 +341,7 @@ export function FoodSalesInvoice() {
                 notes={(l) => l.serials ?? []}
                 selected={entry.line}
                 fresh={freshLine(s.scans, lines)}
-                empty="No items yet. Choose an item above and press Add."
+                empty="No items yet. Scan an item, or choose one above and press Add."
                 onEdit={s.editLine}
                 onRemove={s.removeLine}
               />

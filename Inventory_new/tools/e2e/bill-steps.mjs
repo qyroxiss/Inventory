@@ -92,12 +92,10 @@ export async function billSteps({ p, check, go, message, billSaved, shot, FOOD }
     await go('/app/purchase-invoice');
     const choose = p.getByRole('button', { name: 'Select Invoice' });
     await pick('#pi-supplier', 'Bharat');
-    await p.getByRole('button', { name: 'Scan', exact: true }).waitFor({ timeout: 5000 });
+    await p.waitForTimeout(700);
     if (await choose.count()) throw new Error('Select Invoice for a supplier with no bill kept');
     await pick('#pi-supplier', SUPPLIER);
     await choose.waitFor({ timeout: 5000 });
-    if (await p.getByRole('button', { name: 'Scan', exact: true }).count())
-      throw new Error('Scan is still there');
     await file().setInputFiles(await bill('SF/26-27/118', FIRST));
     await p.getByRole('dialog', { name: 'New Names' }).waitFor({ timeout: 20_000 });
     await shot('72-purchase-new-names');

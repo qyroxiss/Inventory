@@ -359,7 +359,7 @@ These rules apply to all classic masters unless a master says otherwise.
 | **Unit** | Name* | `Unit Name Already Exists..`; Misc_Pname = long name |
 | **Stock Group** | Name*, GST Rate (text), HSN | Stored only. Nothing cascades down to items. |
 | **Stock Sub Group** | Name*, Under* (stock group) | |
-| **Stock Item** | Code*, Name*, Print Name, Under Sub Group, Unit, Tax Type (Taxable/Non GST/Nil Rated/Exempt), GST Rate (shown only when Taxable: 0, 0.25, 1.5, 3, 5, 6, 9, 12, 18, 28 %), HSN | The code cannot change. Duplicates: `Item Code "<code>" already exists.` / `Item Name is Already Exists..`. Changing Tax Type away from Taxable clears GST Rate. |
+| **Stock Item** | Code*, Name*, Print Name, Under Sub Group, Unit, Tax Type (Taxable/Non GST/Nil Rated/Exempt), GST Rate (from the start, and gone only for Non GST, Nil Rated and Exempt; a rate picked first makes the item Taxable; owner, 2026-12-27: 0, 0.25, 1.5, 3, 5, 6, 9, 12, 18, 28 %), HSN | The code cannot change. Duplicates: `Item Code "<code>" already exists.` / `Item Name is Already Exists..`. Changing Tax Type away from Taxable clears GST Rate. |
 | **Sale Type** | Sale Name*, Prefix (`[A-Za-z0-9\-/]`, max 6, uppercased), Sale By* (Counter/Challan/Invoice/Delivery/Direct/Online, or free text) | Duplicate: `Sale Type "<name>" already exists.` Delete is blocked when used on bills: `"<name>" is used on <n> bill(s) and cannot be removed`. Uses an inline list, not a View dialog. |
 | **City** | (implicit) | `addIfNew`: a case-insensitive match returns the stored spelling, so "pune" typed against "Pune" gives "Pune". |
 
@@ -533,15 +533,18 @@ Invoice item and party lookups show nothing until you type, and match by "contai
   the same.
 - **On a sale or purchase** a scan adds one of the item at the rate the item box would give. The same item again
   makes its last line one more, at the rate and discount that line has. If something is missing (no rate, a
-  Serial No.), the item waits in the entry boxes and the button beside Scan says what to do.
+  Serial No.), the item waits in the entry boxes and the line above them says what to do. A purchase needs its
+  supplier first, as it always did.
+- **No Scan button on the bills** (owner, 2026-12-27): scanning is all it takes. So a phone's camera can't add
+  items there; a Bluetooth scanner can.
 - **Which item:** the one with that barcode, an active one first (an MDA import can bring twins), else the one with
   that Item Code, for a shop that prints its own labels.
 - **A tyre's Serial No. can be scanned too.** On a sale it adds that piece, with its item. On a purchase, serials
   scanned while an item with Serial No. is in the entry boxes are its new pieces.
 - **An unknown barcode** asks "Which item is this?" once and keeps it on the item. That needs the right to use
   Stock Item; without it the item is added to the bill, but the barcode isn't kept.
-- **The camera** (Scan button) reads the barcode on the device itself: no picture is sent anywhere. Browsers allow
-  it only on https or localhost.
+- **The camera** (the Scan button beside Barcode on Stock Item, and only there) reads the barcode on the device
+  itself: no picture is sent anywhere. Browsers allow it only on https or localhost.
 - Returns, vouchers and Stock Journal have no scanning.
 - **Quantity in the table** (2026-12-26, owner): on both bills the Qty. of a line can be typed over in the table
   itself. Enter or leaving the box keeps it; Esc, nothing or 0 leaves the old one. A sale checks the stock first.
@@ -553,8 +556,8 @@ Invoice item and party lookups show nothing until you type, and match by "contai
   button beside Under Group. It takes one of that supplier's bills (PDF, Excel .xlsx or CSV), shows what it read
   each column as, and the owner can change any of them. The format is saved with the ledger
   (`supplier_formats`), and removed when the ledger leaves Sundry Creditors.
-- **Select Invoice.** On a purchase, choosing a supplier with a saved format puts this button in place of Scan. A USB
-  scanner goes on working. The chosen bill's items go into the table with quantity, rate, discount, GST and MRP, and
+- **Select Invoice.** On a purchase, choosing a supplier with a saved format brings this button. A scanner goes on
+  working beside it. The chosen bill's items go into the table with quantity, rate, discount, GST and MRP, and
   its number and date into the supplier's own No. and Date.
 - **Nothing is sent or kept.** The file is read in the browser. Only the columns, the file's name and which of our
   items the supplier's names mean are stored.

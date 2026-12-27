@@ -2,10 +2,11 @@
 //   - useScanner(): a USB or Bluetooth scanner, which types like a very fast keyboard. A scan is
 //     caught wherever the cursor is, and its Enter never presses Save or closes a message.
 //   - ScanDialog: the camera of a phone or laptop, with a box to type a barcode that won't read.
+//     Only Stock Item has it, for an item's barcode; the bills take a scanner's scans by themselves.
 // What a scan does is up to the page (screens/transactions/scan.tsx, Stock Item).
 
 import { cameraReader, cleanBarcode, scanReader } from '@qi/core';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { Dialog } from './Dialog.tsx';
 import { Icon } from './Icon.tsx';
 import './scan.css';
@@ -173,20 +174,15 @@ function Camera({
   );
 }
 
-/** Scan with the camera or type the number. It stays open for the next one, unless `single`. */
+/** Scan one barcode with the camera, or type its number. */
 export function ScanDialog({
   open,
-  single = false,
   onCode,
   onClose,
-  children,
 }: {
   open: boolean;
-  single?: boolean;
   onCode: (code: string) => void;
   onClose: () => void;
-  /** What was scanned so far. */
-  children?: ReactNode;
 }) {
   const touch = matchMedia('(pointer: coarse)').matches;
   // A phone's camera opens by itself; a computer's only when asked for.
@@ -202,7 +198,7 @@ export function ScanDialog({
   const take = (code: string) => {
     if (!code) return;
     onCode(code);
-    if (single) onClose();
+    onClose();
   };
   const enter = () => {
     take(cleanBarcode(typed));
@@ -264,10 +260,9 @@ export function ScanDialog({
             disabled={!typed.trim()}
             className="h-11 flex-none cursor-pointer bg-primary px-5 text-[15px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {single ? 'Use' : 'Add'}
+            Use
           </button>
         </div>
-        {children}
         <div className="flex items-center justify-between gap-4">
           <p className="m-0 text-[13.5px] leading-snug text-muted-foreground">
             {touch
@@ -279,7 +274,7 @@ export function ScanDialog({
             onClick={onClose}
             className="flex h-11 flex-none cursor-pointer items-center border-[1.5px] border-foreground px-5 text-[15px] font-semibold hover:bg-accent"
           >
-            {single ? 'Cancel' : 'Done'}
+            Cancel
           </button>
         </div>
       </div>

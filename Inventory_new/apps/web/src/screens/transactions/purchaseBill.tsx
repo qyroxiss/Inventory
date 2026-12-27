@@ -52,7 +52,7 @@ import { PrintInvoice } from './print.tsx';
 import { billFileProblem } from '../../lib/bill-file.ts';
 import { InvoicePopups, useInvoiceImport } from './invoiceImport.tsx';
 import { PurchaseList } from './PurchaseList.tsx';
-import { ScanPopups, useScans, type ScanResult } from './scan.tsx';
+import { NewBarcode, useScans, type ScanResult } from './scan.tsx';
 import { Cell, GodownSelect, boxClass, dmy, focusNav, useOnce, type LineQty } from './shared.tsx';
 
 type Setup = OkBody<Awaited<ReturnType<typeof api.api.purchases.setup.$get>>>;
@@ -469,7 +469,7 @@ export function usePurchaseBill({
       setSerialError(false);
       focusNav(rate > 0 ? serialNav(NAV.discAmt, 0) : NAV.rate);
       const todo = rate > 0 ? 'scan its Serial No.' : 'enter the Rate';
-      return { code, name, qty: 1, todo, atBoxes: !(rate > 0) };
+      return { code, name, qty: 1, todo };
     }
     const was = i < 0 ? null : lines[i]!;
     const line = purcLine({
@@ -559,7 +559,7 @@ export function usePurchaseBill({
       ),
     };
   };
-  /** Takes the place of Scan once the supplier has a bill format. */
+  /** Select Invoice, once the supplier has a bill format. */
   const invoice = h.supplier?.hasFormat
     ? {
         busy: imports.busy,
@@ -958,7 +958,7 @@ export function PurchasePopups({ s }: { s: PurchaseBill }) {
         defaultNo={editing ?? lastSaved}
         onDone={() => setPrintOpen(false)}
       />
-      <ScanPopups
+      <NewBarcode
         scans={s.scans}
         items={s.itemRefs}
         refetch={async () => (await s.setup.refetch()).data?.items}

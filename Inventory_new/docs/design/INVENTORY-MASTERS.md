@@ -140,7 +140,8 @@ in MDA. There's no View or Print.
   - Item Code \* | Item Name \*
   - Print Name | Under Sub Group
   - Unit | Tax Type
-  - GST Rate | HSN No. when the Tax Type is Taxable; otherwise HSN No. alone
+  - GST Rate | HSN No.; HSN No. alone when the Tax Type is Non GST, Nil Rated or Exempt (2026-12-27; before,
+    GST Rate came only once Taxable was picked, and the owner took it for removed)
   - Purchase Rate | Sale Rate (added; see below)
   - On tablets and phones the fields go to one column. Enter moves through them in that order,
     then to Save Item, or to Update.
@@ -150,7 +151,7 @@ in MDA. There's no View or Print.
   - **Under Sub Group** is an optional list of stock sub groups.
   - **Unit** lists MDA's own hard-coded units (Q-19) and keeps any typed text.
   - **Tax Type:** Taxable, Non GST, Nil Rated, Exempt. Moving away from Taxable clears the GST Rate.
-  - **GST Rate** lists 0% to 28% and keeps typed text.
+  - **GST Rate** lists 0% to 28% and keeps typed text. Picked before the Tax Type, it makes the item Taxable.
   - **Purchase Rate** and **Sale Rate** are added by the owner's choice (2026-10-07).
     - **Sale Rate from MRP** (2026-12-26, owner): typing the MRP fills Sale Rate with the MRP less the item's GST
       Rate, and the box says so ("MRP less 18% GST"). It can be typed over (LOGIC-SPEC §10.3).

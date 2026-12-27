@@ -212,10 +212,10 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
   const created = useRef<string | null>(null);
 
   const actionRef = useRef<HTMLButtonElement>(null);
-  // The Tax Type just picked, for Enter's next stop: the GST Rate field only exists once the
-  // re-render that follows the pick has happened, so the state can't be read yet.
-  const regTypeRef = useRef('');
   const taxable = form.regType === TAXABLE;
+  // There from the start (owner, 2026-12-27: on a new item it seemed to be gone); only goods without
+  // GST have none.
+  const gstBox = taxable || !form.regType;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['stock-items'] });
   const set = (patch: Partial<Form>) => setForm((f) => followMrp(f, { ...f, ...patch }));
   /** Another item that has this barcode already. */
@@ -244,7 +244,6 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
   const toAction = () => actionRef.current?.focus();
 
   const clearForm = () => {
-    regTypeRef.current = '';
     setForm(EMPTY);
     setErrors({});
     setEditing(null);
@@ -347,7 +346,6 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
     setListOpen(false);
     setEditing(i);
     setErrors({});
-    regTypeRef.current = i.regType;
     setForm({
       code: i.code,
       name: i.name,
@@ -506,14 +504,19 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
               options={asOptions(TAX_TYPES)}
               placeholder="Select tax type…"
               // Away from Taxable, the GST Rate is cleared (stock_item_page.dart:592-596).
-              onCommit={(regType) => {
-                regTypeRef.current = regType;
-                set(regType === TAXABLE ? { regType } : { regType, gstRate: '' });
-              }}
-              onNext={() => focusId(regTypeRef.current === TAXABLE ? 'si-gst' : 'si-hsn')}
+              onCommit={(regType) =>
+                set(regType === TAXABLE ? { regType } : { regType, gstRate: '' })
+              }
+              // Once the pick has been drawn: goods without GST have no GST Rate box.
+              onNext={() =>
+                setTimeout(
+                  () => document.querySelector<HTMLElement>('#si-gst, #si-hsn')?.focus(),
+                  0,
+                )
+              }
             />
           </FieldRow>
-          {taxable && (
+          {gstBox && (
             <FieldRow id="si-gst" label="GST Rate">
               <SearchSelect
                 id="si-gst"
@@ -521,7 +524,8 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
                 options={asOptions(ITEM_GST_RATES)}
                 placeholder="Select GST rate…"
                 freeText
-                onCommit={(gstRate) => set({ gstRate })}
+                // A rate makes it taxable.
+                onCommit={(gstRate) => set(gstRate ? { gstRate, regType: TAXABLE } : { gstRate })}
                 onNext={() => focusId('si-hsn')}
               />
             </FieldRow>
@@ -668,7 +672,7 @@ export function StockItemScreen({ embedded }: { embedded?: EmbeddedItem } = {}) 
         rowKey={(i) => i.code}
         columns={printColumns}
       />
-      <ScanDialog open={scanOpen} single onCode={scanned} onClose={() => setScanOpen(false)} />
+      <ScanDialog open={scanOpen} onCode={scanned} onClose={() => setScanOpen(false)} />
       <SerialEntryDialog
         open={serialsOpen}
         itemName={form.name || 'Item'}

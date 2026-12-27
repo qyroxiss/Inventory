@@ -1,5 +1,5 @@
 // Select Invoice on a Purchase (owner, 2026-12-26). A supplier whose bill format is kept in Ledger
-// Creation gets this button in place of Scan: the chosen file is read here in the browser, and its
+// Creation gets this button: the chosen file is read here in the browser, and its
 // items go straight into the table with all their details.
 //   - A name we have no item for is asked about once, all of them in one window; the answer is
 //     kept with the supplier, so the next bill needn't ask.

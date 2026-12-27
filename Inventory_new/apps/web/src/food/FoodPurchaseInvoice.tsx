@@ -34,7 +34,6 @@ import {
 import { DateBox } from '../screens/vouchers/shared.tsx';
 import { PurchaseArt } from './art.tsx';
 import {
-  BESIDE_LABEL,
   BillLines,
   BillSheet,
   CountButton,
@@ -199,7 +198,7 @@ export function FoodPurchaseInvoice() {
                   lines={lines}
                   onEdit={s.editLine}
                   invoice={s.invoice}
-                  said={BESIDE_LABEL}
+                  said="max-sm:flex-1"
                 />
               }
             >
@@ -330,7 +329,7 @@ export function FoodPurchaseInvoice() {
                 notes={(l) => (l.desc ?? []).filter((d) => d.trim())}
                 selected={entry.line}
                 fresh={freshLine(s.scans, lines)}
-                empty="No items yet. Choose an item above and press Add."
+                empty="No items yet. Scan an item, or choose one above and press Add."
                 onEdit={s.editLine}
                 onRemove={s.removeLine}
               />

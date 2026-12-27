@@ -129,10 +129,10 @@ movement, Dashboard and section pages (see "The Tyre look"); the bills and vouch
 - Location is optional and starts with the first godown in the list.
 - State and GST aren't shown. The rule is unchanged: same state as the company, CGST + SGST; another
   state, IGST.
-- **Scan** sits on the Items line of both bills (26 Dec 2026), with the line it last added beside it (above it
-  on a phone). A USB scanner needs no button: it works from any box on the page. The line it went to flashes
+- **Scanning needs no button** (owner, 27 Dec 2026): a USB or Bluetooth scanner works from any box on both bills.
+  The Items line says what it last added (on a phone, the line below it). The line it went to flashes
   green, and an unknown barcode asks "Which item is this?" once. The rules are in docs/LOGIC-SPEC.md §10.1.
-- On a purchase, **Select Invoice** takes Scan's place when the supplier's bill format is kept in Ledger Creation
+- On a purchase, **Select Invoice** comes on the Items line when the supplier's bill format is kept in Ledger Creation
   (26 Dec 2026, §10.2). An **MRP** box comes beside Rate when an Admin has chosen it, with the MRP under the Rate in
   the table (§10.3). The Qty. of a line is a box in the table, to type over.
 - The item goes on one line of boxes; Quantity, Rate, discount, Tax and Amount on the next.
