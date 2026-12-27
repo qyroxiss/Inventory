@@ -14,7 +14,7 @@ import {
 import { BackButton } from '../../components/BackButton.tsx';
 import { whenToastClosed } from '../../components/Toast.tsx';
 import { Heading } from '../../components/ledger.tsx';
-import { fq } from '../../format.ts';
+import { faIN, fq } from '../../format.ts';
 import { preferences } from '../../prefs.ts';
 
 /** A field box on these screens: the bordered box, a little tighter than on the masters so a
@@ -483,8 +483,31 @@ export type GridCol<T> = {
   /** CSS grid track. */
   w: string;
   num?: boolean;
-  cell: (line: T, index: number) => string;
+  cell: (line: T, index: number) => ReactNode;
 };
+
+/** The columns with each line's MRP under its Rate, where the company shows it. A column of its
+ *  own pushed Edit and Remove out of sight on a laptop (2026-12-27); the tax columns give the
+ *  Rate the room it needs. */
+export const withMrp = <T,>(cols: GridCol<T>[], mrp?: (line: T) => number): GridCol<T>[] =>
+  !mrp
+    ? cols
+    : cols.map((c) => {
+        if (c.label === 'SGST' || c.label === 'CGST') return { ...c, w: '92px' };
+        if (c.label === 'DisP') return { ...c, w: '60px' };
+        if (c.label !== 'Rate') return c;
+        const cell = (l: T, i: number) => (
+          <>
+            {c.cell(l, i)}
+            {mrp(l) > 0 && (
+              <small className="block text-[11px] leading-[1.1] text-muted-foreground">
+                MRP {faIN(mrp(l))}
+              </small>
+            )}
+          </>
+        );
+        return { ...c, w: '102px', cell };
+      });
 
 /** Changing a quantity in the table itself (owner, 2026-12-26), as a scanned item comes with 1. */
 export type LineQty<T> = {

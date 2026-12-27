@@ -39,6 +39,7 @@ import {
   dmy,
   enterToNext,
   focusNav,
+  withMrp,
   type GridCol,
 } from './shared.tsx';
 
@@ -51,13 +52,14 @@ const NAV = {
   other: 6,
   item: 11,
   qty: 12,
-  rate: 13,
-  discPct: 14,
-  discAmt: 15,
-  add: 16,
-  billDiscPct: 17,
-  billDiscAmt: 18,
-  save: 19,
+  mrp: 13,
+  rate: 14,
+  discPct: 15,
+  discAmt: 16,
+  add: 17,
+  billDiscPct: 18,
+  billDiscAmt: 19,
+  save: 20,
 } as const;
 
 export function SalesInvoiceScreen() {
@@ -346,8 +348,14 @@ export function SalesInvoiceScreen() {
               )}
             </div>
 
-            <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-x-3.5 gap-y-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
-              <div className="col-span-6 grid grid-cols-[1fr_1fr_auto] items-end gap-3.5 max-lg:col-span-3 max-sm:col-span-2 max-sm:grid-cols-2">
+            <div
+              className={`grid items-end gap-x-3.5 gap-y-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2 ${
+                s.showMrp
+                  ? 'grid-cols-[repeat(6,minmax(0,1fr))_auto]'
+                  : 'grid-cols-[repeat(5,minmax(0,1fr))_auto]'
+              }`}
+            >
+              <div className="col-span-full grid grid-cols-[1fr_1fr_auto] items-end gap-3.5 max-lg:col-span-3 max-sm:col-span-2 max-sm:grid-cols-2">
                 {/* The box typed in comes first and the grid follows the same order (Name |
                     Code or Code | Name); the switch starts on Company Settings › Item Entry
                     (user's request, 2026-11-09). */}
@@ -377,6 +385,19 @@ export function SalesInvoiceScreen() {
                   onChange={(qty) => setE({ qty })}
                 />
               </Cell>
+              {/* Beside the Rate, which follows it (Company Settings › Item Entry). Not `si-mrp`:
+                  that is Stock Item's box, which opens over this page from New. */}
+              {s.showMrp && (
+                <Cell id="si-lineMrp" label="MRP">
+                  <NumBox
+                    id="si-lineMrp"
+                    format={fa}
+                    nav={NAV.mrp}
+                    value={entry.mrp}
+                    onChange={s.onMrp}
+                  />
+                </Cell>
+              )}
               <Cell id="si-rate" label="Rate">
                 <NumBox
                   id="si-rate"
@@ -446,7 +467,10 @@ export function SalesInvoiceScreen() {
             )}
 
             <ItemGrid
-              cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState)}
+              cols={withMrp(
+                gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState),
+                s.mrpOfLine,
+              )}
               lines={lines}
               qty={s.lineQty}
               empty={sm.noLines}

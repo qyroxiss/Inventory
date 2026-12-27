@@ -96,6 +96,8 @@ export type Preferences = {
   allowNegativeStock?: boolean;
   /** Show MRP in Purchase Invoice (2026-12-26); left out, it stays as it is. */
   purchaseMrp?: boolean;
+  /** Show MRP in Sales Invoice (2026-12-27); left out, it stays as it is. */
+  salesMrp?: boolean;
   paperSize: 'A4' | 'A5' | 'Letter' | 'Legal';
   paperOrientation: 'portrait' | 'landscape';
 };
@@ -110,6 +112,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
       serialBilling: companies.serialBilling,
       allowNegativeStock: companies.allowNegativeStock,
       purchaseMrp: companies.purchaseMrp,
+      salesMrp: companies.salesMrp,
     })
     .from(companies)
     .where(eq(companies.id, companyId));
@@ -120,6 +123,7 @@ export async function companyPreferences(db: Db, companyId: string): Promise<Pre
     serialBilling: row?.serialBilling ?? true,
     allowNegativeStock: row?.allowNegativeStock ?? false,
     purchaseMrp: row?.purchaseMrp ?? false,
+    salesMrp: row?.salesMrp ?? false,
   };
 }
 
@@ -143,6 +147,7 @@ export async function setCompanyPreferences(
       ...(p.serialBilling === undefined ? {} : { serialBilling: p.serialBilling }),
       ...(p.allowNegativeStock === undefined ? {} : { allowNegativeStock: p.allowNegativeStock }),
       ...(p.purchaseMrp === undefined ? {} : { purchaseMrp: p.purchaseMrp }),
+      ...(p.salesMrp === undefined ? {} : { salesMrp: p.salesMrp }),
     })
     .where(eq(companies.id, companyId));
   return companyPreferences(db, companyId);

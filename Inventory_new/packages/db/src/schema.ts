@@ -248,6 +248,8 @@ export const companies = pgTable(
     /** Tools › Company Settings › "Show MRP in Purchase Invoice" (owner, 2026-12-26): an MRP box
      *  beside Rate; typing an MRP works the Rate out, less the item's GST. Off by default. */
     purchaseMrp: boolean('purchase_mrp').notNull().default(false),
+    /** The same on Sales Invoice, its own choice (2026-12-27). */
+    salesMrp: boolean('sales_mrp').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -812,6 +814,8 @@ export const saleLines = pgTable(
     igstP: numeric('igst_p', { precision: 8, scale: 2 }).notNull().default('0'),
     igstA: numeric('igst_a', { precision: 14, scale: 2 }).notNull().default('0'),
     lineTotal: numeric('line_total', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** The MRP on this bill, when the company shows it (2026-12-27). */
+    mrp: numeric('mrp', { precision: 14, scale: 2 }).notNull().default('0'),
     /** The serial numbers sold on this line, one per line of text (2026-12-02). */
     serials: text('serials'),
   },

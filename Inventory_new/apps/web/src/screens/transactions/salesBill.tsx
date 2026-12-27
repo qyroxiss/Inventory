@@ -33,6 +33,7 @@ import {
   f2,
   isInterState,
   itemOfScan,
+  mrpLessGst,
   saleLine,
   saleMessages as sm,
   saleTotals,
@@ -82,7 +83,7 @@ export type SaleNav = Record<
   | 'save',
   number
 > &
-  Partial<Record<'location', number>>;
+  Partial<Record<'location' | 'mrp', number>>;
 const HEADER = ['saleType', 'billDate', 'location', 'customer', 'other'] as const;
 
 /** The next header box after `from` in this screen's own Enter order. */
@@ -127,6 +128,8 @@ type Header = {
 type Entry = {
   item: Item | null;
   qty: string;
+  /** Shown only when the company asks for it (Company Settings › Item Entry). */
+  mrp: string;
   rate: string;
   discPct: string;
   discAmt: string;
@@ -139,6 +142,7 @@ type Entry = {
 const blankEntry = (): Entry => ({
   item: null,
   qty: fq(0),
+  mrp: fa(0),
   rate: fa(0),
   discPct: '0.00',
   discAmt: fa(0),
@@ -192,6 +196,7 @@ export function useSalesBill({
   // Item Code or Item Name first, as the Admin set it in Company Settings.
   const codeFirst = () => preferences().itemEntry === 'code';
   const [byCode, setByCode] = useState(codeFirst);
+  const showMrp = preferences().salesMrp ?? false;
   const [otherOpen, setOtherOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ saleType?: boolean; customer?: boolean }>({});
@@ -356,17 +361,29 @@ export function useSalesBill({
     focusNav(after(NAV, 'customer'));
   };
 
+  /** The rate an item starts at: its Sale Rate, or its MRP less GST where the MRP is shown. */
+  const startRate = (it: Item) =>
+    it.saleRate > 0 ? it.saleRate : showMrp ? mrpLessGst(it.mrp, it.gstRate) : 0;
+
   const onItem = (it: Item) => {
     setEntry((x) => ({
       ...x,
       item: it,
-      rate: it.saleRate > 0 && num(x.rate) === 0 ? fa(it.saleRate) : x.rate,
+      mrp: fa(showMrp ? it.mrp : 0),
+      rate: showMrp || num(x.rate) === 0 ? fa(startRate(it)) : x.rate,
       serials: x.item?.code === it.code ? x.serials : [],
     }));
     // A serial-numbered item fetches its serial numbers in stock for the boxes.
     if (bySerial(it)) void loadSerials(it, entry.line);
     focusNav(NAV.qty);
   };
+
+  /** A new MRP works the Rate out again, from the GST Rate the item has. */
+  const onMrp = (mrp: string) =>
+    setE({
+      mrp,
+      ...(entry.item && num(mrp) > 0 ? { rate: fa(mrpLessGst(num(mrp), entry.item.gstRate)) } : {}),
+    });
 
   /** What's wrong with selling `qty` of an item, counting the bill's other lines of it (not
    *  `except`): nothing if there's enough in stock, or if stock isn't checked. */
@@ -460,6 +477,7 @@ export function useSalesBill({
       disA,
       gstRate: entry.item.gstRate,
       interState: h.interState,
+      mrp: num(entry.mrp) || undefined,
     });
     if (serialMode) line.serials = boxes;
     setLines((ls) =>
@@ -477,11 +495,12 @@ export function useSalesBill({
    *  being typed for another item goes on the bill first. */
   const toEntry = async (it: Item, serials: string[], todo: string): Promise<ScanResult> => {
     if (entry.item && num(entry.qty) > 0 && !(await addEntry(entry))) return null;
-    const rate = it.saleRate > 0 ? fa(it.saleRate) : fa(0);
-    setEntry({ ...blankEntry(), item: it, qty: fq(1), rate, serials });
+    const rate = startRate(it);
+    const mrp = fa(showMrp ? it.mrp : 0);
+    setEntry({ ...blankEntry(), item: it, qty: fq(1), mrp, rate: fa(rate), serials });
     setSerialError(false);
     if (bySerial(it)) void loadSerials(it, null);
-    focusNav(it.saleRate > 0 ? serialNav(NAV.discAmt, 0) : NAV.rate);
+    focusNav(rate > 0 ? serialNav(NAV.discAmt, 0) : NAV.rate);
     return { code: it.code, name: it.name, qty: 1, todo };
   };
   /** One more on a line that is on the bill already, at the line's own rate and discount. */
@@ -506,11 +525,12 @@ export function useSalesBill({
       unit: it.unit,
       location: h.location.trim() || null,
       qty: 1,
-      rate: it.saleRate,
+      rate: startRate(it),
       disP: 0,
       disA: 0,
       gstRate: it.gstRate,
       interState: h.interState,
+      mrp: showMrp ? it.mrp : undefined,
     });
     if (serial) line.serials = [serial];
     setLines((ls) => [...ls, line]);
@@ -532,7 +552,7 @@ export function useSalesBill({
     }
     if (bySerial(it)) return toEntry(it, [], 'scan its Serial No.');
     const i = lines.findLastIndex((l, k) => l.itemCode === it.code && k !== entry.line);
-    if (i < 0 && !(it.saleRate > 0)) return toEntry(it, [], 'enter the Rate');
+    if (i < 0 && !(startRate(it) > 0)) return toEntry(it, [], 'enter the Rate');
     const problem = await stockProblem(it, i < 0 ? 1 : lines[i]!.qty + 1, i < 0 ? null : i);
     if (problem) {
       toast(problem, 'error');
@@ -567,7 +587,7 @@ export function useSalesBill({
       );
     if (entry.item?.code !== it.code) {
       const i = line(0);
-      if (i < 0 && !(it.saleRate > 0)) return toEntry(it, [serial], 'enter the Rate');
+      if (i < 0 && !(startRate(it) > 0)) return toEntry(it, [serial], 'enter the Rate');
       return i < 0 ? newLine(it, serial) : oneMore(i, serial);
     }
     // Its item is in the entry boxes: the first empty one takes it, and the last one adds the line.
@@ -609,6 +629,7 @@ export function useSalesBill({
       hsnNo: l.hsnNo,
       gstRate: l.sgstP + l.cgstP + l.igstP,
       saleRate: 0,
+      mrp: 0,
       barcode: '',
       isActive: false,
       serialNo: (l.serials?.length ?? 0) > 0,
@@ -617,6 +638,7 @@ export function useSalesBill({
     setEntry({
       item: it,
       qty: fq(l.qty),
+      mrp: fa(l.mrp ?? 0),
       rate: fa(l.rate),
       discPct: f2(l.disP),
       discAmt: fa(l.disA),
@@ -722,6 +744,7 @@ export function useSalesBill({
         disP: l.disP,
         disA: l.disA,
         gstRate: l.sgstP + l.cgstP + l.igstP,
+        mrp: l.mrp,
         ...(l.serials?.length ? { serials: l.serials } : {}),
       })),
     };
@@ -903,6 +926,10 @@ export function useSalesBill({
     onSaleType,
     onCustomer,
     onItem,
+    showMrp,
+    onMrp,
+    /** Each line's MRP for the table, where the company shows it. */
+    mrpOfLine: showMrp ? (l: SaleLine) => l.mrp ?? 0 : undefined,
     scans,
     /** Enter in the item box: a barcode typed there goes on the bill like a scanned one. */
     onBarcode: (text: string, found: number) => scans.typed(data.items, text, found),

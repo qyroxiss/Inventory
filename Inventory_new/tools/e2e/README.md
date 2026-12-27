@@ -26,8 +26,8 @@ by its first scan.
 
 Then `bill-steps.mjs` does the owner's list of 26 Dec 2026: a made-up supplier's bill, printed to a PDF by the
 browser itself, is kept with the ledger and read into a purchase (new names asked once); a quantity is typed
-in the table; Sale Rate comes from the MRP; MRP shows beside Rate on Purchase; every GST page gives its JSON
-and Excel file; and a bank account is reconciled.
+in the table; Sale Rate comes from the MRP; MRP shows beside Rate on Purchase and, by its own
+choice, on Sales; every GST page gives its JSON and Excel file; and a bank account is reconciled.
 
 With `E2E_LOOK=food` the owner first creates a **Food & Dairy** customer, who signs in on the same page.
 Steps 2–7 then run as that customer on the Food & Dairy look, followed by `food-steps.mjs` (its bills,

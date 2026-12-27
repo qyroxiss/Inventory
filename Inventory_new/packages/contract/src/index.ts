@@ -61,6 +61,7 @@ export const preferencesSave = z.object({
   serialBilling: z.boolean().optional(),
   allowNegativeStock: z.boolean().optional(),
   purchaseMrp: z.boolean().optional(),
+  salesMrp: z.boolean().optional(),
 });
 
 /** The Add check (2026-12-03): the bill's lines of the item being added, with that line. */
@@ -311,6 +312,8 @@ const invoiceLine = z.object({
   gstRate: z.number(),
   /** A serial-numbered item's serial numbers, one per piece (2026-12-02). */
   serials: z.array(z.string()).max(10_000).optional(),
+  /** The MRP on this bill, when the company shows it (2026-12-27). */
+  mrp: z.number().min(0).optional(),
 });
 
 /** A sale bill as the screen sends it. Each line's tax is worked out again on the server. */

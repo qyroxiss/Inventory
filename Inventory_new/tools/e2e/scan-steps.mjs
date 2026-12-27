@@ -3,11 +3,11 @@
 
 import { supplierBill } from './steps.mjs';
 
-/** @param {{ p: import('playwright-core').Page, check: Function, go: Function, message: Function, shot: Function, FOOD: boolean }} t */
-export async function scanSteps({ p, check, go, message, shot, FOOD }) {
+/** What a USB scanner does: the code as keys a few milliseconds apart, then Enter.
+ *  @param {import('playwright-core').Page} p */
+export async function scanner(p) {
   const cdp = await p.context().newCDPSession(p);
-  /** What a USB scanner does: the code as keys a few milliseconds apart, then Enter. */
-  const scan = async (code) => {
+  return async (code) => {
     let at = Date.now() / 1000;
     const send = (type, k, text) =>
       cdp.send('Input.dispatchKeyEvent', {
@@ -26,6 +26,11 @@ export async function scanSteps({ p, check, go, message, shot, FOOD }) {
     );
     await p.waitForTimeout(700);
   };
+}
+
+/** @param {{ p: import('playwright-core').Page, check: Function, go: Function, message: Function, shot: Function, FOOD: boolean }} t */
+export async function scanSteps({ p, check, go, message, shot, FOOD }) {
+  const scan = await scanner(p);
   const dialog = () => p.locator('dialog[open]').last();
   const pick = async (sel, text) => {
     const box = p.locator(sel);

@@ -4,6 +4,7 @@
 // nothing of a real supplier is kept with the code. Runs after steps.mjs, in the same book.
 
 import { readFileSync } from 'node:fs';
+import { scanner } from './scan-steps.mjs';
 
 const SUPPLIER = 'Sunrise Foods Agency';
 const GSTIN = '27AABCU9603R1ZN';
@@ -219,6 +220,69 @@ export async function billSteps({ p, check, go, message, billSaved, shot, FOOD }
     await billSaved('79-purchase-mrp-saved');
     const item = (await api('/api/stock-items')).find((i) => i.name === 'Orange Drink 1 L');
     if (Number(item.mrp) !== 118) throw new Error(`the item's own MRP became ${item.mrp}`);
+  });
+
+  await check('sales: MRP beside Rate, turned on by itself', async () => {
+    const mrp = p.locator('#si-lineMrp');
+    const rate = p.locator('#si-rate');
+    const says = async (box, want) => {
+      await p.waitForTimeout(200);
+      if (Number(await box.inputValue()) !== want)
+        throw new Error(`${await box.getAttribute('id')} ${await box.inputValue()}, not ${want}`);
+    };
+    // Purchase shows it already; Sales has its own choice.
+    await go('/app/sales-invoice');
+    await pick('#si-item', 'Orange Drink');
+    await says(rate, 100);
+    if (await mrp.count()) throw new Error('MRP shows before it is chosen');
+    await go('/app/company-settings');
+    await p.getByRole('tab', { name: 'Item Entry' }).click();
+    if (!(await p.getByLabel(/Show MRP in Purchase Invoice/).isChecked()))
+      throw new Error('the Purchase choice is gone');
+    await p.getByLabel(/Show MRP in Sales Invoice/).check();
+    await shot('79a-settings-sales-mrp');
+    await p.getByRole('button', { name: 'Update', exact: true }).click();
+    await p.waitForTimeout(800);
+    await go('/app/sales-invoice');
+    await pick('#si-customer', 'Acme');
+    await pick('#si-item', 'Orange Drink');
+    await says(mrp, 118);
+    await says(rate, 100);
+    await mrp.fill('236');
+    await says(rate, 200);
+    await p.locator('#si-qty').fill('1');
+    await shot('79b-sales-mrp');
+    await p.getByRole('button', { name: /^Add$/ }).click();
+    await qtyOf('Orange Drink 1 L').waitFor({ timeout: 5000 });
+    // The next item starts clean, and the line brings its own MRP back for a change.
+    await says(mrp, 0);
+    await shot('79c-sales-mrp-line');
+    await p.getByRole('button', { name: /^Save$/ }).click();
+    await billSaved('79d-sales-mrp-saved');
+    const [last] = await api('/api/sales');
+    const { bill: b } = await api(`/api/sales/bill?no=${encodeURIComponent(last.billNo)}`);
+    if (b.lines[0].mrp !== 236 || b.lines[0].rate !== 200)
+      throw new Error(`saved as ${JSON.stringify(b.lines[0])}`);
+    const item = (await api('/api/stock-items')).find((i) => i.name === 'Orange Drink 1 L');
+    if (Number(item.mrp) !== 118) throw new Error(`the item's own MRP became ${item.mrp}`);
+  });
+
+  await check('sales: a scanned item with only an MRP comes at that MRP less GST', async () => {
+    const drink = { code: 'MRP2', name: 'Lemon Drink 1 L', unit: 'Nos', regType: 'Taxable' };
+    const data = { ...drink, gstRate: '18%', mrp: '59', opQty: '5', barcode: '8901234500017' };
+    const made = await p.request.post(`${origin()}/api/stock-items`, { data });
+    if (!made.ok()) throw new Error(await made.text());
+    await go('/app/sales-invoice');
+    await pick('#si-customer', 'Acme');
+    const scan = await scanner(p);
+    await scan(data.barcode);
+    await qtyOf(drink.name).waitFor({ timeout: 5000 });
+    // 59 at 18% is 50, and with its GST the bill is the MRP again.
+    for (const text of ['MRP 59.00', '50.00', '59.00']) {
+      const shown = p.getByText(text, { exact: true }).filter({ visible: true });
+      await shown.first().waitFor({ timeout: 5000 });
+    }
+    await shot('79e-sales-mrp-scanned');
   });
   async function supplierDetails() {
     if (FOOD) await p.getByRole('button', { name: /^Other Details/ }).click();

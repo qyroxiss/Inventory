@@ -582,6 +582,9 @@ Invoice item and party lookups show nothing until you type, and match by "contai
   opening an old item changes nothing.
 - **Purchase:** when an Admin ticks **Show MRP in Purchase Invoice** (Company Settings › Item Entry), an MRP box comes
   beside Rate. A new MRP works the Rate out again. It stays on that bill (`purchase_lines.mrp`); Stock Item keeps its own.
+- **Sales (2026-12-27, owner):** the same, by its own tick, **Show MRP in Sales Invoice** (`companies.sales_mrp`,
+  `sale_lines.mrp`). An item brings its MRP and its Sale Rate; without a Sale Rate, the Rate is its MRP less GST, typed
+  or scanned. The printed bill doesn't show the MRP.
 
 ## 11. Company and financial year
 

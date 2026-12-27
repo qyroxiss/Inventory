@@ -5,12 +5,14 @@ import {
   UserError,
   cancelSale,
   cancelStockJournal,
+  companyPreferences,
   createCompany,
   createLedger,
   createSaleType,
   createStockItem,
   createYear,
   listSales,
+  listStockItems,
   listStockJournals,
   listVouchers,
   nextSaleBillNo,
@@ -20,6 +22,7 @@ import {
   savePurchase,
   saveSale,
   saveStockJournal,
+  setCompanyPreferences,
   stockInHand,
   stockJournalLinesOf,
   updateSale,
@@ -89,6 +92,41 @@ describe('Sales Invoice', () => {
       ['Acme Traders', '12 Market Road', '9822012345'],
     ]);
     expect(l.saleTypes.map((t) => t.name)).toEqual(['Counter Sale']);
+  });
+
+  test("an item brings its MRP, and a bill's MRP stays on that bill (2026-12-27)", async () => {
+    const item = { name: 'Orange Drink', unit: 'Pcs', regType: 'Taxable', gstRate: '18%' };
+    await createStockItem(db, ctx.bookId, { code: 'IT03', ...item, mrp: '118', saleRate: '100' });
+    const found = (await saleLookups(db, ctx.bookId)).items.find((i) => i.code === 'IT03');
+    expect(found).toMatchObject({ mrp: 118, saleRate: 100 });
+    await savePurchase(db, ctx, {
+      billNo: 'PB-0002', billDate: '2026-05-01', suppCode: 'AC0001', interState: false,
+      lines: [{ itemCode: 'IT03', itemName: 'Orange Drink', qty: 10, rate: 80, disP: 0, disA: 0, gstRate: 18 }],
+    }); // prettier-ignore
+    const line = { itemCode: 'IT03', itemName: 'Orange Drink', qty: 2, rate: 200, disP: 0, disA: 0, gstRate: 18 }; // prettier-ignore
+    const lines = [{ ...line, mrp: 236 }, { ...bill().lines[0]! }];
+    // The bill discount works the lines out again; the MRP is still theirs.
+    await saveSale(db, ctx, bill({ lines, billDiscAmt: 50 }));
+    const saved = async () => (await saleBill(db, ctx.bookId, 'CS-0001'))!.lines.map((l) => l.mrp);
+    expect(await saved()).toEqual([236, undefined]);
+    expect((await listStockItems(db, ctx.bookId)).find((i) => i.code === 'IT03')!.mrp).toBe(118);
+    await updateSale(db, ctx, bill({ lines: [line] }));
+    expect(await saved()).toEqual([undefined]);
+  });
+
+  test('Show MRP in Sales Invoice is its own choice, off until an Admin turns it on', async () => {
+    const [row] = await db.select({ id: schema.companies.id }).from(schema.companies);
+    const before = await companyPreferences(db, row!.id);
+    expect(before.salesMrp).toBe(false);
+    await setCompanyPreferences(db, row!.id, { ...before, salesMrp: true });
+    const now = { salesMrp: true, purchaseMrp: false };
+    expect(await companyPreferences(db, row!.id)).toMatchObject(now);
+    // A screen from before this setting leaves it as it is.
+    const { salesMrp: _, ...old } = before;
+    void _;
+    await setCompanyPreferences(db, row!.id, { ...old, purchaseMrp: true });
+    const both = { salesMrp: true, purchaseMrp: true };
+    expect(await companyPreferences(db, row!.id)).toMatchObject(both);
   });
 
   test('bill numbers run per sale-type prefix', async () => {

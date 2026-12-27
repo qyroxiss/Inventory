@@ -14,6 +14,8 @@ export type Preferences = {
   allowNegativeStock?: boolean;
   /** Show MRP in Purchase Invoice (2026-12-26); off unless turned on. */
   purchaseMrp?: boolean;
+  /** Show MRP in Sales Invoice (2026-12-27); off unless turned on. */
+  salesMrp?: boolean;
 };
 
 let prefs: Preferences = { itemEntry: 'name', paperSize: 'A4', paperOrientation: 'portrait' };

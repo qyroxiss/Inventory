@@ -55,13 +55,14 @@ const NAV = {
   other: 4,
   item: 11,
   qty: 12,
-  rate: 13,
-  discPct: 14,
-  discAmt: 15,
-  add: 16,
-  billDiscPct: 17,
-  billDiscAmt: 18,
-  save: 19,
+  mrp: 13,
+  rate: 14,
+  discPct: 15,
+  discAmt: 16,
+  add: 17,
+  billDiscPct: 18,
+  billDiscAmt: 19,
+  save: 20,
 } as const;
 
 export function FoodSalesInvoice() {
@@ -276,6 +277,24 @@ export function FoodSalesInvoice() {
                       onChange={(qty) => setE({ qty })}
                     />
                   </Field>
+                  {/* Beside the Rate, which follows it (Company Settings › Item Entry). Not
+                      `si-mrp`: that is Stock Item's box, which opens over this page from New. */}
+                  {s.showMrp && (
+                    <Field
+                      id="si-lineMrp"
+                      label="MRP"
+                      flex="1 1 84px"
+                      className="max-lg:basis-[92px]!"
+                    >
+                      <NumBox
+                        id="si-lineMrp"
+                        format={fa}
+                        nav={NAV.mrp}
+                        value={entry.mrp}
+                        onChange={s.onMrp}
+                      />
+                    </Field>
+                  )}
                   <Field id="si-rate" label="Rate" flex="1 1 84px" className="max-lg:basis-[92px]!">
                     <NumBox
                       id="si-rate"
@@ -337,6 +356,7 @@ export function FoodSalesInvoice() {
                 byCode={s.byCode}
                 interState={h.interState}
                 hsn
+                mrp={s.mrpOfLine}
                 qty={s.lineQty}
                 notes={(l) => l.serials ?? []}
                 selected={entry.line}

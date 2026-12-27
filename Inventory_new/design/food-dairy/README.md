@@ -133,8 +133,8 @@ movement, Dashboard and section pages (see "The Tyre look"); the bills and vouch
   The Items line says what it last added (on a phone, the line below it). The line it went to flashes
   green, and an unknown barcode asks "Which item is this?" once. The rules are in docs/LOGIC-SPEC.md §10.1.
 - On a purchase, **Select Invoice** comes on the Items line when the supplier's bill format is kept in Ledger Creation
-  (26 Dec 2026, §10.2). An **MRP** box comes beside Rate when an Admin has chosen it, with the MRP under the Rate in
-  the table (§10.3). The Qty. of a line is a box in the table, to type over.
+  (26 Dec 2026, §10.2). On both bills an **MRP** box comes beside Rate when an Admin has chosen it for that page, with
+  the MRP under the Rate in the table (§10.3). The Qty. of a line is a box in the table, to type over.
 - The item goes on one line of boxes; Quantity, Rate, discount, Tax and Amount on the next.
 - The item table is always there, headings too, with every column of the usual screen. In a narrow space
   the code and HSN go under the name and each percentage under its amount; on a phone, cards.

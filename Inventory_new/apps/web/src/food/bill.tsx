@@ -384,7 +384,7 @@ export function BillLines<T extends Line>({
   interState: boolean;
   /** An HSN Code column, as on the usual Sales Invoice. */
   hsn?: boolean;
-  /** Each line's MRP, on a Purchase that shows it (Company Settings). */
+  /** Each line's MRP, on a bill that shows it (Company Settings). */
   mrp?: (line: T) => number;
   /** Serial numbers or description lines, after the item. */
   notes: (line: T) => string[];

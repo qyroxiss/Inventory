@@ -139,6 +139,7 @@ export async function saleLookups(db: Db, bookId: string) {
       hsnNo: r.hsnNo,
       gstRate: gstRateNumber(r.gstRate),
       saleRate: Number(r.saleRate),
+      mrp: Number(r.mrp),
       serialNo: r.serialNo,
       isService: r.isService,
     })),
@@ -223,6 +224,8 @@ export type SaleLineInput = {
   gstRate: number;
   /** A serial-numbered item's serial numbers, one per piece (2026-12-02). */
   serials?: string[];
+  /** The MRP on this bill, when the company shows it (2026-12-27). */
+  mrp?: number;
 };
 
 export type SaleInput = {
@@ -330,6 +333,7 @@ async function writeLines(db: Db, saleId: string, lines: SaleLine[], serials: st
       igstP: money(l.igstP),
       igstA: money(l.igstA),
       lineTotal: money(l.lineTotal),
+      mrp: money(l.mrp ?? 0),
       serials: serialsText(serials[i] ?? []),
     })),
   );
@@ -820,6 +824,7 @@ export async function saleBill(db: Db, bookId: string, billNo: string) {
       disA: Number(r.disA),
       gstRate: Number(r.sgstP) + Number(r.cgstP) + Number(r.igstP),
       interState: s.isInterState,
+      ...(Number(r.mrp) ? { mrp: Number(r.mrp) } : {}),
     }),
   }));
   return {

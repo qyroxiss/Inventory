@@ -36,6 +36,7 @@ import {
   dmy,
   enterToNext,
   focusNav,
+  withMrp,
 } from './shared.tsx';
 
 /** Enter follows these numbers (MDA's NumericFocusOrder, with Location now in the header). */
@@ -463,8 +464,9 @@ export function PurchaseInvoiceScreen() {
             )}
 
             <ItemGrid
-              cols={gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState).filter(
-                (c) => c !== MRP || s.mrpOfLine,
+              cols={withMrp(
+                gstCols(byCode ? COLS_CODE_FIRST : COLS_NAME_FIRST, h.interState),
+                s.mrpOfLine,
               )}
               qty={s.lineQty}
               lines={lines}
@@ -562,17 +564,9 @@ const NAME: GridCol<PurcLine> = {
   // Description lines follow the name.
   cell: (l) => [l.itemName, ...(l.desc ?? []).filter((d) => d.trim())].join('  ·  '),
 };
-/** Only where the MRP is shown (Company Settings, 2026-12-26). */
-const MRP: GridCol<PurcLine> = {
-  label: 'MRP',
-  w: '92px',
-  num: true,
-  cell: (l) => (l.mrp ? faIN(l.mrp) : ''),
-};
 const AMOUNTS: GridCol<PurcLine>[] = [
   // Amounts with Indian grouping (1,41,458.40), as read rather than typed (2026-12-05).
   { label: 'Qty.', w: '80px', num: true, cell: (l) => fq(l.qty) },
-  MRP,
   { label: 'Rate', w: '92px', num: true, cell: (l) => faIN(l.rate) },
   { label: 'DisP', w: '62px', num: true, cell: (l) => f2(l.disP) },
   { label: 'DisA', w: '84px', num: true, cell: (l) => faIN(l.disA) },
