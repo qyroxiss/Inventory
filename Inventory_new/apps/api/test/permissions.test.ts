@@ -165,6 +165,10 @@ describe('Role Permissions over HTTP (desktop / local account)', () => {
     expect((await ravi('POST', '/api/stock-items/batch', items)).status).toBe(403);
     expect(await admin('POST', '/api/stock-items/batch', items)).toEqual({ status: 201, body: [{ code: 'IT0001', name: 'Milk 1 L' }] });
     expect((await admin('POST', '/api/stock-items/batch', { items: [] })).status).toBe(400);
+    // A service on a bill becomes a Service item, so it isn't counted in the stock.
+    const work = { items: [{ name: 'Online Backup', hsn: '998315', gstRate: '18%', isService: true }] };
+    expect((await admin('POST', '/api/stock-items/batch', work)).status).toBe(201);
+    expect((await admin('GET', '/api/stock-items')).body).toContainEqual(expect.objectContaining({ name: 'Online Backup', isService: true }));
     expect((await admin('DELETE', at)).status).toBe(200);
     expect((await ravi('GET', at)).body).toEqual({ format: null });
   }); // prettier-ignore

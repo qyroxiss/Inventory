@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import {
   billDate,
   billNameKey,
+  cleanBillFormat,
   figureOnBill,
   gridPages,
   likelyItem,
@@ -154,6 +155,67 @@ describe("Tally's print", () => {
     expect(names(more).at(-1)).toBe('SAMPLE BUTTER 100G (50PCS)');
   }); // prettier-ignore
 });
+
+// ── A service: a SAC and an amount, and nothing under Quantity and Rate (owner, 2026-12-29) ──
+const service = (name: string, sac = '998315', qty = ''): BillWord[] => [
+  ...at(35, [348, 44, 'Invoice No.'], [462, 24, 'Dated']),
+  ...at(48, [348, 36, 'SV/43'], [462, 46, '30-Jun-26']),
+  ...at(201, [70, 8, 'Sl'], [156, 40, 'Particulars'], [282, 42, 'HSN/SAC'], [336, 35, 'Quantity'], [394, 19, 'Rate'], [444, 19, 'Rate'], [484, 13, 'per'], [521, 32, 'Amount']),
+  ...at(212, [70, 11, 'No.'], [374, 58, '(Incl. of Tax)']),
+  ...at(228, [70, 5, '1'], [111, 121, name], [280, 31, sac], [531, 39, '9,000.00']),
+  ...(qty ? at(228, [340, 30, qty]) : []),
+  ...at(238, [111, 142, 'Yearly Plan 01-04-2026 to 31-03']),
+  ...at(248, [111, 56, '-2027 (50 GB)']),
+  ...at(258, [246, 28, 'CGST'], [470, 6, '9'], [481, 9, '%'], [541, 29, '810.00']),
+  ...at(269, [246, 28, 'SGST'], [470, 6, '9'], [481, 9, '%'], [541, 29, '810.00']),
+  ...at(631, [254, 20, 'Total'], [505, 65, '₹ 10,620.00']),
+  ...at(670, [153, 38, 'HSN/SAC'], [299, 34, 'Taxable'], [364, 26, 'CGST'], [450, 58, 'SGST/UTGST'], [532, 22, 'Total']),
+  ...at(680, [304, 24, 'Value'], [344, 19, 'Rate'], [386, 32, 'Amount'], [443, 19, 'Rate'], [472, 32, 'Amount'], [518, 54, 'Tax Amount']),
+  ...at(690, [70, 31, sac], [300, 37, '9,000.00'], [355, 13, '9%'], [397, 29, '810.00'], [454, 13, '9%'], [484, 29, '810.00'], [535, 37, '1,620.00']),
+]; // prettier-ignore
+
+describe('a bill of services', () => {
+  const page = service('Online Backup (UP)');
+  const r = readSupplierBill([page, page]);
+  test('a service without a quantity is one, at its amount', () => {
+    expect(r.lines).toMatchObject([{ hsn: '998315', qty: 1, rate: 9000, gst: 18, amount: 9000 }]);
+    expect(r.leftOut).toEqual([]);
+    expect(figureOnBill(r, 10620)).toBe(true);
+  });
+  test('the dates it is for are not in its name, so the next bill has the same name', () => {
+    expect(r.lines[0]!.name).toBe('Online Backup (UP) Yearly Plan');
+  });
+  test('the empty Quantity column is kept, so its format is enough and does for the next bill', () => {
+    const format = Object.fromEntries(r.columns.map((c) => [c.key, c.field]));
+    expect(cleanBillFormat(format)).toMatchObject({ quantity: 'qty', amount: 'amount' });
+    const next = readSupplierBill([service('Online Backup (UP)', '998315', '2 NOS')], format);
+    expect(next.lines).toMatchObject([{ qty: 2, unit: 'NOS', rate: 4500, amount: 9000 }]);
+  });
+  test('also when the bill has no Quantity column at all', () => {
+    const gone = ['Quantity', 'Rate', 'per', '(Incl. of Tax)'];
+    const b = readSupplierBill([page.filter((w) => w.y > 600 || !gone.includes(w.s))]);
+    expect(b.lines).toMatchObject([{ qty: 1, rate: 9000 }]);
+    expect(cleanBillFormat(Object.fromEntries(b.columns.map((c) => [c.key, c.field])))).toBeTruthy();
+  });
+  test('a service named like a tax is still an item', () => {
+    expect(readSupplierBill([service('GST Return Filing')]).lines).toHaveLength(1);
+  });
+  test('goods without a quantity are not taken for one', () => {
+    expect(readSupplierBill([service('Pen Drive 32GB', '84717020')]).lines).toEqual([]);
+  });
+  test('a service beside goods on one bill', () => {
+    const rows = [
+      ['Item Name', 'HSN/SAC', 'Qty', 'Rate', 'Amount'],
+      ['Pen Drive 32GB', '84717020', '2', '250', '500'],
+      ['Installation Charges', '998713', '', '', '300'],
+      ['Total', '', '2', '', '800'],
+    ];
+    expect(readSupplierBill(gridPages([rows])).lines).toMatchObject([
+      { name: 'Pen Drive 32GB', qty: 2, rate: 250, amount: 500 },
+      { name: 'Installation Charges', qty: 1, rate: 300, amount: 300 },
+    ]);
+  });
+}); // prettier-ignore
 
 // ── Excel or CSV ──
 const SHEET = [

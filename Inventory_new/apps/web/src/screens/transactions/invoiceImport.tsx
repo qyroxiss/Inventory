@@ -10,6 +10,7 @@
 import {
   billFormatMessages as fm,
   billNameKey,
+  isSac,
   likelyItem,
   matchBillNames,
   readSupplierBill,
@@ -228,6 +229,7 @@ function NewNames<I extends OurItem>({
                   gstRate: l.gst === null ? '' : `${l.gst}%`,
                   purRate: l.withGst ? '' : String(l.rate),
                   mrp: l.mrp ? String(l.mrp) : '',
+                  isService: isSac(l.hsn),
                 })),
               },
             }),

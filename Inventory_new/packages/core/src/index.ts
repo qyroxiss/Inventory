@@ -445,6 +445,7 @@ export {
   billDate,
   figureOnBill,
   gridPages,
+  isSac,
   readSupplierBill,
   type BillColumn,
   type BillField,

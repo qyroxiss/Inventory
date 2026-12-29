@@ -102,6 +102,9 @@ function figure(s: string): number | null {
   const n = Number(m[2]!.replace(/,/g, ''));
   return Number.isFinite(n) ? (m[1] ? -n : n) : null;
 }
+/** A service's code (SAC). They all start with 99, which no goods have. */
+export const isSac = (code: string) => /^99\d{2,4}$/.test(code.trim());
+
 const wordAfter = (s: string) => /\d\s*([a-z.]{2,8})$/i.exec(s.trim())?.[1] ?? '';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -479,8 +482,9 @@ const stands = (w: { x: number; w: number }, c: { x: number; w: number }, part: 
 const FOOT =
   /^\W*((sub|grand|net)?\s*-?\s*total|grand|class|less|add|round|r\/off|[csi]\.?\s*gst|ut\s*gst|gst|tax|freight|output|discount|amount|carried|brought|continued|e\s*&\s*o)\b/i;
 
-/** Rows that must be items: a name, a quantity and an amount, each under its own heading. */
-function sureRows(rows: Row[], headings: Heading[]): Row[] {
+/** Rows that must be items: a name, a quantity and an amount, each under its own heading. A bill
+ *  with `services` only has no quantities; there the SAC says that a row is an item. */
+function sureRows(rows: Row[], headings: Heading[]): { sure: Row[]; services: boolean } {
   const reach = headings.map((h, i) => ({
     is: meaning(h.text),
     x: headings[i - 1] ? right(headings[i - 1]!) : -Infinity,
@@ -490,13 +494,34 @@ function sureRows(rows: Row[], headings: Heading[]): Row[] {
     reach.some((h) => h.is === is && r.words.some((w) => right(w) > h.x && w.x < h.end && ok(w.s)));
   const some = (s: string) => (figure(s) ?? 0) > 0;
   const has = (is: string) => reach.some((h) => h.is === is);
-  return rows.filter(
+  const charged = rows.filter(
     (r) =>
-      !FOOT.test(r.words.find((w) => /[a-z]/i.test(w.s))?.s ?? '') &&
-      under(r, 'name', (s) => /[a-z]/i.test(s)) &&
-      (!has('qty') || under(r, 'qty', some)) &&
-      (!has('amount') || under(r, 'amount', some)),
+      under(r, 'name', (s) => /[a-z]/i.test(s)) && (!has('amount') || under(r, 'amount', some)),
   );
+  const items = charged.filter((r) => !FOOT.test(r.words.find((w) => /[a-z]/i.test(w.s))?.s ?? ''));
+  const counted = items.filter((r) => under(r, 'qty', some));
+  if (counted.length) return { sure: counted, services: false };
+  // "GST Return Filing" starts like a tax at the foot, but those have no SAC.
+  const services = charged.filter((r) => under(r, 'hsn', isSac));
+  if (services.length) return { sure: services, services: true };
+  return { sure: has('qty') ? [] : items, services: false };
+}
+
+const plainHeading = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim(); // prettier-ignore
+
+/** The columns of a bill of services. Nothing stands under Quantity there, but it is a column all
+ *  the same, so that a format can be kept and does for the supplier's next bill too. */
+function serviceColumns(rows: Row[], headings: Heading[], words?: BillWord[]): Column[] {
+  const qty = headings.find((h) => meaning(h.text) === 'qty');
+  const cols = columnsOf(
+    rows,
+    headings.filter((h) => h !== qty),
+    words?.filter((w) => !qty?.parts.includes(w)),
+  );
+  const at = qty ?? { x: Math.max(...cols.map(right)) + 1, w: 0, text: '' };
+  const key = plainHeading(at.text) || 'no quantity';
+  cols.push({ x: at.x, w: at.w, key, heading: at.text, field: 'qty', sn: false, part: 0 });
+  return cols.sort((a, b) => a.x - b.x);
 }
 
 /** What stands under what in those rows makes the columns; each takes the heading over it. */
@@ -538,7 +563,7 @@ function columnsOf(rows: Row[], headings: Heading[], words?: BillWord[]): Column
   const seen = new Map<string, number>();
   return cols.map((c) => {
     const heading = c.texts.join(' ');
-    const plain = heading.toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim() || 'blank'; // prettier-ignore
+    const plain = plainHeading(heading) || 'blank';
     const n = (seen.get(plain) ?? 0) + 1;
     seen.set(plain, n);
     const is = meaning(heading);
@@ -658,7 +683,10 @@ function settle(cols: Column[], rows: Row[], figures: number[], saved?: BillForm
 function lineOf(row: Row, col: (f: BillField) => Column | undefined, billGst: number | null) {
   const cell = (f: BillField) => cellOf(row, col(f));
   const n = (f: BillField) => figure(cell(f));
-  const qty = n('qty') ?? 0;
+  const hsn = /\d{4,8}/.exec(cell('hsn').replace(/\s/g, ''))?.[0] ?? '';
+  // A service is charged without a quantity: then it is one.
+  const service = isSac(hsn) && !cell('qty') && (n('amount') ?? n('total') ?? 0) > 0;
+  const qty = n('qty') ?? (service ? 1 : 0);
   const own = n('gst') || (n('halfGst') ?? 0) * 2 || (n('gst') ?? (n('halfGst') === 0 ? 0 : null));
   const ratio = (a: number | null, b: number | null) =>
     a && b && a >= b ? nearRate((a / b - 1) * 100) : null;
@@ -680,7 +708,6 @@ function lineOf(row: Row, col: (f: BillField) => Column | undefined, billGst: nu
     else if (gross > amount) discAmt = round2(gross - amount);
     else if (qty) rate = round2(amount / qty);
   }
-  const hsn = /\d{4,8}/.exec(cell('hsn').replace(/\s/g, ''))?.[0] ?? '';
   return {
     name: cell('name').replace(/\s+/g, ' ').trim(),
     hsn,
@@ -717,6 +744,15 @@ function othersIn(rows: Row[], cols: Column[]): BillReading['others'] {
 /** Lines printed under an item that say more about it but aren't its name. */
 const ABOUT = /^\W*(batch|lot|exp|mfg|mfd|hsn|sac|mrp|imei)\b/i;
 
+/** A service's name without the dates it is for: they change with every bill, and the name is
+ *  what our item is found by. */
+function undated(name: string): string {
+  const at = name.search(/\b\d{1,2}[./-](\d{1,2}|[a-z]{3,9})[./-]\d{2,4}\b/i);
+  const before =
+    at < 0 ? name : name.slice(0, at).replace(/([\s(,:-]|\b(for|from|period|the)\b)+$/i, '');
+  return before || name;
+}
+
 function itemsIn(rows: Row[], cols: Column[], billGst: number | null, strict: boolean) {
   const lines: BillLine[] = [];
   const leftOut: string[] = [];
@@ -736,8 +772,9 @@ function itemsIn(rows: Row[], cols: Column[], billGst: number | null, strict: bo
       line.qty > 0 && priced && line.amount > 0 && line.discAmt < line.qty * line.rate * 0.9;
     const named = /[a-z]/i.test(text);
     const first = r.words.find((w) => /[a-z]/i.test(w.s))?.s ?? '';
-    const isFoot = FOOT.test(first) && !(sums && line.hsn);
     const charged = n('amount') !== null || n('total') !== null || n('rate') !== null;
+    const service = !foot && charged && line.qty > 0 && isSac(line.hsn);
+    const isFoot = FOOT.test(first) && !(sums && line.hsn) && !service;
     if (named && !isFoot && line.qty > 0 && (strict ? sums : charged) && !(foot && !sums)) {
       lines.push(line);
       add = (more) => void (line.name += ` ${more}`);
@@ -762,6 +799,7 @@ function itemsIn(rows: Row[], cols: Column[], billGst: number | null, strict: bo
     }
     lastY = r.y;
   }
+  for (const l of lines) if (isSac(l.hsn)) l.name = undated(l.name);
   return { lines, leftOut };
 }
 
@@ -881,9 +919,10 @@ function readTable(
     const at = headingsAt(rows);
     if (!at) return false;
     reach = nameReach(at.headings);
-    const sure = sureRows(cells(rows.slice(at.next)), at.headings);
+    const { sure, services } = sureRows(cells(rows.slice(at.next)), at.headings);
     if (!sure.length) return false;
-    cols = columnsOf(sure, at.headings, byWord ? at.words : undefined);
+    const columns = services ? serviceColumns : columnsOf;
+    cols = columns(sure, at.headings, byWord ? at.words : undefined);
     if (!cols.some((c) => c.field === 'name')) return false;
     settle(cols, sure, figures, saved);
     heads = new Set(at.headings.map((h) => h.text));

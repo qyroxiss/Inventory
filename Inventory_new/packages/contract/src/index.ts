@@ -187,6 +187,7 @@ export const stockItemBatch = z.object({
         hsn: opt,
         purRate: opt,
         mrp: opt,
+        isService: z.boolean().optional(),
       }),
     )
     .min(1)
